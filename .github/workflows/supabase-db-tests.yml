@@ -93,6 +93,32 @@ jobs:
             mv "$path" "$RUNNER_TEMP/shadow-migrations/$(basename "$path")"
           done < "$RUNNER_TEMP/shadow-migrations/list.txt"
 
+      # The reviewed project baseline reissues sources that production has not
+      # applied under versions after its newest recorded row. Replay them in
+      # that real order, with the same bytes, by renaming them only for this
+      # disposable database. The pairs are validated by the generator (paths,
+      # hashes, origins) and never hardcoded here. Every check that needs the
+      # canonical names ran above; they are restored before any code test.
+      - name: Stage reissued migrations under their publication versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/reissued-migrations"
+          pairs="$RUNNER_TEMP/reissued-migrations/pairs.tsv"
+          node scripts/prepare-project-migration-ledger.mjs \
+            --project-ref jjjtkowvxemvituvywvf --list-reissued-files > "$pairs"
+          pattern='^supabase/migrations/[0-9]{14}_[A-Za-z0-9._-]+\.sql$'
+          while IFS=$'\t' read -r source target; do
+            [[ "$source" =~ $pattern ]]
+            [[ "$target" =~ $pattern ]]
+            test -f "$source"
+            test ! -L "$source"
+            test ! -e "$target"
+            test ! -L "$target"
+            mv -T -- "$source" "$target"
+          done < "$pairs"
+          echo "Staged $(wc -l < "$pairs") reissued migration(s) for the disposable replay."
+
       - name: Log Supabase CLI capabilities
         run: |
           supabase --version
@@ -230,6 +256,29 @@ jobs:
         run: |
           if [[ -e supabase/migrations/20260528163000_legacy_prerequisites.sql ]]; then
             unlink supabase/migrations/20260528163000_legacy_prerequisites.sql
+          fi
+
+      # Runs even after a failed replay. It never overwrites a canonical source
+      # and fails if a source is missing or differs from the checkout.
+      - name: Restore reissued migrations to their canonical paths
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          pairs="$RUNNER_TEMP/reissued-migrations/pairs.tsv"
+          if [[ -f "$pairs" ]]; then
+            while IFS=$'\t' read -r source target; do
+              if [[ -e "$target" || -L "$target" ]]; then
+                if [[ -e "$source" || -L "$source" ]]; then
+                  echo "Refusing to overwrite $source while $target still exists" >&2
+                  exit 1
+                fi
+                mv -T -- "$target" "$source"
+              fi
+              test -f "$source"
+              test ! -e "$target"
+              git diff --quiet -- "$source"
+            done < "$pairs"
           fi
 
       - name: Restore runner shadow migrations

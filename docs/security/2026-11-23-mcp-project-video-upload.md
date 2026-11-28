@@ -59,9 +59,24 @@ mesmo `status` e o mesmo `assigned_to`. Qualquer mudança nega finalizar e pedir
   exato, `sha256` declarado e cabeçalho `ftyp` de MP4. A revisão e as repetições exigem o mesmo ID e versão validados. Teto 100 MiB.
 - A URL só existe na resposta de `preparar`: não vai para banco, cache, auditoria, log ou mensagem de erro.
 
+## Ordem real no banco e reemissão (28/11/2026)
+
+A leitura de 28/11 (BRT) no `jjjtkowvxemvituvywvf` confirmou as 484 entradas do registro anterior
+e outras 10 já aplicadas até `20261127220000`. Os objetos e os registros das três migrações
+pendentes ainda estavam ausentes. O plano oficial gera `20261128232000` para as concessões do
+Corte, `20261128232100` para o upload e `20261128232200` para a Meta. O campo `reissued_from`
+vincula cada versão de publicação à sua fonte canônica em
+`supabase/deployment-baselines/jjjtkowvxemvituvywvf.json`. A CI aplica os mesmos arquivos SQL
+na ordem prevista para a publicação.
+
+O registro usa os hashes observados no banco. Sete dos 10 batem com os arquivos inteiros.
+Os hashes de `20261126130551` e `20261127142626` batem após retirar espaços e quebras de linha
+no início e no fim dos arquivos. No caso do áudio (`20261126153016`), as 434 linhas de SQL
+coincidem após excluir os comentários, as linhas vazias e o `BEGIN` e o `COMMIT` externos.
+
 ## Ativação (manual, fora deste lote, depois de aprovada)
 
-1. Aplicar `20261125202100` e `20261125202200` pelo workflow do banco (backup confirmado).
+1. Aplicar `20261128232000` e `20261128232100` (reemissões de `20261125202100` e `20261125202200`) pelo workflow do banco (backup confirmado). O mesmo push leva `20261128232200` (Meta), pendente na mesma view.
 2. Admin cria e bloqueia a conta dedicada ao Corte, define o marcador técnico e registra o atestado. O perfil recebe papel `design` e só a carteira autorizada.
 3. Admin insere o vínculo em `mcp_operator_author_profiles` (`configured_by` = o próprio admin).
 4. Emitir chave nova `mcp:project`; o administrador do banco (papel PostgreSQL administrativo, não `service_role`) cria a concessão em `mcp_project_grants` com `allow_video_upload = true`. O `service_role` do MCP não tem INSERT nessa tabela: só lê e revoga.

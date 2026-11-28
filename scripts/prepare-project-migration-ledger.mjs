@@ -42,6 +42,10 @@ function validateRows(rows, label) {
   }
 }
 
+/**
+ * @param {string} input
+ * @param {{projectRef?: string, repoRoot?: string, sourceDir?: string}} [options]
+ */
 export function parseReviewedProjectBaseline(input, {
   projectRef, repoRoot = defaultRepoRoot, sourceDir = resolve(repoRoot, 'supabase/migrations'),
 } = {}) {
@@ -55,15 +59,37 @@ export function parseReviewedProjectBaseline(input, {
     || !Number.isFinite(Date.parse(document.reviewed_at))) fail('baseline identity or review metadata is invalid');
   validateRows(document.entries, 'reviewed catalog');
   if (!Array.isArray(document.pending_migrations)) fail('pending_migrations must be an array');
+  const observedVersions = new Set(document.entries.map((entry) => entry.version));
+  const pendingVersions = new Set(document.pending_migrations.map((entry) => entry?.version));
+  const origins = new Set();
   let previous = document.entries.at(-1).version;
   const pending = document.pending_migrations.map((entry) => {
-    exactKeys(entry, ['version', 'name', 'path', 'local_sha256', 'statements_sha256', 'hash_mode'], 'pending migration');
+    // reissued_from is optional: manifests without it keep the original contract.
+    const keys = ['version', 'name', 'path', 'local_sha256', 'statements_sha256', 'hash_mode'];
+    const reissued = entry && typeof entry === 'object' && Object.hasOwn(entry, 'reissued_from');
+    exactKeys(entry, reissued ? [...keys, 'reissued_from'] : keys, 'pending migration');
+    if (typeof entry.version !== 'string' || !versionPattern.test(entry.version)) fail('pending migration version is invalid');
+    const origin = reissued ? entry.reissued_from : entry.version;
     const match = typeof entry.path === 'string' && pathPattern.exec(entry.path);
-    if (!match || match[1] !== entry.version || match[2] !== entry.name || entry.version <= previous) {
+    if (!match || match[1] !== origin || match[2] !== entry.name || entry.version <= previous) {
       fail('pending migrations must have matching canonical paths and increasing versions after the snapshot');
     }
+    if (reissued) {
+      // A reissue publishes the same reviewed source bytes under a newer version
+      // so `db push` stays strictly forward-only. The old version must never
+      // have been recorded and must not also be scheduled as its own pending row.
+      if (typeof origin !== 'string' || !versionPattern.test(origin) || origin >= entry.version) {
+        fail(`reissued_from must be a version strictly before ${entry.version}`);
+      }
+      if (observedVersions.has(origin)) fail(`reissued_from ${origin} already exists in the reviewed snapshot`);
+      if (pendingVersions.has(origin)) fail(`reissued_from ${origin} is also a pending version`);
+      if (origins.has(origin)) fail(`reissued_from ${origin} is reissued more than once`);
+      if (entry.hash_mode !== 'supabase_cli_split') fail(`reissued migration ${entry.version} must use supabase_cli_split`);
+      origins.add(origin);
+    }
     previous = entry.version;
-    if (!hashPattern.test(entry.local_sha256) || !hashPattern.test(entry.statements_sha256)
+    if (typeof entry.local_sha256 !== 'string' || !hashPattern.test(entry.local_sha256)
+      || typeof entry.statements_sha256 !== 'string' || !hashPattern.test(entry.statements_sha256)
       || !['supabase_cli_split', 'runner_exact_sql'].includes(entry.hash_mode)) fail('pending migration hash contract is invalid');
     const sourcePath = resolve(sourceDir, basename(entry.path));
     if (!lstatSync(sourcePath).isFile()) fail(`pending migration must be a regular file at ${entry.version}`);
@@ -74,6 +100,30 @@ export function parseReviewedProjectBaseline(input, {
     return { version: entry.version, name: entry.name, statements_sha256: entry.statements_sha256 };
   });
   return { document, expected: [...document.entries, ...pending] };
+}
+
+/** Publication filename of a pending migration: the target version, never the reissued origin. */
+export function pendingPublicationFilename(entry) {
+  return `${entry.version}_${entry.name}.sql`;
+}
+
+/**
+ * Validated (source, publication) path pairs for reissued pending migrations.
+ * Used only by disposable CI replays to apply the real production order.
+ * @param {{projectRef?: string, repoRoot?: string, sourceDir?: string}} [options]
+ */
+export function listReissuedMigrationFiles({ projectRef, repoRoot = defaultRepoRoot, sourceDir } = {}) {
+  if (projectRef !== reviewedProjectRef) fail('reissued migrations are defined only by a reviewed project baseline');
+  const options = { projectRef, repoRoot, sourceDir: sourceDir ?? resolve(repoRoot, 'supabase/migrations') };
+  const { document } = loadReviewedProjectBaseline(options);
+  return document.pending_migrations.filter((entry) => Object.hasOwn(entry, 'reissued_from')).map((entry) => {
+    const target = `supabase/migrations/${pendingPublicationFilename(entry)}`;
+    if (!pathPattern.test(target) || target === entry.path) fail(`reissued publication path is invalid at ${entry.version}`);
+    if (lstatSync(resolve(options.sourceDir, basename(target)), { throwIfNoEntry: false })) {
+      fail(`reissued publication path already exists: ${target}`);
+    }
+    return { source: entry.path, target };
+  });
 }
 
 export function loadReviewedProjectBaseline(options = {}) {
@@ -135,7 +185,7 @@ export function main(argv = process.argv.slice(2)) {
       if (argument === '--project-ref') options.projectRef = value;
       else if (argument === '--source-dir') options.sourceDir = resolve(value);
       else options.repoRoot = resolve(value);
-    } else if (['--ledger-sql-values', '--list-versions', '--check-ledger-csv'].includes(argument)) {
+    } else if (['--ledger-sql-values', '--list-versions', '--check-ledger-csv', '--list-reissued-files'].includes(argument)) {
       if (mode) fail('choose exactly one output mode');
       mode = argument;
       if (argument === '--check-ledger-csv') {
@@ -147,7 +197,11 @@ export function main(argv = process.argv.slice(2)) {
   if (!options.projectRef || !mode) fail('--project-ref and one output mode are required');
   if (mode === '--ledger-sql-values') process.stdout.write(`${formatProjectLedgerSqlValues(options)}\n`);
   else if (mode === '--list-versions') process.stdout.write(`${listProjectLedgerEntries(options).map((entry) => entry.version).join('\n')}\n`);
-  else {
+  else if (mode === '--list-reissued-files') {
+    // One "source<TAB>publication" pair per line; nothing else is printed.
+    const pairs = listReissuedMigrationFiles(options);
+    process.stdout.write(pairs.map((pair) => `${pair.source}\t${pair.target}\n`).join(''));
+  } else {
     const actual = parseRemoteLedgerCsv(readFileSync(resolve(ledgerCsv), 'utf8')).map((entry) => ({
       version: entry.remoteVersion, name: entry.remoteName, statements_sha256: entry.remoteStatementsSha256,
     }));

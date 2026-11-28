@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { fileURLToPath } from 'node:url';
 import { createSentinelSql, parseRemoteLedgerCsv } from './prepare-production-migration-view.mjs';
 import {
-  compareProjectLedger, defaultRepoRoot, loadReviewedProjectBaseline, reviewedProjectRef,
+  compareProjectLedger, defaultRepoRoot, loadReviewedProjectBaseline, pendingPublicationFilename, reviewedProjectRef,
 } from './prepare-project-migration-ledger.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -40,6 +40,14 @@ export function planProjectMigrationView({
     const bytes = readFileSync(resolve(sourceDir, basename(source.path)));
     if (createHash('sha256').update(bytes).digest('hex') !== source.local_sha256) {
       fail(`pending migration changed while preparing ${entry.version}`);
+    }
+    if (Object.hasOwn(source, 'reissued_from')) {
+      // Same reviewed bytes, published under the target version so the CLI
+      // records it after every already-applied row.
+      return {
+        version: entry.version, kind: 'pending', filename: pendingPublicationFilename(source), bytes,
+        reissued_from: source.reissued_from, source_path: source.path,
+      };
     }
     return { version: entry.version, kind: 'pending', filename: basename(source.path), bytes };
   });

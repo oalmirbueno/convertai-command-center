@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project_ref": "jjjtkowvxemvituvywvf",
-  "reviewed_at": "2026-11-25",
+  "reviewed_at": "2026-11-28",
   "origin": "read_only_catalog",
   "scope": "ledger_stability_only",
   "ledger_hash_mode": "sha256_joined_statements_chr30",
@@ -2425,11 +2425,62 @@
       "version": "20261125180000",
       "name": "intermediador_varios_marcados",
       "statements_sha256": "b47507e2b228a3f143e56582add217d51eb329bb1e9f53ef3dea64f2c0b7bdd7"
+    },
+    {
+      "version": "20261126130551",
+      "name": "ads_coleta_quase_tempo_real",
+      "statements_sha256": "f1bc2509d36a3e2b80207a910d51c384f211c34ce931589654a5a56ae0bcf09c"
+    },
+    {
+      "version": "20261126153016",
+      "name": "instagram_audio_e_musica_sugerida",
+      "statements_sha256": "c3d7c487c94c74f73756b22674bcf31fc54ca52374acf17341aa5e28348fe9bb"
+    },
+    {
+      "version": "20261127142626",
+      "name": "vigia_da_ponte_3429",
+      "statements_sha256": "3c2adc288cf9516b2c3461d25ab193a68dfde731e60e1310cf887f71f7874c93"
+    },
+    {
+      "version": "20261127160000",
+      "name": "intermediador_mencoes",
+      "statements_sha256": "031c34cdebe61d36e47716e3cc3a1ccd7a8ec91ae5ac7935884c01a0790afba0"
+    },
+    {
+      "version": "20261127170000",
+      "name": "intermediador_ia_sem_credito",
+      "statements_sha256": "af566a1656ae8092deb826c848ce7cbed3a2634551710ff3d376a87a80080104"
+    },
+    {
+      "version": "20261127180000",
+      "name": "intermediador_escritor_reserva",
+      "statements_sha256": "c5cb24644e3c8ad5805909a1fd4a6fe6e2fcdb366e6241ff4a35d26f3020c409"
+    },
+    {
+      "version": "20261127190000",
+      "name": "intermediador_resposta",
+      "statements_sha256": "1bf93f45cf36fb6180d975d3fc5a4302cf036ecc664ba14eb695c501bdedd2c7"
+    },
+    {
+      "version": "20261127200000",
+      "name": "intermediador_contexto",
+      "statements_sha256": "dbd2b757a7f2759f54edd757b350b3b4f4dc54f86e09e7a83ad102e121896aaa"
+    },
+    {
+      "version": "20261127210000",
+      "name": "intermediador_consulta",
+      "statements_sha256": "e21649f4f717af8255076a93e722b50a052bb52bc34c1130e5d8243d311faf5c"
+    },
+    {
+      "version": "20261127220000",
+      "name": "financeiro_corte_de_custos",
+      "statements_sha256": "ff81970f2b48da55d41d31a0e9ee0f9f2efcf1f78fabd820218ef4c4a49f4528"
     }
   ],
   "pending_migrations": [
     {
-      "version": "20261125202100",
+      "version": "20261128232000",
+      "reissued_from": "20261125202100",
       "name": "mcp_project_grants",
       "path": "supabase/migrations/20261125202100_mcp_project_grants.sql",
       "local_sha256": "02bc14c59515938b6895c54c83cd37f260890cc1caebb359edd2af5e2dc94d16",
@@ -2437,7 +2488,8 @@
       "hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261125202200",
+      "version": "20261128232100",
+      "reissued_from": "20261125202200",
       "name": "mcp_project_video_upload",
       "path": "supabase/migrations/20261125202200_mcp_project_video_upload.sql",
       "local_sha256": "05289667d228b8dd32a2a82494e0792341af7338c70a640b10f8af11d8229f63",
@@ -2445,7 +2497,8 @@
       "hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261125211700",
+      "version": "20261128232200",
+      "reissued_from": "20261125211700",
       "name": "meta_conexao_token_da_conta",
       "path": "supabase/migrations/20261125211700_meta_conexao_token_da_conta.sql",
       "local_sha256": "e1c4f5934cd96f0e79de9df0ced57b01aa902db29d41acb32a05910864297931",
