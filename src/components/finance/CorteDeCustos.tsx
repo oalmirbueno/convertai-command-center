@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Loader2, PauseCircle, RotateCcw, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Carregando, EstadoDeErro, EstadoVazio, RegiaoRolavel, Secao, botao, juntar, superficie, texto } from "@/components/sistema";
+import { AjudaRecolhida, Carregando, EstadoDeErro, EstadoVazio, RegiaoRolavel, Secao, botao, juntar, superficie, texto } from "@/components/sistema";
 import { Etiqueta, GradeDeKpis, Kpi, botaoDeLinha, botaoPrincipalDeLinha } from "@/components/finance/pecasDoFinanceiro";
 import { todayBR } from "@/lib/dateBR";
 import {
@@ -121,9 +121,13 @@ export default function CorteDeCustos() {
           <EstadoVazio compacto titulo="Nada encerrado ainda." />
         )}
         {r.encerradas.some(parcelaEmAberto) || r.pausadas.some(parcelaEmAberto) ? (
-          <p className={juntar(texto.auxiliar, "mt-3")}>
-            Parcela em aberto: o último vencimento ficou pendente no Fluxo de caixa. Se pagou, dê baixa lá; se não deve, remova o lançamento lá. Reassinar recomeça do próximo vencimento a partir de hoje.
-          </p>
+          <div className={juntar(texto.auxiliar, "mt-3 flex min-w-0 items-center")}>
+            <span className="min-w-0">Há parcelas em aberto no Fluxo de caixa.</span>
+            <AjudaRecolhida className="ml-1" rotulo="Sobre a parcela em aberto">
+              O último vencimento ficou pendente no Fluxo de caixa. Se já pagou, dê baixa no lançamento.
+              Se o valor não é devido, remova o lançamento. Ao reassinar, o próximo vencimento é calculado a partir de hoje.
+            </AjudaRecolhida>
+          </div>
         ) : null}
       </Secao>
 
