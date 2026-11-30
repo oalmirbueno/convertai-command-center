@@ -7,6 +7,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useClients } from "@/hooks/useSupabaseData";
 import { useAdsConnection } from "@/hooks/useAdsMetrics";
+import { VINCULO_DA_CONTA_ATIVA, soContaAtiva } from "@/lib/adsContaAtiva";
 import LogoDoCliente, { useIdentidadesDosClientes } from "@/components/admin/LogoDoCliente";
 import { BarraFina } from "@/components/horas/Graficos";
 import {
@@ -123,9 +124,9 @@ function useCampanhasDaMesaAds() {
     queryKey: ["ads-campanhas-com-fim"],
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await soContaAtiva((supabase as any)
         .from("ads_campaigns")
-        .select("id, client_id, external_account_id, name, status, effective_status, daily_budget, stop_time")
+        .select(`id, client_id, external_account_id, name, status, effective_status, daily_budget, stop_time, ${VINCULO_DA_CONTA_ATIVA}`))
         .limit(1000);
       if (error) throw new Error(error.message);
       return (data || []) as CampanhaDoPainel[];
@@ -139,9 +140,9 @@ function useDiasDosAnuncios() {
     queryKey: ["ads-dias-14", diaLocal(Date.now())],
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await soContaAtiva((supabase as any)
         .from("ads_campaign_daily")
-        .select("client_id, campaign_id, campaign_name, objective, day, spend, actions")
+        .select(`client_id, campaign_id, campaign_name, objective, day, spend, actions, ${VINCULO_DA_CONTA_ATIVA}`))
         .gte("day", diaLocal(Date.now() - 13 * 86_400_000))
         .order("day", { ascending: false })
         .limit(5000);
