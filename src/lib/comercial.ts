@@ -32,6 +32,8 @@ export * from "./comercial/mercurio";
 import { ESTAGIOS, ESTAGIOS_ABERTOS, rotuloDoEstagio, type EstagioId } from "./comercial/estagios";
 
 export const ORIGENS = [
+  // 30/11/2026: o card que veio de anúncio (a regra completa mora em comercial/trafegoPago.ts).
+  "trafego_pago",
   "indicacao",
   "instagram",
   "quiz",
@@ -307,6 +309,8 @@ export async function salvarLead(
     whatsapp: lead.whatsapp?.trim() || null,
     origin: lead.origin || "manual",
     campaign_id: lead.campaign_id || null,
+    // 30/11/2026: a campanha de anúncio que trouxe o lead (escolhida no card quando veio pelo WhatsApp).
+    ...("ads_campaign_id" in lead ? { ads_campaign_id: lead.ads_campaign_id || null } : {}),
     stage: lead.stage || "novo",
     monthly_value: numero(lead.monthly_value),
     one_off_value: numero(lead.one_off_value),

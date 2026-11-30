@@ -33,6 +33,7 @@ import { resumirCriativos } from "@/lib/adsCreativeReport";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import CampanhasAtivas from "@/components/ads/CampanhasAtivas";
+import CrmDoClienteNosAnuncios from "@/components/ads/CrmDoClienteNosAnuncios";
 import FrescorDaMeta from "@/components/ads/FrescorDaMeta";
 import LeadsDoAnuncio, { ContagemDeLeads } from "@/components/ads/LeadsDoAnuncio";
 import { ligarLeadsAosAnuncios, ultimaLeituraDasContas, type LeadComOrigem } from "@/components/ads/leadsDosAnuncios";
@@ -755,7 +756,9 @@ function ClientAdsDetail({
           </div>
 
           {aba === "campanhas" && (
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-4">
+              {/* 30/11/2026: os leads e as vendas que a equipe do cliente marcou como tráfego pago no CRM. */}
+              <CrmDoClienteNosAnuncios clientId={clientId} />
               {carregando && porCampanha.length === 0 ? (
                 <Carregando rotulo="Carregando campanhas" linhas={3} />
               ) : porCampanha.length === 0 ? (

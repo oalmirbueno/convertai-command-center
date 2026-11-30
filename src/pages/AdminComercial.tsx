@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ORIGENS_PAGAS, lerCampanhasDeAnuncio, rotuloDaOrigem } from "@/lib/comercial/trafegoPago";
 import {
   Archive,
   ArrowRight,
@@ -1373,6 +1374,8 @@ type FormDoLead = {
   whatsapp: string;
   origin: string;
   campaign_id: string;
+  /** 30/11/2026: a campanha de anúncio (Meta) que trouxe o lead. */
+  ads_campaign_id: string;
   monthly_value: string;
   one_off_value: string;
   expected_close_date: string;
@@ -1407,6 +1410,7 @@ export function EditorDeLead({
   onSalvo: () => Promise<unknown>;
 }) {
   const empresaDoLead = lead?.organization_id ? empresas.find((e) => e.id === lead.organization_id) ?? null : null;
+  const { data: campanhasDeAnuncio = [] } = useQuery({ queryKey: ["crm-campanhas-de-anuncio"], queryFn: lerCampanhasDeAnuncio, staleTime: 300_000 });
   const formDoBanco = (): FormDoLead => ({
     name: lead?.name || "",
     company: lead?.company || "",
@@ -1414,6 +1418,7 @@ export function EditorDeLead({
     whatsapp: lead?.whatsapp || "",
     origin: lead?.origin || "manual",
     campaign_id: lead?.campaign_id || "",
+    ads_campaign_id: lead?.ads_campaign_id || "",
     monthly_value: String(lead?.monthly_value || ""),
     one_off_value: String(lead?.one_off_value || ""),
     expected_close_date: lead?.expected_close_date || "",
@@ -1495,6 +1500,7 @@ export function EditorDeLead({
       whatsapp: form.whatsapp,
       origin: form.origin,
       campaign_id: form.campaign_id || null,
+      ads_campaign_id: form.ads_campaign_id || null,
       // A etapa só vai na criação. Na edição, a etapa da hora em que a janela
       // abriu desfazia o movimento feito no meio-tempo (Mercúrio, outra
       // pessoa), até tirando o lead de "ganho". Mudar de etapa é com moverLead.
@@ -1698,14 +1704,31 @@ export function EditorDeLead({
               <input type="date" value={form.expected_close_date} onChange={(e) => setForm({ ...form, expected_close_date: e.target.value })} className={campo} />
             </CampoDeFormulario>
             <CampoDeFormulario rotulo="Origem">
-              <select value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className={campo}>
-                {ORIGENS.map((o) => (
+              <select
+                value={form.origin}
+                onChange={(e) => setForm({ ...form, origin: e.target.value, ...((ORIGENS_PAGAS as readonly string[]).indexOf(e.target.value) < 0 ? { ads_campaign_id: "" } : {}) })}
+                className={campo}
+              >
+                {(ORIGENS as readonly string[]).concat((ORIGENS as readonly string[]).indexOf(form.origin) < 0 ? [form.origin] : []).map((o) => (
                   <option key={o} value={o}>
-                    {o === "maquina_de_leads" ? "máquina de leads" : o}
+                    {rotuloDaOrigem(o)}
                   </option>
                 ))}
               </select>
             </CampoDeFormulario>
+            {/* 30/11/2026: veio de anúncio? Qual campanha (as da gestão de tráfego da Aceleriq). */}
+            {(ORIGENS_PAGAS as readonly string[]).indexOf(form.origin) >= 0 && campanhasDeAnuncio.length > 0 && (
+              <CampoDeFormulario rotulo="Campanha do anúncio" largo>
+                <select value={form.ads_campaign_id} onChange={(e) => setForm({ ...form, ads_campaign_id: e.target.value })} className={campo} data-campanha-do-anuncio="">
+                  <option value="">Não sei qual</option>
+                  {campanhasDeAnuncio.concat(form.ads_campaign_id && !campanhasDeAnuncio.some((c) => c.campaign_id === form.ads_campaign_id) ? [{ campaign_id: form.ads_campaign_id, nome: form.ads_campaign_id, situacao: null }] : []).map((c) => (
+                    <option key={c.campaign_id} value={c.campaign_id}>
+                      {c.nome}{c.situacao === "ACTIVE" ? " (no ar)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </CampoDeFormulario>
+            )}
             <CampoDeFormulario rotulo="Campanha" largo>
               <select
                 value={form.campaign_id || "nenhuma"}

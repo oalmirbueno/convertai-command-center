@@ -38,4 +38,5 @@
 // 2.46.0 (27/11/2026): aceleriq_intermediador_pedir aceita `contexto` (o que o agente que pede já sabe do assunto); o escritor e o Jev usam para não perguntar o óbvio e para responder dúvidas do cliente.
 // 2.47.0 (27/11/2026): dúvida do cliente que o Intermediador não sabe responder vai primeiro à caixa do Escritório do agente que pediu (o cliente ouve "vou confirmar"); o agente responde com aceleriq_intermediador_responder (ou nao_sei) e o assistente responde o cliente; sem retorno em 25 min, vai ao Almir.
 // 2.47.1 (27/11/2026): o a pagar das despesas (painel do financeiro e fluxo) ignora status cancelled, a parcela que o dono não deve de uma assinatura encerrada.
-export const MCP_VERSION = '2.47.1';
+// 2.48.0 (30/11/2026): aceleriq_get_ads_performance com client_id traz crm_do_cliente (leads do tráfego pago marcados no CRM do cliente, vendas, gasto, custo por lead e por venda por campanha, via RPC crm_trafego_do_cliente).
+export const MCP_VERSION = '2.48.0';
