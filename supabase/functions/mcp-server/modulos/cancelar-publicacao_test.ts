@@ -46,7 +46,7 @@ type Chamada = { nome: string; args: Record<string, unknown> };
 type Rpc = (args: Record<string, unknown>, linhas: Linha[]) => unknown;
 
 /** Banco falso (select/eq/in/maybeSingle) e RPC que, por padrão, cancela como a real. */
-function montar(opcoes: { rpc?: Rpc; linhas?: Linha[] } = {}) {
+function montar(opcoes: { rpc?: Rpc; linhas?: Linha[]; erroNaReleitura?: { message: string } } = {}) {
   const linhas = opcoes.linhas ?? linhasBase();
   const chamadas: Chamada[] = [];
   const banco = {
@@ -58,7 +58,9 @@ function montar(opcoes: { rpc?: Rpc; linhas?: Linha[] } = {}) {
         select: () => q,
         eq: (c: keyof Linha, v: unknown) => { filtro = (l) => l[c] === v; return q; },
         in: (c: keyof Linha, vs: unknown[]) => { filtro = (l) => vs.includes(l[c]); return q; },
-        maybeSingle: () => Promise.resolve({ data: linhas.filter(filtro).map((l) => ({ ...l }))[0] ?? null, error: null }),
+        maybeSingle: () => opcoes.erroNaReleitura
+          ? Promise.resolve({ data: null, error: opcoes.erroNaReleitura })
+          : Promise.resolve({ data: linhas.filter(filtro).map((l) => ({ ...l }))[0] ?? null, error: null }),
         then: (ok: (r: unknown) => unknown, f?: (e: unknown) => unknown) =>
           Promise.resolve({ data: linhas.filter(filtro).map((l) => ({ ...l })), error: null }).then(ok, f),
       };
@@ -217,6 +219,39 @@ Deno.test('cancelar: na releitura do 40001, se virou cancelada ou publicada, nã
   const r = await cancelarPublicacao(entrada({ publication_id: P_SCHED }), ctx, deps) as Resp;
   assertEquals(chamadas.length, 1);
   assertEquals(r.itens[0].motivo_recusa, 'ja_publicada');
+
+  const c = montar({
+    rpc: (_args, ls) => {
+      ls.find((x) => x.id === P_PLAN)!.status = 'cancelled';
+      throw new Error('mesa:rpc_recusada transition_editorial_publication: publication changed; refresh before transitioning');
+    },
+  });
+  const r2 = await cancelarPublicacao(entrada({ publication_id: P_PLAN, idempotency_key: 'cancelar-0005' }), ctx, c.deps) as Resp;
+  assertEquals(c.chamadas.length, 1);
+  assertEquals(r2.itens[0].resultado, 'ja_cancelada');
+  assertEquals(r2.itens[0].status, 'cancelled');
+});
+
+Deno.test('cancelar: falha na releitura do 40001 recusa o item e o lote segue', async () => {
+  const { deps, chamadas } = montar({
+    erroNaReleitura: { message: 'timeout' },
+    rpc: (args) => {
+      if (args.p_publication_id === P_SCHED) {
+        throw new Error('mesa:rpc_recusada transition_editorial_publication: publication changed; refresh before transitioning');
+      }
+      return { publication_id: args.p_publication_id, status: 'cancelled', version: 2, recovered: false };
+    },
+  });
+  const r = await cancelarPublicacao(entrada({ publication_ids: [P_SCHED, P_PLAN] }), ctx, deps) as Resp;
+  assertEquals(chamadas.length, 2, 'uma RPC recusada no primeiro e uma no segundo; sem segunda tentativa no primeiro');
+  assertEquals(chamadas[0].args.p_publication_id, P_SCHED);
+  assertEquals(chamadas[1].args.p_publication_id, P_PLAN);
+  assertEquals(r.itens[0].resultado, 'recusada');
+  assertEquals(r.itens[0].motivo_recusa, 'erro_da_agenda');
+  assert(r.itens[0].erro.includes('timeout'));
+  assert(r.itens[0].erro.includes('nada foi cancelado neste item'));
+  assertEquals(r.itens[1].resultado, 'cancelada');
+  assertEquals(r.ok, false);
 });
 
 Deno.test('cancelar: fora do escopo com 1 id lança DataScopeError sem RPC; em lote vira item fora_do_escopo', async () => {

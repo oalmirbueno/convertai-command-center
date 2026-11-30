@@ -200,10 +200,22 @@ async function cancelarUma(
       const m = e instanceof Error ? e.message : String(e);
       if (tentativa === 0 && versaoMudou(m)) {
         // Versão mudou entre a leitura e a RPC: relê uma vez e tenta de novo uma vez.
-        const relida = await lerUma(deps.banco, atual.id);
-        if (!relida) return recusa(atual.id, 'nao_encontrada', 'Publicação não encontrada.');
-        atual = relida;
-        continue;
+        // Falha na releitura fica neste item: o lote segue (as já canceladas entram no relatório).
+        try {
+          const relida = await lerUma(deps.banco, atual.id);
+          if (!relida) return recusa(atual.id, 'nao_encontrada', 'Publicação não encontrada.');
+          atual = relida;
+          continue;
+        } catch (e2) {
+          if (falhaDeInfra(e2)) throw e2;
+          const detalhe = e2 instanceof Error ? e2.message : String(e2);
+          return recusa(
+            atual.id,
+            'erro_da_agenda',
+            `Não foi possível reler a publicação agora (${detalhe}). Tente de novo; nada foi cancelado neste item.`,
+            atual,
+          );
+        }
       }
       const t = traduzirErroDoCancelamento(e);
       return recusa(atual.id, t.motivo, t.erro, atual);
