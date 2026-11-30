@@ -8,19 +8,34 @@
 
 import type { PerguntaJev, ResultadoJev } from '../../_shared/jev.ts';
 import { probabilidadeNoul } from '../../_shared/jev.ts';
+import { marcaOAssistente } from './intermediador-mencoes.ts';
 
 export const CORTE = 0.6;
 export const CORTE_DA_REACAO = 0.8;
 export const FAIXA_DE_DUVIDA: [number, number] = [0.5, 0.7];
 export const MAXIMO_AO_CLIENTE = 3; // pergunta, uma de volta ou lembrete, fechamento
 export const ASSUNTOS_POR_CLIENTE_POR_DIA = 2;
-export const INTERVALO_ENTRE_ASSUNTOS_MIN = 30;
+// 30/11 (pedido do Almir): vários pedidos ao mesmo grupo no mesmo dia viravam uma metralhadora de perguntas.
+// Agora dois assuntos no mesmo grupo ficam a pelo menos 2 h um do outro (e no máximo 2 por dia).
+export const INTERVALO_ENTRE_ASSUNTOS_MIN = 120;
+/** A pessoa já deu a resposta que tem ("não fechou nenhuma", "ainda é cedo"): fecha sem insistir. */
+export const CORTE_DO_ENCERRA = 0.7;
+/** Pergunta do cliente só é respondida no grupo com nota alta de que está na alçada do assistente. */
+export const CORTE_DA_ALCADA = 0.8;
+/** Abaixo disto, a mensagem fora do assunto traz um pedido que não é do assistente (vai como recado ao time). */
+export const CORTE_DO_PEDIDO_FORA = 0.3;
 export const ESTADOS_ABERTOS = ['perguntando', 'esperando', 'lembrado'] as const;
 export const ESTADOS_FINAIS = ['respondido', 'respondido_em_parte', 'vencido', 'precisa_do_almir', 'cancelado', 'previa'] as const;
 
 export type Relacao = 'responde' | 'responde_parte' | 'pergunta_ao_assistente' | 'vai_ver' | 'reacao' | 'outro_assunto';
-export interface Notas { relacao: Relacao; itens: number[]; humano: number; quem_e: number }
-export type Acao = 'fechar' | 'fechar_parcial' | 'de_volta' | 'humano' | 'quem_e' | 'esperar';
+export interface Notas {
+  relacao: Relacao; itens: number[]; humano: number; quem_e: number;
+  /** Já deu a resposta que tem; insistir no detalhe seria repetitivo. */
+  encerra?: number;
+  /** A pergunta do cliente está na alçada do assistente. */
+  alcada?: number;
+}
+export type Acao = 'fechar' | 'fechar_parcial' | 'de_volta' | 'humano' | 'quem_e' | 'responder' | 'fora_da_alcada' | 'avisar_almir' | 'avisar_time' | 'esperar';
 
 /** O que nunca sai na pergunta de um agente (o motivo volta ao agente). */
 export function perguntaProibida(t: string): string | null {
@@ -33,15 +48,36 @@ export function perguntaProibida(t: string): string | null {
 }
 
 /**
+ * 2.49.1 (Almir, 30/11: "muitos vídeos a gente faz por IA; da Softy ele falou que foi, mas a imagem do móvel preto foi
+ * a gente que fez com IA; não faz essas perguntas pro cliente"): pedido que pergunta ao cliente se uma peça, imagem,
+ * vídeo ou projeto mostrado em post, reel, anúncio ou arquivo da agência é dele, real ou feito por ele não sai.
+ */
+export const CORTE_DA_PECA_DA_AGENCIA = 0.7;
+export function perguntaSobrePecaDaAgencia(): Record<string, PerguntaJev> {
+  return {
+    peca_da_agencia: {
+      type: 'noul',
+      instructions: 'O pedido em "pedido" pergunta ao cliente se uma imagem, foto, vídeo, arte, ambiente ou projeto que aparece num post, reel, anúncio ou material da agência é dele, é real, foi feito ou entregue por ele (autoria ou origem da peça)? Pedir material novo (fotos, vídeos, prints) ou um dado do negócio NÃO conta.',
+      criteria: { true: 'Pergunta se uma peça já mostrada é do cliente, real ou feita por ele', false: 'Pede material novo ou um dado do negócio' },
+    },
+  };
+}
+
+/**
  * Quem é ouvido depois da pergunta: só gente do cliente (agência e avisos automáticos nunca).
  * 25/11: o Almir pediu "nunca deixe um cliente no vácuo" (na Casa dos Assados respondeu outra pessoa da equipe,
  * não a marcada). Então qualquer pessoa do cliente é ouvida; o Jev separa resposta de outro assunto.
  */
 export function ouvida(
-  m: { papel: string | null; remetente: string | null; resposta_a: string | null },
+  m: { papel: string | null; remetente: string | null; resposta_a: string | null; texto?: string | null },
   a: { marcar_numero: string; marcar_numeros?: string[] },
   nossos: Set<string>,
-): 'marcada' | 'citou' | 'outra_pessoa' | null {
+): 'marcada' | 'citou' | 'outra_pessoa' | 'agencia' | null {
+  // 30/11: quem marca o assistente fala com ele, não responde o assunto (caso Casa dos Assados: a tabela do cardápio
+  // com "@assistente ... pra atualizar o cardápio" fechou o retorno da semana como "é com o Almir").
+  if (marcaOAssistente(m.texto)) return null;
+  // 27/11: o que o Almir diz no grupo também resolve o assunto ("Já foi confirmado na imagem 69,90").
+  if (String(m.papel ?? '').startsWith('agencia')) return 'agencia';
   if (!String(m.papel ?? '').startsWith('cliente')) return null;
   if (m.resposta_a && nossos.has(m.resposta_a)) return 'citou';
   const marcados = a.marcar_numeros?.length ? a.marcar_numeros : [a.marcar_numero];
@@ -110,24 +146,34 @@ export function perguntasAoJev(itens: string[]): Record<string, PerguntaJev> {
   const q: Record<string, PerguntaJev> = {
     relacao: {
       type: 'choice',
-      instructions: 'O assistente da agência fez a pergunta em "pergunta_feita" ao cliente no grupo; "conversa_do_assunto" traz em ordem tudo o que o assistente mandou e o que o cliente respondeu (uma resposta curta como "sim" responde à última pergunta do assistente antes dela). Olhe as mensagens do cliente marcadas como novas. Qual destas descreve melhor as mensagens novas?',
+      instructions: 'O assistente da agência fez a pergunta em "pergunta_feita" ao cliente no grupo; "conversa_do_assunto" traz em ordem a conversa do grupo, de antes da pergunta até agora: imagens descritas, o que o cliente, o Almir e o assistente disseram (uma resposta curta como "sim" ou "os mesmos da imagem" se refere ao que veio antes dela). Olhe as mensagens marcadas como novas. Qual destas descreve melhor as mensagens novas?',
       criteria: RELACOES,
     },
     humano: {
       type: 'noul',
-      instructions: 'As mensagens novas do cliente pedem algo que só o dono da agência pode decidir ou responder: preço, valor, prazo de entrega, desconto, contrato, reclamação, insatisfação ou uma decisão?',
-      criteria: { true: 'Pede preço, prazo, desconto, decisão, ou reclama', false: 'Só responde ou comenta o tema, sem pedir decisão nem reclamar' },
+      instructions: 'As mensagens novas DO CLIENTE (não as do Almir nem as do assistente) pedem à agência algo que só o dono da agência pode decidir ou responder: preço ou desconto do serviço da agência, prazo de entrega da agência, contrato, cobrança, uma decisão, ou trazem reclamação ou insatisfação? Informar os preços dos próprios produtos do cliente, ou contar o resultado dele, NÃO conta.',
+      criteria: { true: 'Pede à agência preço, prazo, desconto, decisão, ou reclama', false: 'Só responde, informa ou comenta, sem pedir decisão à agência nem reclamar' },
     },
     quem_e: {
       type: 'noul',
       instructions: 'O cliente pergunta quem está falando, se é um robô, uma pessoa ou um assistente?',
     },
+    encerra: {
+      type: 'noul',
+      instructions: 'Lendo a conversa inteira: o cliente já respondeu o principal do assunto (se fechou ou não, se tem ou não, ou por que ainda não dá para dizer), e o que falta é detalhe secundário (quantas cotações, valor, motivo)? Ex.: "não teve fechamento nenhum, dezembro está zerado"; "ainda é cedo, foram 5 contatos e só dei o primeiro retorno". Gente de verdade não insiste no detalhe depois disso.',
+      criteria: { true: 'Já respondeu o principal; o que falta é detalhe secundário e insistir soaria robótico', false: 'O principal ainda não foi respondido, ou o cliente disse que vai ver depois' },
+    },
+    alcada: {
+      type: 'noul',
+      instructions: 'Se o cliente fez uma pergunta ou um pedido ao assistente nas mensagens novas: dá para responder só com o que já está na conversa, no pedido e no contexto, sem decidir nada pela agência? Dentro da alçada: dúvida sobre a própria pergunta do assistente (o que ele quer saber, para que é, em que formato mandar, se precisa de planilha). Fora da alçada: preço, prazo, desconto, contrato, cobrança, reclamação, decisão de campanha ou pedido de trabalho ao time (atualizar cardápio, mudar arte, postar algo). Sem pergunta nem pedido do cliente, responda sim.',
+      criteria: { true: 'Dá para responder pela conversa, sem decidir nada pela agência', false: 'É preço, prazo, decisão, reclamação, pedido de trabalho, ou precisaria inventar' },
+    },
   };
   itens.forEach((item, i) => {
     q[`item_${i}`] = {
       type: 'noul',
-      instructions: { pergunta: 'Lendo "conversa_do_assunto" em ordem (uma resposta curta como "sim" ou "isso" confirma o que o assistente acabou de perguntar), este ponto da pergunta está resolvido? Conta como resolvido quando o cliente respondeu o ponto ou quando a resposta dele torna o ponto desnecessário (ex.: disse que não vai ter recesso, então as datas do recesso não se aplicam).', ponto: item },
-      criteria: { true: 'O cliente respondeu o ponto (sim, não, valor, data, escolha) ou a resposta dele já torna o ponto desnecessário', false: 'O ponto ainda faz sentido e o cliente não falou dele, ou ficou vago' },
+      instructions: { pergunta: 'Lendo "conversa_do_assunto" inteira e em ordem, este ponto já está resolvido? Vale o que o cliente disse, o que mostrou em imagem (preço, data, nome escritos na arte ou no print) e o que o Almir confirmou; uma resposta curta como "sim", "isso" ou "os mesmos da imagem" se refere ao que veio antes. Também conta como resolvido quando a resposta torna o ponto desnecessário (ex.: disse que não vai ter recesso, então as datas do recesso não se aplicam).', ponto: item },
+      criteria: { true: 'A conversa já responde o ponto (dito, mostrado em imagem ou confirmado pelo Almir) ou ele deixou de fazer sentido', false: 'O ponto ainda faz sentido e ninguém respondeu, ou ficou vago' },
     };
   });
   return q;
@@ -140,12 +186,17 @@ export function lerNotas(r: ResultadoJev, n: number): Notas {
     itens: Array.from({ length: n }, (_, i) => probabilidadeNoul(r.answers[`item_${i}`]) ?? 0),
     humano: probabilidadeNoul(r.answers.humano) ?? 0,
     quem_e: probabilidadeNoul(r.answers.quem_e) ?? 0,
+    encerra: probabilidadeNoul(r.answers.encerra) ?? 0,
+    // Sem nota de alçada, na dúvida o assistente não responde no grupo (encaminha).
+    alcada: probabilidadeNoul(r.answers.alcada) ?? 0,
   };
 }
 
 const dentro = (x: number) => x >= FAIXA_DE_DUVIDA[0] && x <= FAIXA_DE_DUVIDA[1];
 /** Alguma nota que decide ficou perto do corte: vale pedir mais duas e usar a mediana. */
-export const precisaDeMediana = (n: Notas) => n.itens.some(dentro) || dentro(n.humano) || dentro(n.quem_e);
+// 2.49: encerra e alçada perto dos cortes deles (0,7 e 0,8) também pedem a mediana de 3.
+const perto = (x: number | undefined, corte: number) => x !== undefined && Math.abs(x - corte) <= 0.1;
+export const precisaDeMediana = (n: Notas) => n.itens.some(dentro) || dentro(n.humano) || dentro(n.quem_e) || perto(n.encerra, CORTE_DO_ENCERRA) || perto(n.alcada, CORTE_DA_ALCADA);
 
 const mediana = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -160,6 +211,8 @@ export function combinarNotas(lista: Notas[]): Notas {
     itens: lista[0].itens.map((_, i) => mediana(lista.map((n) => n.itens[i]))),
     humano: mediana(lista.map((n) => n.humano)),
     quem_e: mediana(lista.map((n) => n.quem_e)),
+    encerra: mediana(lista.map((n) => n.encerra ?? 0)),
+    alcada: mediana(lista.map((n) => n.alcada ?? 0)),
   };
 }
 
@@ -171,11 +224,25 @@ export function decidir(
   const corte = n.relacao === 'reacao' ? CORTE_DA_REACAO : CORTE;
   const faltam = a.o_que_conta.filter((_, i) => (n.itens[i] ?? 0) < corte);
   const cobriuAlgum = faltam.length < a.o_que_conta.length;
+  // 30/11: conversa de outro assunto nunca vira "é com o Almir" deste assunto (o Almir lê o grupo e marcação do
+  // assistente tem caminho próprio). Antes, a tabela do cardápio fechou o retorno da semana como precisa_do_almir.
+  // Fora do assunto o assistente fica calado no grupo; se o cliente pediu algo que é do Almir, só ele é avisado.
+  if (n.relacao === 'outro_assunto') {
+    if (n.quem_e >= CORTE) return { acao: 'quem_e', faltam };
+    if (n.humano >= CORTE) return { acao: 'avisar_almir', faltam };
+    // Pedido de trabalho no meio de outro assunto ("muda a arte de ontem"): calado no grupo, recado ao time.
+    return { acao: (n.alcada ?? 1) < CORTE_DO_PEDIDO_FORA ? 'avisar_time' : 'esperar', faltam };
+  }
   if (n.humano >= CORTE) return { acao: 'humano', faltam };
   if (n.quem_e >= CORTE) return { acao: 'quem_e', faltam };
-  if (n.relacao === 'pergunta_ao_assistente') return { acao: 'humano', faltam };
+  // Pergunta do cliente sobre o assunto: só responde no grupo o que está na alçada; o resto vai a quem decide.
+  if (n.relacao === 'pergunta_ao_assistente') return { acao: (n.alcada ?? 0) >= CORTE_DA_ALCADA ? 'responder' : 'fora_da_alcada', faltam };
   if (faltam.length === 0) return { acao: 'fechar', faltam };
-  const respondeu = (n.relacao === 'responde' || n.relacao === 'responde_parte') && cobriuAlgum;
+  const falou = n.relacao === 'responde' || n.relacao === 'responde_parte';
+  // 30/11 (Mirante, Skyfleet): quem já deu o quadro que tem ("não fechou nenhuma", "ainda é cedo") não é perguntado
+  // de novo pelo detalhe; fecha com o que veio.
+  if (falou && (n.encerra ?? 0) >= CORTE_DO_ENCERRA) return { acao: 'fechar_parcial', faltam };
+  const respondeu = falou && cobriuAlgum;
   if (!respondeu) return { acao: 'esperar', faltam };
   // Precisa sobrar espaço para a de volta E para o fechamento depois dela.
   const cabeDeVolta = a.pode_perguntar_de_volta && !a.perguntou_de_volta && a.envios_ao_cliente + 2 <= MAXIMO_AO_CLIENTE;

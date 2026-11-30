@@ -292,7 +292,7 @@ Deno.test('2.35.1: falha da sessão do dono sobe como mesa:dono_da_chave, não c
   assert(real.message.includes('cancelada de propósito'));
 });
 
-// ------------------------------------------------------------------ 2.42.2: aprovação dispensada no cadastro
+// ------------------------------------------------------------------ 2.51.0: aprovação dispensada no cadastro
 
 /** O caso real da Softy: agência aprovou, liberado para aprovação, sem decisão e sem trava. */
 function tabelasPendentes(modo: string | null): Tabelas {
@@ -306,7 +306,7 @@ function tabelasPendentes(modo: string | null): Tabelas {
   return t;
 }
 
-Deno.test('2.42.2 dispensada: cria pela mesma RPC, sem data, e responde a origem da dispensa', async () => {
+Deno.test('2.51.0 dispensada: cria pela mesma RPC, sem data, e responde a origem da dispensa', async () => {
   const { deps, chamadas, tabelas } = montar(tabelasPendentes('dispensada'));
   const r = await criarPublicacaoDeAprovado(pedido(), ctx, deps) as Record<string, any>;
   assertEquals(chamadas.length, 1);
@@ -326,7 +326,7 @@ Deno.test('2.42.2 dispensada: cria pela mesma RPC, sem data, e responde a origem
   assert(chamadas.every((c) => !/decide_file_approval|aprovar_pelo_cliente|release_file/.test(c.nome)));
 });
 
-Deno.test('2.42.2 dispensada com publicação viva: devolve a existente e a origem, sem RPC', async () => {
+Deno.test('2.51.0 dispensada com publicação viva: devolve a existente e a origem, sem RPC', async () => {
   const t = tabelasPendentes('dispensada');
   t.editorial_publications.push({ id: 'pub-ig', post_id: POST, version: 2, status: 'planned', platform: 'instagram', external_account_id: IG });
   const { deps, chamadas } = montar(t);
@@ -348,7 +348,7 @@ function tabelasInternas(modo: string | null): Tabelas {
   return t;
 }
 
-Deno.test('2.42.2 dispensada no estado interno aprovado pela agência (vídeo): cria sem pedir o cliente', async () => {
+Deno.test('2.51.0 dispensada no estado interno aprovado pela agência (vídeo): cria sem pedir o cliente', async () => {
   const { deps, chamadas, tabelas } = montar(tabelasInternas('dispensada'));
   const r = await criarPublicacaoDeAprovado(pedido(), ctx, deps) as Record<string, any>;
   assertEquals(chamadas.length, 1);
@@ -359,7 +359,7 @@ Deno.test('2.42.2 dispensada no estado interno aprovado pela agência (vídeo): 
   assert(chamadas.every((c) => !/release_file|decide_file_approval|aprovar_pelo_cliente/.test(c.nome)));
 });
 
-Deno.test('2.42.2 portal no estado interno aprovado pela agência: recusa', async () => {
+Deno.test('2.51.0 portal no estado interno aprovado pela agência: recusa', async () => {
   for (const modo of ['portal', 'Dispensada', null]) {
     const { deps, chamadas } = montar(tabelasInternas(modo));
     await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'sem aprovação do cliente', String(modo));
@@ -367,7 +367,7 @@ Deno.test('2.42.2 portal no estado interno aprovado pela agência: recusa', asyn
   }
 });
 
-Deno.test('2.42.2 dispensada com post pronto sem selo: o save canônico grava o primeiro selo; portal segue recusando', async () => {
+Deno.test('2.51.0 dispensada com post pronto sem selo: o save canônico grava o primeiro selo; portal segue recusando', async () => {
   for (const tabelas of [tabelasPendentes('dispensada'), tabelasInternas('dispensada')]) {
     tabelas.editorial_post_internal[0].approval_fingerprint = null;
     const { deps, chamadas } = montar(tabelas);
@@ -386,7 +386,7 @@ Deno.test('2.42.2 dispensada com post pronto sem selo: o save canônico grava o 
   await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, divergente.deps), Error, 'A aprovação do cliente não bate mais');
 });
 
-Deno.test('2.42.2 portal, regra desconhecida ou cadastro ausente: as mesmas condições recusam como antes', async () => {
+Deno.test('2.51.0 portal, regra desconhecida ou cadastro ausente: as mesmas condições recusam como antes', async () => {
   for (const modo of ['portal', 'Dispensada', 'dispensada ', '', null]) {
     const { deps, chamadas } = montar(tabelasPendentes(modo));
     await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'sem aprovação do cliente', String(modo));
@@ -394,7 +394,7 @@ Deno.test('2.42.2 portal, regra desconhecida ou cadastro ausente: as mesmas cond
   }
 });
 
-Deno.test('2.42.2 dispensada não abre: ajuste, só compartilhado, sem agência, arquivado, trava, estado misto, outro cliente/projeto, sem estado interno', async () => {
+Deno.test('2.51.0 dispensada não abre: ajuste, só compartilhado, sem agência, arquivado, trava, estado misto, outro cliente/projeto, sem estado interno', async () => {
   const casos: Array<[string, (t: Tabelas) => void]> = [
     ['pedido de ajuste do cliente', (t) => Object.assign(t.files[0], { approval_status: 'rejected', client_decided_at: '2026-11-20T10:00:00Z', locked_at: '2026-11-20T10:00:00Z' })],
     ['só compartilhado', (t) => Object.assign(t.files[0], { visibility: 'client_shared', approval_status: 'none', requires_approval: false })],
@@ -422,7 +422,7 @@ Deno.test('2.42.2 dispensada não abre: ajuste, só compartilhado, sem agência,
   }
 });
 
-Deno.test('2.42.2 dispensada: escopo do cliente, conta e recusa do banco seguem valendo', async () => {
+Deno.test('2.51.0 dispensada: escopo do cliente, conta e recusa do banco seguem valendo', async () => {
   const fora = montar(tabelasPendentes('dispensada'));
   await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctxDeOutroCliente, fora.deps), Error, 'outside this MCP principal data scope');
   assertEquals(fora.chamadas.length, 0);
@@ -434,7 +434,7 @@ Deno.test('2.42.2 dispensada: escopo do cliente, conta e recusa do banco seguem 
   await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, revogada.deps), Error, 'O arquivo aprovado não está disponível');
 });
 
-Deno.test('2.42.2 aprovacaoDispensada: só a regra exata e os dois estados coerentes', () => {
+Deno.test('2.51.0 aprovacaoDispensada: só a regra exata e os dois estados coerentes', () => {
   const post = { client_id: CLIENTE_A, project_id: PROJETO };
   const f = {
     id: ARQUIVO, client_id: CLIENTE_A, project_id: PROJETO, parent_file_id: null, archived_at: null, status: 'ready',

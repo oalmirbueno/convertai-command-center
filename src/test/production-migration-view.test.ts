@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 420;
-const CLI_SPLIT = 415;
+const FORWARD = 430;
+const CLI_SPLIT = 425;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -64,7 +64,17 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261125211700", // Diagnóstico orgânico da Meta
   "20261126130551", // Anúncios quase em tempo real
   "20261126153016", // Instagram Audio API e música sugerida
-  "20261127120000", // Agenda respeita a aprovação dispensada (PROPOSTA)
+  "20261127142626", // Vigia da ponte do 3429
+  "20261127160000", // Intermediador: marcação do assistente e mensagens picadas
+  "20261127170000", // Intermediador: IA do painel sem crédito
+  "20261127180000", // Intermediador: escritor de reserva (Codex)
+  "20261127190000", // Intermediador: resposta ao cliente dentro do assunto
+  "20261127200000", // Intermediador: contexto do agente que pede
+  "20261127210000", // Intermediador: consulta ao agente antes do Almir
+  "20261127220000", // Financeiro: corte de custos
+  "20261130122648", // CRM: tráfego pago
+  "20261130130510", // CRM: vendedor e conjuntos do anúncio
+  "20261130173600", // Agenda respeita a aprovação dispensada (PROPOSTA)
 ];
 
 function temporaryRoot() {

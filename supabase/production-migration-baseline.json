@@ -3355,11 +3355,91 @@
       "remote_hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261127120000",
-      "path": "supabase/migrations/20261127120000_agenda_respeita_aprovacao_dispensada.sql",
-      "local_sha256": "eb0e53a4ed2ff16946fce72007174da3b4388cb8f69ab1f8fbb2ab3d979670c8",
+      "version": "20261127142626",
+      "path": "supabase/migrations/20261127142626_vigia_da_ponte_3429.sql",
+      "local_sha256": "031dd234621f1aeb6bd91680ac09b85e1dd37d74caccdd6433b1c114a9e9bd3c",
+      "remote_name": "vigia_da_ponte_3429",
+      "remote_statements_sha256": "0ec17680016b35b525f746a6fe81625a682b90a6b5451062d40c06d9ee158de4",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127160000",
+      "path": "supabase/migrations/20261127160000_intermediador_mencoes.sql",
+      "local_sha256": "031c34cdebe61d36e47716e3cc3a1ccd7a8ec91ae5ac7935884c01a0790afba0",
+      "remote_name": "intermediador_mencoes",
+      "remote_statements_sha256": "05446fb564df31e3a757050badea33d1a9ead9e768e25e00e844ffaf6a3c6969",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127170000",
+      "path": "supabase/migrations/20261127170000_intermediador_ia_sem_credito.sql",
+      "local_sha256": "af566a1656ae8092deb826c848ce7cbed3a2634551710ff3d376a87a80080104",
+      "remote_name": "intermediador_ia_sem_credito",
+      "remote_statements_sha256": "0d9762a63539365a480b6045616136597df132b7be4d959ed7b6a5b9ea93cd0e",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127180000",
+      "path": "supabase/migrations/20261127180000_intermediador_escritor_reserva.sql",
+      "local_sha256": "c5cb24644e3c8ad5805909a1fd4a6fe6e2fcdb366e6241ff4a35d26f3020c409",
+      "remote_name": "intermediador_escritor_reserva",
+      "remote_statements_sha256": "437b1e17bc70734501f36c6d1f5835bb2ae7cb47c30305e6bf693b9e5d8392f1",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127190000",
+      "path": "supabase/migrations/20261127190000_intermediador_resposta.sql",
+      "local_sha256": "1bf93f45cf36fb6180d975d3fc5a4302cf036ecc664ba14eb695c501bdedd2c7",
+      "remote_name": "intermediador_resposta",
+      "remote_statements_sha256": "6e7b7205469b6eb6da9e4b909b00bc2ce1d45c56554e6ca9979f27600bc4cdb5",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127200000",
+      "path": "supabase/migrations/20261127200000_intermediador_contexto.sql",
+      "local_sha256": "dbd2b757a7f2759f54edd757b350b3b4f4dc54f86e09e7a83ad102e121896aaa",
+      "remote_name": "intermediador_contexto",
+      "remote_statements_sha256": "d795c4535e52eec6eb596901bc0c7902b9ad187ac47a3e379511605abe2e8df8",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127210000",
+      "path": "supabase/migrations/20261127210000_intermediador_consulta.sql",
+      "local_sha256": "e21649f4f717af8255076a93e722b50a052bb52bc34c1130e5d8243d311faf5c",
+      "remote_name": "intermediador_consulta",
+      "remote_statements_sha256": "2aadaad73b10524c463a4fc6fa17d5c3d3afd6dac589d8bc86c8071663305604",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127220000",
+      "path": "supabase/migrations/20261127220000_financeiro_corte_de_custos.sql",
+      "local_sha256": "ff81970f2b48da55d41d31a0e9ee0f9f2efcf1f78fabd820218ef4c4a49f4528",
+      "remote_name": "financeiro_corte_de_custos",
+      "remote_statements_sha256": "f1b5f878d005faffe665ab84fbf5812969a5d838915390539f3f6c8410970508",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261130122648",
+      "path": "supabase/migrations/20261130122648_crm_trafego_pago.sql",
+      "local_sha256": "7c2d2b058632c4a53884eece71cadc4c7d978a30a9c97cf2d86e139319112a08",
+      "remote_name": "crm_trafego_pago",
+      "remote_statements_sha256": "eea02214107499b5e75ace6b57da7cd5afcde18aa6e9b5f38046b8624c4156e9",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261130130510",
+      "path": "supabase/migrations/20261130130510_crm_vendedor_anuncios.sql",
+      "local_sha256": "de6ec29a6916157dfde680e9f14c93d7b705c89039f6476b34cf9b82b4613460",
+      "remote_name": "crm_vendedor_anuncios",
+      "remote_statements_sha256": "4230f624a6e93cd5d5e59c5947e2f95f4fa62a911fe0ee7890d9fb3ff22255b8",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261130173600",
+      "path": "supabase/migrations/20261130173600_agenda_respeita_aprovacao_dispensada.sql",
+      "local_sha256": "0d32d7ba55b9bc043d37373bda069942c8bb5dc138f7d3179aaf47d5c6a2f8f3",
       "remote_name": "agenda_respeita_aprovacao_dispensada",
-      "remote_statements_sha256": "fb4080dd6601992bd71750694473fe6905e5a7b7eea79f55ca7460b29e121a4d",
+      "remote_statements_sha256": "ca5d12cc9bd8aa9babace5c95fdaea50884da23fca697af58aa82cb6100f82c7",
       "remote_hash_mode": "supabase_cli_split"
     }
   ],

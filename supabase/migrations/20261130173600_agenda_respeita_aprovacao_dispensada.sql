@@ -146,7 +146,7 @@ REVOKE ALL ON TABLE social_private.autopublish_function_backups FROM PUBLIC, ano
 
 INSERT INTO social_private.autopublish_function_backups (function_signature, prosrc_md5, functiondef, reason)
 SELECT p.oid::regprocedure::text, md5(p.prosrc), pg_catalog.pg_get_functiondef(p.oid),
-       '20261127120000 aprovação dispensada: definição antes do patch'
+       '20261130173600 aprovação dispensada: definição antes do patch'
   FROM pg_catalog.pg_proc AS p
  WHERE p.oid IN (
    'public.editorial_file_is_publishable(uuid,uuid,uuid)'::regprocedure,
@@ -565,7 +565,7 @@ COMMIT;
 --   FOR _b IN
 --     SELECT DISTINCT ON (function_signature) function_signature, functiondef
 --       FROM social_private.autopublish_function_backups
---      WHERE reason = '20261127120000 aprovação dispensada: definição antes do patch'
+--      WHERE reason = '20261130173600 aprovação dispensada: definição antes do patch'
 --      ORDER BY function_signature, id DESC
 --   LOOP
 --     EXECUTE _b.functiondef;

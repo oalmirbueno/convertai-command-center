@@ -73,7 +73,7 @@ describe("reviewed project forward-only migration view", () => {
       "20261125202100",
       "20261125202200",
       "20261125211700",
-      "20261127120000",
+      "20261130173600",
     ];
     expect(view).toMatchObject({
       status: "pending",
@@ -101,7 +101,7 @@ describe("reviewed project forward-only migration view", () => {
       "20261125202100_mcp_project_grants.sql",
       "20261125202200_mcp_project_video_upload.sql",
       "20261125211700_meta_conexao_token_da_conta.sql",
-      "20261127120000_agenda_respeita_aprovacao_dispensada.sql",
+      "20261130173600_agenda_respeita_aprovacao_dispensada.sql",
     ]);
     for (const [index, file] of pendingFiles.entries()) {
       expect(file.filename).toBe(basename(sources[index].path));

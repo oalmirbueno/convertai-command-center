@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *    tirar rota, página nem tabela;
  *  - a ficha do cliente mostra como ele aprova as peças (só admin altera).
  * 27/11/2026: a regra exata 'dispensada' passou a valer na Agenda e no
- * publicador (migration 20261127120000), sem aprovar pelo cliente.
+ * publicador (migration 20261130173600), sem aprovar pelo cliente.
  */
 
 const banco = vi.hoisted(() => ({
@@ -256,7 +256,7 @@ describe("ficha do cliente: como este cliente aprova as peças", () => {
     expect(lib).not.toMatch(/\.rpc\(|functions\.invoke/);
     expect(lib.match(/\.update\(/g)).toHaveLength(1);
     expect(lib).toContain('modo_aprovacao_do_cliente === "dispensada"');
-    const sql = ler("supabase/migrations/20261127120000_agenda_respeita_aprovacao_dispensada.sql");
+    const sql = ler("supabase/migrations/20261130173600_agenda_respeita_aprovacao_dispensada.sql");
     expect(sql).toContain("client_profile.modo_aprovacao_do_cliente = 'dispensada'");
     expect(sql).not.toMatch(/SET\s+(approval_status|client_decided_at|client_decided_by|locked_at)\s*=/);
     expect(sql).not.toMatch(/UPDATE\s+public\.(profiles|files)\b/);

@@ -1,6 +1,6 @@
 /**
  * A regra de aprovação do cliente no cadastro (profiles.modo_aprovacao_do_cliente,
- * migration 20261114210000). Desde 27/11/2026 (migration 20261127120000) o
+ * migration 20261114210000). Desde 27/11/2026 (migration 20261130173600) o
  * banco usa a regra EXATA 'dispensada' na Agenda, no agendamento e no envio:
  * peça aprovada pela agência (interna ou já liberada, sem decisão do cliente)
  * segue sem pedir o cliente, e cada publicação registra a dispensa. Nada aqui aprova pelo

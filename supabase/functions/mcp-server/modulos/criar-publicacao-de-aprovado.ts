@@ -20,11 +20,11 @@
  * é chamada: devolve a existente (ja_existia=true). Só cancelada: recusa
  * (reabrir é ação humana na Agenda, igual ao reagendar).
  *
- * MCP 2.42.2 (27/11/2026): cliente com profiles.modo_aprovacao_do_cliente
+ * MCP 2.51.0 (30/11/2026): cliente com profiles.modo_aprovacao_do_cliente
  * exatamente 'dispensada' e arquivo principal aprovado pela agência (interno
  * ou liberado, sem decisão nem trava) também passa; post pronto sem selo deixa
  * o save canônico gravar o primeiro selo. Não grava aprovação nem
- * decisão do cliente; o banco (migration 20261127120000) confere a mesma regra
+ * decisão do cliente; o banco (migration 20261130173600) confere a mesma regra
  * no save, no agendamento e no envio e registra a dispensa em cada publicação.
  */
 
@@ -84,7 +84,7 @@ export function aprovadoPeloCliente(f: ArquivoDaAprovacao | null): boolean {
   return f.approval_status === 'approved' && !!f.client_decided_at;
 }
 
-/** MCP 2.42.2: campos a mais lidos só para conferir a dispensa (o caminho do portal não os usa). */
+/** MCP 2.51.0: campos a mais lidos só para conferir a dispensa (o caminho do portal não os usa). */
 export interface ArquivoDaDispensa extends ArquivoDaAprovacao {
   client_id?: string | null;
   project_id?: string | null;
@@ -96,8 +96,8 @@ export interface ArquivoDaDispensa extends ArquivoDaAprovacao {
 export const MODO_DISPENSADA = 'dispensada' as const;
 
 /**
- * MCP 2.42.2 (27/11/2026): espelho de editorial_file_client_approval_waived
- * (migration 20261127120000). Cliente com modo_aprovacao_do_cliente =
+ * MCP 2.51.0 (30/11/2026): espelho de editorial_file_client_approval_waived
+ * (migration 20261130173600). Cliente com modo_aprovacao_do_cliente =
  * 'dispensada' e a raiz do próprio cliente/projeto aprovada pela agência, sem
  * decisão do cliente e sem trava, em um de dois estados: interno
  * (internal/none/requires_approval false, o normal da agência) ou liberado
@@ -286,7 +286,7 @@ export async function criarPublicacaoDeAprovado(
   // Aprovação real: a mesma do painel. O banco ainda confere o fingerprint
   // contra editorial_compute_approval_fingerprint (a função não abre para a
   // chave de serviço); se não bater, a recusa volta traduzida.
-  // MCP 2.42.2: sem decisão do cliente, só a regra exata do cadastro
+  // MCP 2.51.0: sem decisão do cliente, só a regra exata do cadastro
   // (modo_aprovacao_do_cliente = 'dispensada') abre a exceção. O cadastro só é
   // lido quando o arquivo não tem a aprovação do cliente: o portal segue igual.
   let dispensada = false;
@@ -447,7 +447,7 @@ const tool: ToolDefinition = {
   name: NOME,
   title: 'Criar publicação de post aprovado',
   description:
-    'Cria a publicação planejada, sem data, de um post da Agenda já aprovado pelo cliente que ainda não tem publicação (o caso de peça aprovada sem publication_id), na conta pedida. Exceção (2.42.2): cliente com modo_aprovacao_do_cliente exatamente "dispensada" no cadastro e arquivo principal aprovado pela agência (interno ou já liberado), sem decisão do cliente e sem trava; sem pedir o cliente; o banco registra a dispensa na publicação criada (aprovacao_do_cliente na resposta vale para o arquivo anexado) e nunca grava aprovação do cliente. Portal ou regra desconhecida: só com a aprovação do cliente; só compartilhado, ajuste pedido, arquivado ou sem aprovação interna recusam. Conta (external_account_id: Instagram ou Facebook ativo, do cliente e ligado ao projeto do post). Usa o mesmo caminho do painel (save_editorial_post como a pessoa conectada). Não aprova, não agenda e não publica. Se o post já tem publicação viva, não cria nada e devolve a existente (ja_existia true); só cancelada recusa (reabrir é ação humana na Agenda). Devolve publicacao {id, version, status, external_account_id, platform} e proximo_passo: agendar com aceleriq_reagendar_publicacao (publication_id e expected_version=version). audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação (aceleriq_definir_audio_reel). Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
+    'Cria a publicação planejada, sem data, de um post da Agenda já aprovado pelo cliente que ainda não tem publicação (o caso de peça aprovada sem publication_id), na conta pedida. Exceção (2.51.0): cliente com modo_aprovacao_do_cliente exatamente "dispensada" no cadastro e arquivo principal aprovado pela agência (interno ou já liberado), sem decisão do cliente e sem trava; sem pedir o cliente; o banco registra a dispensa na publicação criada (aprovacao_do_cliente na resposta vale para o arquivo anexado) e nunca grava aprovação do cliente. Portal ou regra desconhecida: só com a aprovação do cliente; só compartilhado, ajuste pedido, arquivado ou sem aprovação interna recusam. Conta (external_account_id: Instagram ou Facebook ativo, do cliente e ligado ao projeto do post). Usa o mesmo caminho do painel (save_editorial_post como a pessoa conectada). Não aprova, não agenda e não publica. Se o post já tem publicação viva, não cria nada e devolve a existente (ja_existia true); só cancelada recusa (reabrir é ação humana na Agenda). Devolve publicacao {id, version, status, external_account_id, platform} e proximo_passo: agendar com aceleriq_reagendar_publicacao (publication_id e expected_version=version). audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação (aceleriq_definir_audio_reel). Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {
