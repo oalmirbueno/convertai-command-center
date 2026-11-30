@@ -3417,6 +3417,14 @@
       "remote_name": "financeiro_corte_de_custos",
       "remote_statements_sha256": "f1b5f878d005faffe665ab84fbf5812969a5d838915390539f3f6c8410970508",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261130122648",
+      "path": "supabase/migrations/20261130122648_crm_trafego_pago.sql",
+      "local_sha256": "7c2d2b058632c4a53884eece71cadc4c7d978a30a9c97cf2d86e139319112a08",
+      "remote_name": "crm_trafego_pago",
+      "remote_statements_sha256": "eea02214107499b5e75ace6b57da7cd5afcde18aa6e9b5f38046b8624c4156e9",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
