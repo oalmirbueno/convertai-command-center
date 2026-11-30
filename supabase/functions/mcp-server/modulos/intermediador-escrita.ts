@@ -54,7 +54,7 @@ export const MAXIMO_DE_BULLETS = 3;
 export const BULLET = '•';
 
 const O_QUE_ESCREVER: Record<TipoDeTexto, string> = {
-  pergunta: `Escreva as mensagens que abrem este assunto, em 2 ou 3 mensagens curtas separadas por ///, como gente manda no WhatsApp: (1) uma linha que chama a pessoa com ${MARCA} e dá o contexto (para quê, ou o que ela contou da última vez); (2) a pergunta principal, UMA só, direta; (3) só se houver mais pontos, até 3 itens curtos, cada um numa linha começando com "${BULLET} ", introduzidos por meia frase (ex.: "Se tiver na mão:"). Cubra todos os pontos pedidos, adaptado ao ramo do cliente.`,
+  pergunta: `Escreva as mensagens que abrem este assunto, em 2 ou 3 mensagens curtas separadas por ///, como gente manda no WhatsApp: (1) chama a pessoa com ${MARCA} do jeito que gente chama (cumprimento leve, se ainda não cumprimentaram hoje, e o porquê em linguagem de conversa, ex.: "${MARCA} bom dia! Tô fechando o plano dos anúncios da semana"), nunca uma frase de objetivo tipo "para entender X e orientar Y"; (2) a pergunta principal, UMA só, direta e simples (ex.: "Dos contatos da semana passada, algum virou serviço fechado?"); (3) só se houver mais pontos, até 3 itens curtos em minúscula, cada um numa linha começando com "${BULLET} ", introduzidos por meia frase (ex.: "Se tiver na mão:"). Cubra todos os pontos pedidos, adaptado ao ramo do cliente.`,
   de_volta: 'A pessoa já respondeu uma parte e a conversa está acontecendo agora: não marque ninguém nem chame pelo nome. Agradeça de leve pelo que ela disse (sem repetir tudo) e pergunte só o ponto que faltou, de um jeito que faça sentido com o que ela acabou de dizer. Uma ou duas mensagens curtas, uma pergunta só.',
   lembrete: 'A pessoa ainda não respondeu a pergunta feita. Escreva um lembrete leve e curto, sem cobrar, retomando o assunto em poucas palavras.',
   fechamento: 'A pessoa respondeu tudo. Feche agradecendo, curto, mostrando que entendeu o que ela disse (uma referência rápida, sem repetir a resposta inteira). Não faça pergunta nova e não diga o que o time vai fazer com a resposta (no máximo "anotado" ou "já passei pro time").',
@@ -233,7 +233,7 @@ export function perguntasDoTexto(tipo: TipoDeTexto, itens: string[], falta?: str
       },
     natural: {
       type: 'noul',
-      instructions: 'A mensagem soa como uma pessoa da agência falando naturalmente com o cliente no WhatsApp, em continuidade com a conversa recente (não parece texto pronto, formulário ou robô)? Mensagens curtas em sequência e até 3 itens curtos com "•" são normais no WhatsApp; parágrafo longo com várias perguntas não é.',
+      instructions: 'As mensagens em "mensagens_em_sequencia" (mandadas uma atrás da outra, como gente faz no WhatsApp) soam como uma pessoa da agência falando naturalmente com o cliente, em continuidade com a conversa recente (não parecem texto pronto, formulário ou robô)? Mensagens curtas em sequência e até 3 itens curtos com "•" são normais no WhatsApp; parágrafo longo com várias perguntas não é.',
     },
   };
   const pontos = tipo === 'pergunta' ? itens : tipo === 'de_volta' && falta ? [falta] : [];

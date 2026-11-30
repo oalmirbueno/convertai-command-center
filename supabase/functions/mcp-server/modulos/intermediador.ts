@@ -40,7 +40,7 @@ import {
   perguntasAoJev,
   precisaDeMediana,
 } from './intermediador-regras.ts';
-import { comPessoa, corrido, limparTexto, MARCA, pedidoAoEscritor, perguntasDoTexto, problemaDoTexto, type TipoDeTexto } from './intermediador-escrita.ts';
+import { comPessoa, corrido, limparTexto, MARCA, PARTE, pedidoAoEscritor, perguntasDoTexto, problemaDoTexto, type TipoDeTexto } from './intermediador-escrita.ts';
 import { escolhaDoModelo, escreverComModeloDaCentral } from '../../_shared/modelo-da-central.ts';
 import { lerDossie } from '../../_shared/contexto-cliente.ts';
 import { lerCerebro, registrarAprendizado } from '../../_shared/cerebro-do-cliente.ts';
@@ -752,7 +752,9 @@ export async function escreverTexto(porta: PortaDoIntermediador, a: Assunto, tip
     try {
       const q = perguntasDoTexto(tipo, a.o_que_conta.filter((it) => !jaSabemos(a).includes(it)), falta);
       const mensagem = corrido(limpo.texto).split(MARCA).join(`@${nome ?? 'pessoa'}`);
-      const r = await porta.jev({ mensagem, contexto: ctx.dossie ?? '', conversa_recente: conversa, pedido: { tema: a.tema, pergunta: a.pergunta, para_que: a.para_que, contexto_do_agente: contextoDoAgente(a), pontos: a.o_que_conta } }, q);
+      // 2.49: o Jev vê as partes como saem (uma atrás da outra), não um bloco só.
+      const emSequencia = limpo.texto.split(PARTE).map((p) => p.split(MARCA).join(`@${nome ?? 'pessoa'}`));
+      const r = await porta.jev({ mensagem, mensagens_em_sequencia: emSequencia, contexto: ctx.dossie ?? '', conversa_recente: conversa, pedido: { tema: a.tema, pergunta: a.pergunta, para_que: a.para_que, contexto_do_agente: contextoDoAgente(a), pontos: a.o_que_conta } }, q);
       notas = Object.fromEntries(Object.keys(q).map((k) => [k, probabilidadeNoul(r.answers[k]) ?? (k === 'promete' ? 1 : 0)]));
     } catch {
       return { motivo: 'o Jev não conferiu o texto agora' };
@@ -1171,7 +1173,7 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
     if (ok) {
       try {
         const q = perguntasDoTexto('mencao', [], null, { podeDizerQueOTimeFaz: efetiva === 'alinhar' || efetiva === 'fora_da_alcada' });
-        const r = await porta.jev({ mensagem: corrido(limpo.texto), contexto: ctx.dossie ?? '', conversa_recente: conversa, pedido: { mensagem_que_marcou: mensagem } }, q);
+        const r = await porta.jev({ mensagem: corrido(limpo.texto), mensagens_em_sequencia: limpo.texto.split(PARTE), contexto: ctx.dossie ?? '', conversa_recente: conversa, pedido: { mensagem_que_marcou: mensagem } }, q);
         const notas = Object.fromEntries(Object.keys(q).map((k) => [k, probabilidadeNoul(r.answers[k]) ?? (k === 'promete' ? 1 : 0)]));
         const problema = problemaDoTexto(notas);
         feito.texto_conferido = { notas, problema };
