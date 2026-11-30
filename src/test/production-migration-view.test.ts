@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 428;
-const CLI_SPLIT = 423;
+const FORWARD = 429;
+const CLI_SPLIT = 424;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -73,6 +73,7 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261127210000", // Intermediador: consulta ao agente antes do Almir
   "20261127220000", // Financeiro: corte de custos
   "20261130122648", // CRM: tráfego pago
+  "20261130130510", // CRM: vendedor e conjuntos do anúncio
 ];
 
 function temporaryRoot() {
