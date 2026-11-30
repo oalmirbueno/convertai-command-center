@@ -40,6 +40,8 @@ type Resposta = {
     custo_por_venda: number | null;
   };
   por_campanha?: Linha[];
+  /** 30/11/2026: gasto dos conjuntos de cada vendedor e os leads do anúncio que são dele. */
+  por_vendedor?: Array<{ nome: string; whatsapp: string | null; gasto: number; leads: number; ganhos: number; valor_ganho: number; custo_por_lead: number | null; custo_por_venda: number | null }>;
 };
 
 const reais = (v: number | null | undefined) =>
@@ -89,6 +91,24 @@ export default function CrmDoClienteNosAnuncios({ clientId }: { clientId: string
         <p className={juntar(texto.auxiliar, "mt-2")}>
           {t.sem_campanha} {t.sem_campanha === 1 ? "lead do anúncio está" : "leads do anúncio estão"} sem a campanha marcada.
         </p>
+      )}
+      {(data.por_vendedor || []).length > 0 && (
+        <div className="mt-3 min-w-0" data-por-vendedor="">
+          <p className={juntar(texto.auxiliar, "font-medium")}>Por vendedor (cada conjunto leva ao WhatsApp de um)</p>
+          <ul className={juntar(lista.divisoria, "min-w-0")} aria-label="Por vendedor">
+            {(data.por_vendedor || []).map((v) => (
+              <li key={v.nome} className="flex min-w-0 flex-wrap items-center py-2.5 text-[13px]">
+                <span className="mr-3 min-w-0 flex-1 basis-40 truncate font-medium text-foreground">{v.nome}</span>
+                <span className="ml-auto flex shrink-0 items-center tabular-nums text-muted-foreground [&>*+*]:ml-4">
+                  <span title="Gasto nos conjuntos dele">{reais(v.gasto)}</span>
+                  <span title="Leads do anúncio no CRM">{v.leads} {v.leads === 1 ? "lead" : "leads"}</span>
+                  <span title="Vendas">{v.ganhos} {v.ganhos === 1 ? "venda" : "vendas"}</span>
+                  <span title="Custo por lead">{reais(v.custo_por_lead)}/lead</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {linhas.length > 0 && (
         <ul className={juntar(lista.divisoria, "mt-3 min-w-0")} aria-label="Por campanha no CRM">

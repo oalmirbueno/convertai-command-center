@@ -56,3 +56,16 @@ export async function lerCampanhasDeAnuncio(): Promise<CampanhaDeAnuncio[]> {
   if (error) return [];
   return ((data as CampanhaDeAnuncio[] | null) || []).filter((c) => c && c.campaign_id);
 }
+
+export type MeuAnuncio = { campaign_id: string; campanha: string; conjunto: string | null; ativo: boolean };
+
+/**
+ * O anúncio de quem está logado (30/11/2026): as campanhas dos conjuntos que levam ao WhatsApp deste
+ * vendedor (crm_vendedores.anuncio_conjuntos). A primeira é a que está no ar. Vazio fora do CRM da empresa.
+ */
+export async function lerMeuAnuncio(): Promise<MeuAnuncio[]> {
+  const db = supabase as unknown as { rpc: (f: string) => PromiseLike<{ data: unknown; error: unknown }> };
+  const { data, error } = await db.rpc("crm_meu_anuncio");
+  if (error) return [];
+  return ((data as MeuAnuncio[] | null) || []).filter((c) => c && c.campaign_id);
+}

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ORIGENS_PAGAS, lerCampanhasDeAnuncio, rotuloDaOrigem } from "@/lib/comercial/trafegoPago";
+import { ORIGENS_PAGAS, lerCampanhasDeAnuncio, lerMeuAnuncio, rotuloDaOrigem } from "@/lib/comercial/trafegoPago";
 import {
   Archive,
   ArrowRight,
@@ -1411,6 +1411,9 @@ export function EditorDeLead({
 }) {
   const empresaDoLead = lead?.organization_id ? empresas.find((e) => e.id === lead.organization_id) ?? null : null;
   const { data: campanhasDeAnuncio = [] } = useQuery({ queryKey: ["crm-campanhas-de-anuncio"], queryFn: lerCampanhasDeAnuncio, staleTime: 300_000 });
+  // 30/11/2026: o anúncio que leva ao WhatsApp de quem está criando o lead (a campanha já sai certa).
+  const { data: meuAnuncio = [] } = useQuery({ queryKey: ["crm-meu-anuncio"], queryFn: lerMeuAnuncio, staleTime: 300_000, enabled: naConta() });
+  const anuncioDaVez = meuAnuncio[0] || null;
   const formDoBanco = (): FormDoLead => ({
     name: lead?.name || "",
     company: lead?.company || "",
@@ -1452,6 +1455,7 @@ export function EditorDeLead({
     setFormNaTela(novo);
     if (!lead) setRascunhoNovo(novo);
   };
+  const veioDoAnuncio = (ORIGENS_PAGAS as readonly string[]).indexOf(form.origin) >= 0;
   const [apagando, setApagando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [nota, setNota, esquecerNota] = useEstadoDoComercial(`rascunho:nota:${lead?.id || "novo"}`, "", { validar: ehTexto });
@@ -1625,6 +1629,37 @@ export function EditorDeLead({
               <input value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} className={campo} />
             </CampoDeFormulario>
           </GrupoDeCampos>
+          {/* 30/11/2026: um toque diz que o lead veio do anúncio e já marca a campanha do vendedor. */}
+          {naConta() && (
+            <div className="flex min-w-0 flex-wrap items-center [&>*]:mb-2 [&>*]:mr-2" data-veio-do-anuncio="">
+              <span className={juntar(texto.auxiliar, "w-full sm:w-auto")}>De onde veio?</span>
+              <button
+                type="button"
+                aria-pressed={veioDoAnuncio}
+                onClick={() => setForm({ ...form, origin: "trafego_pago", ads_campaign_id: form.ads_campaign_id || (anuncioDaVez ? anuncioDaVez.campaign_id : "") })}
+                className={juntar(veioDoAnuncio ? botao.primario : botao.secundario, "h-9")}
+                title={anuncioDaVez ? `Marca a campanha ${anuncioDaVez.campanha}` : "Marca como tráfego pago"}
+              >
+                <Megaphone className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Veio do anúncio
+              </button>
+              <button
+                type="button"
+                aria-pressed={!veioDoAnuncio}
+                onClick={() => setForm({ ...form, origin: veioDoAnuncio ? "manual" : form.origin, ads_campaign_id: "" })}
+                className={juntar(!veioDoAnuncio ? botao.primario : botao.secundario, "h-9")}
+              >
+                Não veio de anúncio
+              </button>
+              {veioDoAnuncio && (form.ads_campaign_id ? (
+                <span className={juntar(texto.auxiliar, "min-w-0 truncate")}>
+                  Campanha: {campanhasDeAnuncio.find((c) => c.campaign_id === form.ads_campaign_id)?.nome || meuAnuncio.find((c) => c.campaign_id === form.ads_campaign_id)?.campanha || form.ads_campaign_id} (muda em Negócio)
+                </span>
+              ) : (
+                <span className={juntar(texto.auxiliar, "text-warning")}>Escolha a campanha em Negócio</span>
+              ))}
+            </div>
+          )}
 
           {/* A ficha da empresa nasce sozinha quando "Empresa" esta preenchida;
               aqui se completa o contexto dela sem sair do lead. Campo proprio
