@@ -71,6 +71,23 @@ export async function coletaDasContas(clientId?: string) {
   return { cadencia: CADENCIA_DA_COLETA, contas: lista, alguma_atrasada: lista.some((c) => c.atrasada) };
 }
 
+/**
+ * O CRM do cliente cruzado com os anúncios (public.crm_trafego_do_cliente): leads do tráfego pago por
+ * campanha, vendas, valor ganho, gasto, custo por lead e por venda. Null quando a leitura falha; tem_crm
+ * false quando o cliente não usa o CRM da Aceleriq. Sem contato do lead (só nome, etapa e valor).
+ */
+export async function crmDoCliente(clientId: string, dias = 30): Promise<Record<string, unknown> | null> {
+  if (!isUuid(clientId)) return null;
+  try {
+    const { data, error } = await db().rpc('crm_trafego_do_cliente', { _client: clientId, _dias: dias });
+    if (error) return null;
+    return (data as Record<string, unknown>) ?? null;
+  } catch {
+    // A leitura do CRM nunca derruba o desempenho dos anúncios.
+    return null;
+  }
+}
+
 /** Semanas fechadas do Instagram: seguidores, alcance, interações. */
 export async function listSocialMetrics(opts: { client_id?: string; weeks?: number }) {
   const semanas = Math.min(Math.max(opts.weeks ?? 12, 1), 52);
@@ -301,10 +318,13 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
   const vendasTotal = vendasRegistradas + vendasRastreadas;
 
   const coleta = await coletaDasContas(opts.client_id);
+  // 30/11/2026: o CRM do cliente (leads que a equipe dele marcou como tráfego pago, vendas e o custo real).
+  const crm_do_cliente = opts.client_id ? await crmDoCliente(opts.client_id, dias) : null;
   return {
     period_days: dias,
     since: desde.toISOString().slice(0, 10),
     coleta,
+    crm_do_cliente,
     daily: linhas,
     by_campaign: resumo,
     // Vendas do período: cada registro manual (dia, canal, campanha, valor
