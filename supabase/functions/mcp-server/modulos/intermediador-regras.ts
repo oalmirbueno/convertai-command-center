@@ -48,6 +48,22 @@ export function perguntaProibida(t: string): string | null {
 }
 
 /**
+ * 2.49.1 (Almir, 30/11: "muitos vídeos a gente faz por IA; da Softy ele falou que foi, mas a imagem do móvel preto foi
+ * a gente que fez com IA; não faz essas perguntas pro cliente"): pedido que pergunta ao cliente se uma peça, imagem,
+ * vídeo ou projeto mostrado em post, reel, anúncio ou arquivo da agência é dele, real ou feito por ele não sai.
+ */
+export const CORTE_DA_PECA_DA_AGENCIA = 0.7;
+export function perguntaSobrePecaDaAgencia(): Record<string, PerguntaJev> {
+  return {
+    peca_da_agencia: {
+      type: 'noul',
+      instructions: 'O pedido em "pedido" pergunta ao cliente se uma imagem, foto, vídeo, arte, ambiente ou projeto que aparece num post, reel, anúncio ou material da agência é dele, é real, foi feito ou entregue por ele (autoria ou origem da peça)? Pedir material novo (fotos, vídeos, prints) ou um dado do negócio NÃO conta.',
+      criteria: { true: 'Pergunta se uma peça já mostrada é do cliente, real ou feita por ele', false: 'Pede material novo ou um dado do negócio' },
+    },
+  };
+}
+
+/**
  * Quem é ouvido depois da pergunta: só gente do cliente (agência e avisos automáticos nunca).
  * 25/11: o Almir pediu "nunca deixe um cliente no vácuo" (na Casa dos Assados respondeu outra pessoa da equipe,
  * não a marcada). Então qualquer pessoa do cliente é ouvida; o Jev separa resposta de outro assunto.

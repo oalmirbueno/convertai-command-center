@@ -55,6 +55,7 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
   let memoriaDoCliente: string[] = [];
   let mesmoAssunto: (state: unknown) => { choice: string; confidence: number } = () => ({ choice: 'nenhum', confidence: 0.9 });
   let ehResultado = 0.1;
+  let pecaDaAgencia = 0.05;
   let notaDoResultado = 0.9;
   const jevSemana: unknown[] = [];
   let escritor: (usuario: string) => string | null = (u) => (u.includes('Tarefa: Escreva as mensagens que abrem') ? 'Oi @{pessoa}, tudo certo? Vocês vão atender dia 24?\n///\nE até que horas?'
@@ -145,6 +146,7 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
         jevSemana.push(state);
         return { answers: { mesmo: mesmoAssunto(state) }, usage: null, modelo: 'jev-teste' };
       }
+      if ('peca_da_agencia' in questions) return { answers: { peca_da_agencia: { noul: pecaDaAgencia } }, usage: null, modelo: 'jev-teste' };
       if ('e_resultado' in questions) return { answers: { e_resultado: { noul: ehResultado } }, usage: null, modelo: 'jev-teste' };
       if ('resumo' in questions) {
         const answers: ResultadoJev['answers'] = {};
@@ -189,6 +191,7 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
     setMemoria: (x: string[]) => { memoriaDoCliente = x; },
     setMesmoAssunto: (f: (state: unknown) => { choice: string; confidence: number }) => { mesmoAssunto = f; },
     setEhResultado: (x: number) => { ehResultado = x; },
+    setPecaDaAgencia: (x: number) => { pecaDaAgencia = x; },
     setNotaDoResultado: (x: number) => { notaDoResultado = x; },
     jevSemana,
     reserva,
@@ -1021,4 +1024,15 @@ Deno.test('2.49 alçada: pedido de trabalho do cliente no meio de outro assunto:
   assertEquals(m.salas.length, 1);
   assert(m.salas[0].texto.includes('mudar a arte de ontem'));
   assertEquals(m.assuntos[0].estado, 'esperando');
+});
+
+Deno.test('2.49.1: não pergunta ao cliente se uma peça nossa é dele (caso Softy, cozinha grafite feita com IA)', async () => {
+  const m = memoria({ slug: 'fred' });
+  m.setPecaDaAgencia(0.93);
+  await assertRejects(() => intermediadorPedir({ ...PEDIDO, tema: 'cozinha grafite do reel de maio de 2024', pergunta: 'A cozinha grafite do reel de maio de 2024 foi um projeto feito pela Softy?', o_que_conta: ['se a cozinha foi feita pela Softy'], idempotency_key: 'fred:softy:grafite' }, ctx(), m.porta), Error, 'peça nossa');
+  assertEquals(m.assuntos.length, 0);
+  // Pedir material novo continua valendo.
+  m.setPecaDaAgencia(0.08);
+  await intermediadorPedir({ ...PEDIDO, idempotency_key: 'fred:softy:fotos' }, ctx(), m.porta);
+  assertEquals(m.assuntos.length, 1);
 });

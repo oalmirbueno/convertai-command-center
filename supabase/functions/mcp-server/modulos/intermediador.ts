@@ -27,6 +27,7 @@ import {
   combinarNotas,
   conteudoDe,
   CORTE,
+  CORTE_DA_PECA_DA_AGENCIA,
   decidir,
   emHorario,
   escolherPessoas,
@@ -38,6 +39,7 @@ import {
   ouvida,
   perguntaProibida,
   perguntasAoJev,
+  perguntaSobrePecaDaAgencia,
   precisaDeMediana,
 } from './intermediador-regras.ts';
 import { comPessoa, corrido, limparTexto, MARCA, PARTE, pedidoAoEscritor, perguntasDoTexto, problemaDoTexto, type TipoDeTexto } from './intermediador-escrita.ts';
@@ -547,6 +549,18 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
     const nomes = pessoas.map((x) => primeiroNome(x.nome)).filter((n, i, l) => l.indexOf(n) === i).slice(0, 8);
     throw new ErroDaFerramenta('sem_pessoa', d.marcar ? `Ninguém do cliente chamado "${d.marcar}" falou no grupo nos últimos 60 dias.` : 'Ninguém do cliente falou no grupo nos últimos 60 dias.',
       nomes.length ? `Quem fala no grupo: ${nomes.join(', ')}. Use marcar com um desses nomes, ou "dono".` : 'Sem pessoa conhecida não dá para marcar ninguém.', false);
+  }
+
+  // 2.49.1: autoria de peça da agência não se pergunta ao cliente (muitas são feitas com IA ou banco de imagens).
+  let pecaDaAgencia = 0;
+  try {
+    pecaDaAgencia = probabilidadeNoul((await porta.jev({ pedido: { tema: d.tema, pergunta: d.pergunta, pontos: d.o_que_conta } }, perguntaSobrePecaDaAgencia())).answers.peca_da_agencia) ?? 0;
+  } catch {
+    await porta.evento(null, 'peca_da_agencia_sem_jev', { tema: d.tema });
+  }
+  if (pecaDaAgencia >= CORTE_DA_PECA_DA_AGENCIA) {
+    throw new ErroDaFerramenta('pergunta_recusada_peca_da_agencia', 'Não pergunto ao cliente se uma peça nossa é dele: muitas imagens e vídeos são feitos pela agência com IA ou banco de imagens.',
+      'Veja o que já se sabe em aceleriq_cerebro_do_cliente e nos arquivos do cliente; se a dúvida continuar, pergunte ao Almir pelo Escritório, nunca ao cliente.', false);
   }
 
   // 2.49 (pedido do Almir, 30/11): a mesma pergunta não vai duas vezes ao cliente na mesma semana.
