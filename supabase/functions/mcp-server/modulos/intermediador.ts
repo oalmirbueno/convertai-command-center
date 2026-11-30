@@ -43,9 +43,13 @@ import {
 import { comPessoa, corrido, limparTexto, MARCA, pedidoAoEscritor, perguntasDoTexto, problemaDoTexto, type TipoDeTexto } from './intermediador-escrita.ts';
 import { escolhaDoModelo, escreverComModeloDaCentral } from '../../_shared/modelo-da-central.ts';
 import { lerDossie } from '../../_shared/contexto-cliente.ts';
-import { registrarAprendizado } from '../../_shared/cerebro-do-cliente.ts';
+import { lerCerebro, registrarAprendizado } from '../../_shared/cerebro-do-cliente.ts';
 import {
-  CORTE_DO_FATO, ESPERA_DEPOIS_DA_MARCACAO_MS, JANELA_DE_ANOTAR_MS, JANELA_DE_RESPOSTA_MS, lerIntencao, lerPlano, MARCAS_DO_ASSISTENTE,
+  conferirResultado, JANELA_DA_SEMANA_MS, lerMesmoAssunto, lerResultado, MEMORIA_DO_RESULTADO_MS, pedidoDoResultado, perguntaEhResultado,
+  perguntasDoMesmoAssunto, perguntasDoResultado, semanaAnterior, textoDoResultado,
+} from './intermediador-semana.ts';
+import {
+  CORTE_DO_FATO, ESPERA_DEPOIS_DA_MARCACAO_MS, intencaoEfetiva, JANELA_DE_ANOTAR_MS, JANELA_DE_RESPOSTA_MS, lerIntencao, lerPlano, MARCAS_DO_ASSISTENTE,
   pedidoAoPlanejador, perguntasDaMencao, perguntasDosFatos, semMarca,
 } from './intermediador-mencoes.ts';
 
@@ -120,7 +124,10 @@ export interface PortaDoIntermediador {
   mensagens(groupId: string, desde: string): Promise<MsgGrupo[]>;
   assunto(id: string): Promise<Assunto | null>;
   assuntoPorChave(chave: string): Promise<Assunto | null>;
-  assuntos(f: { estados?: readonly string[]; client_id?: string; de?: string; limite?: number }): Promise<Assunto[]>;
+  /** `desde`: só os criados a partir daí (2.49: a semana do cliente). */
+  assuntos(f: { estados?: readonly string[]; client_id?: string; de?: string; limite?: number; desde?: string }): Promise<Assunto[]>;
+  /** 2.49: o que o cérebro do cliente já sabe (textos curtos, mais recentes primeiro). */
+  memoriaDoCliente(clientId: string): Promise<string[]>;
   criarAssunto(a: NovoAssunto): Promise<Assunto>;
   /** Muda só se o estado atual estiver em `seEstado` (evita duas rodadas pisarem uma na outra). */
   atualizarAssunto(id: string, patch: Partial<Assunto>, seEstado?: readonly string[]): Promise<Assunto | null>;
@@ -214,6 +221,7 @@ export function portaDoBanco(): PortaDoIntermediador {
       if (f.estados) q = q.in('estado', [...f.estados]);
       if (f.client_id) q = q.eq('client_id', f.client_id);
       if (f.de) q = q.or(`pedido_por.eq.${f.de},responder_para.eq.${f.de}`);
+      if (f.desde) q = q.gte('criado_em', f.desde);
       const { data, error } = await q;
       if (error) falhou('assuntos', error);
       return (data ?? []) as Assunto[];
@@ -298,6 +306,14 @@ export function portaDoBanco(): PortaDoIntermediador {
       return m.id;
     },
     jev: (state, questions) => jevPerguntar({ state, questions }),
+    async memoriaDoCliente(clientId) {
+      try {
+        const l = await lerCerebro(b as unknown as Parameters<typeof lerCerebro>[0], clientId);
+        return [...l.fatos].sort((x, y) => String(y.criado_em ?? '').localeCompare(String(x.criado_em ?? ''))).slice(0, 15).map((f) => f.texto.slice(0, 240));
+      } catch {
+        return [];
+      }
+    },
     async contextoDoCliente(clientId) {
       const [{ data }, dossie] = await Promise.all([
         b.from('profiles').select('company_name, full_name').eq('id', clientId).maybeSingle(),
@@ -415,6 +431,29 @@ export function marcadosDe(a: Pick<Assunto, 'marcar_numero' | 'marcar_nome' | 'm
   return numeros.map((numero, i) => ({ numero, nome: (a.marcar_numeros?.length ? a.marcar_nomes?.[i] : a.marcar_nome) || null }));
 }
 
+/** 2.49: o resultado da semana gravado quando um assunto de resultado fecha (null se não houver). */
+export function resultadoDe(a: Pick<Assunto, 'resposta'>): Record<string, unknown> | null {
+  const r = (a.resposta as Record<string, unknown> | null)?.resultado_da_semana as Record<string, unknown> | undefined;
+  return r && typeof r === 'object' && r.resumo ? r : null;
+}
+
+/** Os resultados das últimas semanas do cliente, mais recentes primeiro (o agente entende cada semana). */
+export async function resultadosDoCliente(porta: PortaDoIntermediador, clientId: string, dias = 60) {
+  const desde = iso(porta.agora() - dias * 86_400_000);
+  return (await porta.assuntos({ client_id: clientId, estados: ['respondido', 'respondido_em_parte'], desde, limite: 200 }))
+    .map((a) => ({ a, r: resultadoDe(a) })).filter((x) => !!x.r)
+    .sort((x, y) => String(y.a.fechado_em ?? '').localeCompare(String(x.a.fechado_em ?? '')))
+    .map(({ a, r }) => ({ assunto_id: a.id, tema: a.tema, fechado_em: a.fechado_em, ...r }));
+}
+
+/** O texto do último resultado (até 21 dias), para o escritor lembrar como gente ("semana passada vocês..."). */
+async function ultimoResultado(porta: PortaDoIntermediador, clientId: string, menos?: string): Promise<string | null> {
+  const r = (await resultadosDoCliente(porta, clientId, MEMORIA_DO_RESULTADO_MS / 86_400_000)).find((x) => x.assunto_id !== menos);
+  if (!r) return null;
+  const s = r as Record<string, unknown>;
+  return `semana de ${String((s.semana as { rotulo?: string } | undefined)?.rotulo ?? '')}: ${String(s.resumo)}`.slice(0, 400);
+}
+
 /** O que o agente vê do assunto: nunca o número de quem foi marcado. */
 export function mostrarAssunto(a: Assunto) {
   return {
@@ -422,7 +461,7 @@ export function mostrarAssunto(a: Assunto) {
     marcado: marcadosDe(a).map((p) => primeiroNome(p.nome)).join(', '), o_que_conta: a.o_que_conta, pedido_por: a.pedido_por, responder_para: a.responder_para,
     perguntado_em: a.perguntado_em, vence_em: a.vence_em, mensagens_ao_cliente: a.envios_ao_cliente,
     ouvidas: a.ouvidas.map((o) => ({ como: o.como, tipo: o.tipo, texto: o.texto, em: o.em })),
-    ...(a.resposta ? { resposta: a.resposta } : {}), ...(a.motivo ? { motivo: a.motivo } : {}), fechado_em: a.fechado_em,
+    ...(a.resposta ? { resposta: a.resposta } : {}), ...(resultadoDe(a) ? { resultado_da_semana: resultadoDe(a) } : {}), ...(a.motivo ? { motivo: a.motivo } : {}), fechado_em: a.fechado_em,
     ...(a.consulta ? { consulta: { para: a.consulta.para, pergunta_do_cliente: a.consulta.pergunta, perguntou_em: a.consulta.perguntou_em, respondida: !!a.consulta.respondida_em, ...(a.consulta.resposta ? { resposta: a.consulta.resposta } : {}), ...(a.consulta.nao_sabe ? { nao_sabe: true } : {}) } } : {}),
   };
 }
@@ -510,6 +549,11 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
       nomes.length ? `Quem fala no grupo: ${nomes.join(', ')}. Use marcar com um desses nomes, ou "dono".` : 'Sem pessoa conhecida não dá para marcar ninguém.', false);
   }
 
+  // 2.49 (pedido do Almir, 30/11): a mesma pergunta não vai duas vezes ao cliente na mesma semana.
+  const daSemana = await mesmoAssuntoDaSemana(porta, d, eu.slug);
+  if (daSemana) return daSemana;
+  const semanaAnteriorDoCliente = (await resultadosDoCliente(porta, d.client_id))[0] ?? null;
+
   const a = await porta.criarAssunto({
     client_id: d.client_id, group_id: grupo.group_id, grupo_nome: grupo.rotulo, tema: d.tema, pergunta: d.pergunta, para_que: d.para_que ?? null, contexto: d.contexto ?? null,
     marcar_numero: pessoa.numero, marcar_nome: pessoa.nome, marcar_numeros: escolhidas.map((p) => p.numero), marcar_nomes: escolhidas.map((p) => p.nome ?? ''), o_que_conta: d.o_que_conta,
@@ -523,9 +567,47 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
     ok: true,
     ...mostrarAssunto(a),
     na_frente: fila.length,
+    ...(semanaAnteriorDoCliente ? { ultimo_resultado_do_cliente: semanaAnteriorDoCliente } : {}),
     como_acompanhar: 'A resposta chega na sua caixa do Escritório (aceleriq_escritorio_caixa). O estado a qualquer hora: aceleriq_intermediador_estado.',
     quando: 'Pergunta nova sai em dia útil, das 8h às 19h, quando o grupo estiver livre.',
   };
+}
+
+const RESPONDIDOS = ['respondido', 'respondido_em_parte'];
+
+/**
+ * 2.49: antes de abrir, o Jev olha os pedidos dos últimos 7 dias do mesmo cliente. Mesmo assunto já respondido: o agente
+ * recebe a resposta guardada e nada vai ao cliente. Aberto ou na fila: junta ao que existe. Já perguntado e sem
+ * resposta (vencido, com o Almir): não pergunta de novo. Jev fora do ar: abre normalmente (o resto das travas segue).
+ */
+async function mesmoAssuntoDaSemana(porta: PortaDoIntermediador, d: z.infer<typeof pedirSchema>, por: string) {
+  const desde = porta.agora() - JANELA_DA_SEMANA_MS;
+  const recentes = (await porta.assuntos({ client_id: d.client_id, desde: iso(desde), limite: 200 }))
+    .filter((x) => x.estado !== 'cancelado' && x.estado !== 'previa' && Date.parse(x.criado_em) >= desde);
+  if (!recentes.length) return null;
+  let igual: Assunto | null;
+  try {
+    const { state, questions } = perguntasDoMesmoAssunto({ tema: d.tema, pergunta: d.pergunta, o_que_conta: d.o_que_conta }, recentes);
+    igual = lerMesmoAssunto(await porta.jev(state, questions), recentes);
+  } catch {
+    await porta.evento(null, 'semana_sem_jev', { por, tema: d.tema });
+    return null;
+  }
+  if (!igual) return null;
+  let a = (await porta.assunto(igual.id)) ?? igual;
+  await porta.evento(a.id, 'pedido_repetido_na_semana', { por, chave: d.idempotency_key, tema: d.tema });
+  if (RESPONDIDOS.includes(a.estado)) {
+    return { ok: true, ja_respondido_na_semana: true, ...mostrarAssunto(a), aviso: `O cliente já respondeu isto em ${String(a.fechado_em ?? '').slice(0, 10)}; nada foi perguntado de novo. O que ele disse está em "resposta".` };
+  }
+  if (a.estado === 'na_fila') {
+    const pontos = [...new Set([...a.o_que_conta, ...d.o_que_conta])].slice(0, 4);
+    const contexto = [a.contexto, d.contexto].filter(Boolean).join('\n').slice(0, 1000) || null;
+    a = (await porta.atualizarAssunto(a.id, { o_que_conta: pontos, contexto }, ['na_fila'])) ?? a;
+  }
+  if (a.estado === 'na_fila' || (ESTADOS_ABERTOS as readonly string[]).includes(a.estado)) {
+    return { ok: true, juntado: true, ...mostrarAssunto(a), aviso: `Já havia um pedido igual nesta semana (de ${a.pedido_por}); juntei a ele em vez de perguntar de novo. A resposta vai para ${a.responder_para}; acompanhe com aceleriq_intermediador_estado.` };
+  }
+  return { ok: true, ja_perguntado_na_semana: true, ...mostrarAssunto(a), aviso: `Isto já foi perguntado ao cliente nesta semana (terminou como ${a.estado}); não pergunto de novo. Se for mesmo preciso, fale com o Almir.` };
 }
 
 // ─── 2) Estado ──────────────────────────────────────────────────
@@ -554,7 +636,7 @@ export async function intermediadorEstado(input: unknown, ctx: AuthContext, port
   if (d.client_id) assertClientAccess(ctx, d.client_id);
   const lista = (await porta.assuntos({ estados: d.abertos ? ['na_fila', ...ESTADOS_ABERTOS] : undefined, client_id: d.client_id, de: veTudo ? undefined : eu.slug, limite: 200 }))
     .filter(pode).reverse().slice(0, d.limite ?? 20);
-  return { assuntos: lista.map(mostrarAssunto) };
+  return { assuntos: lista.map(mostrarAssunto), ...(d.client_id ? { resultados_das_semanas: (await resultadosDoCliente(porta, d.client_id)).slice(0, 8) } : {}) };
 }
 
 // ─── 3) Cancelar ────────────────────────────────────────────────
@@ -626,7 +708,7 @@ async function julgar(porta: PortaDoIntermediador, a: Assunto, ouvidas: Ouvida[]
     pontos_pedidos: a.o_que_conta,
     ...(a.contexto ? { o_que_o_time_ja_sabe: a.contexto } : {}),
     conversa_do_assunto: await lerConversaDoGrupo(porta, a, novasIds),
-    mensagens_do_cliente: ouvidas.map((o, i) => ({ n: i + 1, nova: i >= ouvidas.length - quantasNovas, como: o.como === 'citou' ? 'citou a pergunta' : o.como === 'marcada' ? 'pessoa marcada' : 'outra pessoa do cliente', tipo: o.tipo, texto: o.texto })),
+    mensagens_do_cliente: ouvidas.map((o, i) => ({ n: i + 1, nova: i >= ouvidas.length - quantasNovas, como: o.como === 'citou' ? 'citou a pergunta' : o.como === 'marcada' ? 'pessoa marcada' : o.como === 'agencia' ? 'Almir (agência, não é o cliente)' : 'outra pessoa do cliente', tipo: o.tipo, texto: o.texto })),
   };
   const q = perguntasAoJev(a.o_que_conta);
   const primeira = lerNotas(await porta.jev(state, q), a.o_que_conta.length);
@@ -648,13 +730,14 @@ export async function escreverTexto(porta: PortaDoIntermediador, a: Assunto, tip
     porta.mensagens(a.group_id, iso(agora - 3 * 86_400_000)),
   ]);
   const conversa = recentes.slice(-14).map((m) => `${quemFalou(m, a)}: ${conteudoDe(m).slice(0, 280)}`);
+  const semanaPassada = tipo === 'pergunta' || tipo === 'lembrete' ? await ultimoResultado(porta, a.client_id, a.id).catch(() => null) : null;
   const marcados = marcadosDe(a);
   const nome = marcados.length > 1 ? marcados.map((p) => primeiroNome(p.nome)).join(', ') : a.marcar_nome ? primeiroNome(a.marcar_nome) : null;
   let corrigir: string | null = null;
   for (let tentativa = 1; tentativa <= 2; tentativa++) {
     const pedido = pedidoAoEscritor({
       tipo, cliente: ctx.nome, primeiro_nome: nome, marcados: marcados.length, tema: a.tema, pergunta: a.pergunta, para_que: a.para_que, contexto_do_agente: contextoDoAgente(a), o_que_conta: a.o_que_conta,
-      falta: falta ?? null, ja_disse: a.ouvidas.map((o) => o.texto), ja_sabemos: jaSabemos(a), conversa_recente: conversa, contexto: ctx.dossie, corrigir,
+      falta: falta ?? null, ja_disse: a.ouvidas.map((o) => o.texto), ja_sabemos: jaSabemos(a), conversa_recente: conversa, contexto: ctx.dossie, corrigir, semana_passada: semanaPassada,
     });
     const bruto = await porta.escrever({ clientId: a.client_id, sistema: pedido.sistema, usuario: pedido.usuario, assuntoId: a.id });
     if (!bruto) return { motivo: 'o escritor do painel não respondeu' };
@@ -773,7 +856,7 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
   // Fora do horário de responder: não grava nada; a mesma mensagem é julgada de novo dentro do horário.
   if (!emHorario('fechamento', agora) && d.acao !== 'esperar') return 'fora_do_horario';
   // Conversa de outra pessoa do cliente sobre outro assunto não entra no que "o cliente disse".
-  const foraDoAssunto = d.acao === 'esperar' && (n.relacao === 'outro_assunto' || n.relacao === 'reacao');
+  const foraDoAssunto = (d.acao === 'esperar' || d.acao === 'avisar_almir' || d.acao === 'avisar_time') && (n.relacao === 'outro_assunto' || n.relacao === 'reacao');
   const guardadas = foraDoAssunto ? [...a.ouvidas, ...novas.filter((o) => o.como !== 'outra_pessoa')] : ouvidas;
   // Quem respondeu sem estar marcado passa a ser marcado: a de volta e o agradecimento vão para essa pessoa.
   const extra: Partial<Assunto> = {};
@@ -815,9 +898,12 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
     case 'quem_e':
       if (a.envios_ao_cliente + 2 <= MAXIMO_AO_CLIENTE) await enviarAoGrupo(porta, a, 'quem_e');
       return 'quem_e';
+    case 'fora_da_alcada':
     case 'responder': {
-      // O cliente perguntou algo do assunto: responde pelo contexto; se não der sem inventar, é com o Almir.
-      const escrito = a.envios_ao_cliente + 2 <= MAXIMO_AO_CLIENTE ? await escreverTexto(porta, a, 'resposta', d.faltam[0] ?? null) : { motivo: 'sem espaço' };
+      // O cliente perguntou algo do assunto: responde pelo contexto só o que está na alçada (nota alta do Jev); o resto,
+      // e o que não der para responder sem inventar, vai ao agente que pediu e depois ao Almir (2.49).
+      const escrito: { texto: string } | { motivo: string; pendente?: boolean } = d.acao === 'fora_da_alcada' ? { motivo: 'fora da alçada' }
+        : a.envios_ao_cliente + 2 <= MAXIMO_AO_CLIENTE ? await escreverTexto(porta, a, 'resposta', d.faltam[0] ?? null) : { motivo: 'sem espaço' };
       if ('texto' in escrito && !escrito.texto.includes('[ALMIR]')) {
         const t = comPessoa(escrito.texto, marcadosDe(a).map((x) => x.numero), marcadosDe(a).map((x) => x.nome));
         const e = await porta.criarEnvio({ assunto_id: a.id, tipo: 'resposta', destino: 'grupo', texto: t.texto, texto_previa: t.texto_previa, mencoes: [] });
@@ -830,6 +916,26 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
       await avisarDono(porta, a, `O cliente perguntou algo que não consegui responder pela conversa:\n"${novas.map((o) => o.texto).join(' ').slice(0, 600)}"`);
       await finalizar(porta, a, 'precisa_do_almir', n, 'o cliente perguntou algo que só o Almir responde');
       return 'humano';
+    }
+    case 'avisar_almir': {
+      // 2.49: pedido do cliente fora deste assunto (preço, prazo, reclamação): nada no grupo, o assunto segue aberto e
+      // só o Almir é avisado (o que a agência disse não conta).
+      const doCliente = novas.filter((o) => o.como !== 'agencia');
+      if (!doCliente.length) return 'esperar';
+      const texto = `Intermediador · ${a.grupo_nome}\nNo meio do assunto "${a.tema}", o cliente pediu algo que é seu (não respondi no grupo):\n"${doCliente.map((o) => o.texto).join(' ').slice(0, 600)}"`.slice(0, 1500);
+      await porta.criarEnvio({ assunto_id: null, client_id: a.client_id, group_id: a.group_id, grupo_nome: a.grupo_nome, tipo: 'aviso_dono', destino: 'dono', texto, texto_previa: texto, mencoes: [] });
+      await porta.evento(a.id, 'avisou_almir_fora_do_assunto', {});
+      return 'avisou_almir';
+    }
+    case 'avisar_time': {
+      // 2.49: pedido de trabalho do cliente no meio de outro assunto: nada no grupo, recado na sala Clientes do Escritório.
+      const doCliente = novas.filter((o) => o.como !== 'agencia');
+      if (!doCliente.length) return 'esperar';
+      const recado = `${a.grupo_nome}: o cliente pediu algo ao time no meio do assunto "${a.tema}" (não respondi no grupo):
+"${doCliente.map((o) => o.texto).join(' ').slice(0, 600)}"`;
+      await porta.avisarSala('clientes', recado, a.client_id, `intermediador:${a.id}:pedido:${doCliente[0].id}`);
+      await porta.evento(a.id, 'recado_ao_time_fora_do_assunto', {});
+      return 'avisou_time';
     }
     default:
       return 'esperar';
@@ -918,8 +1024,18 @@ export async function conferirAntesDePerguntar(porta: PortaDoIntermediador, a: A
   const agora = porta.agora();
   const msgs = (await porta.mensagens(a.group_id, iso(agora - CONTEXTO_ANTES_DA_PERGUNTA_MS)));
   const temGente = msgs.some((m) => String(m.papel ?? '').startsWith('cliente') || String(m.papel ?? '').startsWith('agencia'));
-  if (!temGente) return { itens: {} };
-  const state = { tema: a.tema, pergunta_feita: a.pergunta, pontos_pedidos: a.o_que_conta, ...(a.contexto ? { o_que_o_time_ja_sabe: a.contexto } : {}), conversa_do_assunto: conversaDoGrupo(msgs, new Set(), new Map()), mensagens_do_cliente: [] };
+  // 2.49: também o que o cliente respondeu nesta semana e o que o cérebro dele já sabe (não perguntar de novo).
+  const daSemana = (await porta.assuntos({ client_id: a.client_id, estados: RESPONDIDOS, desde: iso(agora - JANELA_DA_SEMANA_MS), limite: 50 }))
+    .filter((x) => x.id !== a.id && x.ouvidas.length)
+    .map((x) => ({ tema: x.tema, quando: String(x.fechado_em ?? '').slice(0, 10), o_que_o_cliente_disse: x.ouvidas.map((o) => o.texto.slice(0, 400)) }));
+  const memoria = await porta.memoriaDoCliente(a.client_id).catch(() => [] as string[]);
+  if (!temGente && !daSemana.length && !memoria.length) return { itens: {} };
+  const state = {
+    tema: a.tema, pergunta_feita: a.pergunta, pontos_pedidos: a.o_que_conta, ...(a.contexto ? { o_que_o_time_ja_sabe: a.contexto } : {}),
+    conversa_do_assunto: conversaDoGrupo(msgs, new Set(), new Map()), mensagens_do_cliente: [],
+    ...(daSemana.length ? { respostas_do_cliente_nesta_semana: daSemana } : {}),
+    ...(memoria.length ? { o_que_a_agencia_ja_sabe_do_cliente: memoria } : {}),
+  };
   let n: Notas;
   try {
     const q = perguntasAoJev(a.o_que_conta);
@@ -937,7 +1053,7 @@ export async function conferirAntesDePerguntar(porta: PortaDoIntermediador, a: A
       tipo: m.tipo ?? 'texto', texto: conteudoDe(m), em: m.occurred_at,
     }));
     const b = (await porta.atualizarAssunto(a.id, { itens, ouvidas: doGrupo }, ['na_fila'])) ?? a;
-    await finalizar(porta, b, 'respondido', n, 'já estava na conversa do grupo; nada foi perguntado ao cliente');
+    await finalizar(porta, b, 'respondido', n, 'já estava na conversa do grupo ou na memória do cliente; nada foi perguntado ao cliente');
     return 'ja_respondido';
   }
   return { itens };
@@ -989,7 +1105,9 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
   }
   const podeResponder = agora - Date.parse(m.occurred_at) <= JANELA_DE_RESPOSTA_MS;
   const ctx = await porta.contextoDoCliente(m.client_id);
-  const pedido = pedidoAoPlanejador({ intencao: intencao.intencao, cliente: ctx.nome, contexto: ctx.dossie, conversa, quem_marcou: quem, mensagem, pode_responder: podeResponder });
+  // 2.49: o que não é da alçada do assistente não é respondido no grupo (vai à base e ao time; no máximo um ok).
+  const efetiva = intencaoEfetiva(intencao, daAgencia);
+  const pedido = pedidoAoPlanejador({ intencao: efetiva, cliente: ctx.nome, contexto: ctx.dossie, conversa, quem_marcou: quem, mensagem, pode_responder: podeResponder });
   const bruto = await porta.escrever({ clientId: m.client_id, sistema: pedido.sistema, usuario: pedido.usuario, assuntoId: reg.id });
   if (bruto && typeof bruto !== 'string') {
     // A reserva vai escrever: volta na próxima rodada (a fila de menções relê depois de 15 min; adianta para já).
@@ -1008,7 +1126,7 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
     await avisarDonoDaMencao(porta, reg, `Me marcaram e não consegui montar o que fazer.\n"${mensagem.slice(0, 400)}"`);
     return 'mencao_segurada';
   }
-  const feito: Record<string, unknown> = { intencao: intencao.intencao };
+  const feito: Record<string, unknown> = { intencao: intencao.intencao, ...(efetiva !== intencao.intencao ? { tratado_como: efetiva } : {}) };
 
   // Fatos: só o que a conversa diz entra na base.
   if (plano.fatos.length) {
@@ -1027,7 +1145,7 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
     }
   }
   // Recado ao time (alinhar).
-  if (plano.recado_ao_time && (intencao.intencao === 'alinhar' || intencao.humano >= CORTE)) {
+  if (plano.recado_ao_time && (efetiva === 'alinhar' || efetiva === 'fora_da_alcada' || intencao.humano >= CORTE)) {
     const recado = `${m.rotulo}: ${plano.recado_ao_time}\n\nO que veio no grupo:\n${conversa.slice(-6).join('\n')}`;
     feito.recado = await porta.avisarSala('clientes', recado, m.client_id, `intermediador:mencao:${reg.id}:recado`);
   }
@@ -1046,13 +1164,13 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
     }
   }
   // Resposta no grupo.
+  const humano = intencao.humano >= CORTE && !daAgencia;
   if (plano.resposta && podeResponder) {
-    const humano = intencao.humano >= CORTE && !daAgencia;
-    const limpo = limparTexto(plano.resposta, humano ? 'humano' : 'mencao');
+    const limpo = limparTexto(plano.resposta, 'mencao');
     let ok = !limpo.problema;
     if (ok) {
       try {
-        const q = perguntasDoTexto('mencao', [], null, { podeDizerQueOTimeFaz: intencao.intencao === 'alinhar' });
+        const q = perguntasDoTexto('mencao', [], null, { podeDizerQueOTimeFaz: efetiva === 'alinhar' || efetiva === 'fora_da_alcada' });
         const r = await porta.jev({ mensagem: corrido(limpo.texto), contexto: ctx.dossie ?? '', conversa_recente: conversa, pedido: { mensagem_que_marcou: mensagem } }, q);
         const notas = Object.fromEntries(Object.keys(q).map((k) => [k, probabilidadeNoul(r.answers[k]) ?? (k === 'promete' ? 1 : 0)]));
         const problema = problemaDoTexto(notas);
@@ -1066,15 +1184,54 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
       await porta.criarEnvio({ assunto_id: null, mencao_id: reg.id, client_id: m.client_id, group_id: m.group_id, grupo_nome: m.rotulo, tipo: 'mencao', destino: 'grupo', texto: limpo.texto, texto_previa: limpo.texto, mencoes: [] });
       feito.resposta = limpo.texto;
     }
-    if (humano) await avisarDonoDaMencao(porta, reg, `O cliente me marcou pedindo algo que é seu:\n"${mensagem.slice(0, 500)}"`);
   }
+  if (humano) await avisarDonoDaMencao(porta, reg, `O cliente me marcou pedindo algo que é seu:\n"${mensagem.slice(0, 500)}"`);
   await porta.atualizarMencao(reg.id, { estado: 'feita', intencao: intencao.intencao, notas: intencao, feito });
-  return `mencao_${intencao.intencao}`;
+  return `mencao_${efetiva}`;
 }
 
 async function avisarDonoDaMencao(porta: PortaDoIntermediador, reg: Mencao, motivo: string) {
   const texto = `Intermediador · ${reg.grupo_nome}\n${motivo}`.slice(0, 1500);
   await porta.criarEnvio({ assunto_id: null, mencao_id: reg.id, client_id: reg.client_id, group_id: reg.group_id, grupo_nome: reg.grupo_nome, tipo: 'aviso_dono', destino: 'dono', texto, texto_previa: texto, mencoes: [] });
+}
+
+/**
+ * 2.49 (pedido do Almir, 30/11: "entender os resultados de cada semana e ter memória"): quando um assunto de resultado
+ * fecha, o escritor do painel extrai os números em JSON, o Jev confere cada campo contra a conversa e o resultado vai
+ * para o cérebro do cliente (área ads, fonte grupo) e para resposta.resultado_da_semana (o agente lê no _estado).
+ * Até 2 por rodada; o que falhar tenta de novo nas rodadas seguintes por 3 dias.
+ */
+export async function registrarResultados(porta: PortaDoIntermediador): Promise<string[]> {
+  const agora = porta.agora();
+  const feitas: string[] = [];
+  const fechados = (await porta.assuntos({ estados: RESPONDIDOS, desde: iso(agora - 10 * 86_400_000), limite: 200 }))
+    .filter((a) => a.fechado_em && agora - Date.parse(a.fechado_em) <= 3 * 86_400_000 && !(a.resposta as Record<string, unknown> | null)?.resultado_da_semana && a.ouvidas.length);
+  for (const a of fechados.slice(0, 2)) {
+    const marcar = (x: Record<string, unknown>) => porta.atualizarAssunto(a.id, { resposta: { ...(a.resposta ?? {}), resultado_da_semana: x } });
+    try {
+      const e = probabilidadeNoul((await porta.jev({ assunto: { tema: a.tema, pergunta: a.pergunta, pontos: a.o_que_conta } }, perguntaEhResultado())).answers.e_resultado) ?? 0;
+      if (e < CORTE) { await marcar({ nao_e_resultado: true }); feitas.push('nao_e_resultado'); continue; }
+      const semana = semanaAnterior(a.perguntado_em ?? a.criado_em);
+      const conversa = [`Agência: ${a.pergunta}`, ...a.ouvidas.map((o) => `${o.como === 'agencia' ? 'Almir (agência)' : `${primeiroNome(o.quem)} (cliente)`}: ${o.texto.slice(0, 700)}`)];
+      const ctx = await porta.contextoDoCliente(a.client_id);
+      const ped = pedidoDoResultado({ cliente: ctx.nome, tema: a.tema, pergunta: a.pergunta, semana: semana.rotulo, conversa });
+      const bruto = await porta.escrever({ clientId: a.client_id, sistema: ped.sistema, usuario: ped.usuario, assuntoId: a.id });
+      if (typeof bruto !== 'string') { feitas.push('resultado_esperando_escritor'); continue; }
+      const lido = lerResultado(bruto);
+      if (!lido) { await marcar({ nao_lido: true }); feitas.push('resultado_nao_lido'); continue; }
+      const conferido = conferirResultado(lido, await porta.jev({ conversa }, perguntasDoResultado(lido)));
+      if (!conferido) { await marcar({ nao_conferido: true }); feitas.push('resultado_nao_conferido'); continue; }
+      const dia = String(a.fechado_em).slice(0, 10);
+      const texto = textoDoResultado(conferido, semana.rotulo);
+      const g = await porta.registrarNoCerebro({ client_id: a.client_id, area: 'ads', categoria: 'aprendizado', texto, evidencia: `Grupo de WhatsApp, ${dia}: resposta do cliente ao assunto "${a.tema}"` });
+      await marcar({ semana, ...conferido, fonte: 'grupo', data: dia, cerebro: g.id });
+      await porta.evento(a.id, 'resultado_da_semana', { texto, cerebro: g.id });
+      feitas.push('resultado_da_semana');
+    } catch {
+      feitas.push('resultado_falhou');
+    }
+  }
+  return feitas;
 }
 
 export async function intermediadorRodada(input: unknown, ctx: AuthContext, porta: PortaDoIntermediador = portaDoBanco()) {
@@ -1090,6 +1247,9 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
 
   // 1) Quem está esperando resposta.
   for (const a of await porta.assuntos({ estados: ['esperando', 'lembrado'] })) conta(await cuidarDoAssunto(porta, a));
+
+  // 1b) 2.49: assunto de resultado que fechou vira memória da semana (cérebro do cliente e agente que pede).
+  for (const k of await registrarResultados(porta)) conta(k);
 
   // 2) Fila: abre o próximo de cada grupo livre.
   const abertos = await porta.assuntos({ estados: ESTADOS_ABERTOS });
@@ -1268,7 +1428,7 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
     name: 'aceleriq_intermediador_pedir',
     title: 'Intermediador: perguntar ao cliente no grupo',
     description:
-      'Pede ao Intermediador dos grupos que pergunte algo ao cliente no grupo de WhatsApp dele, marcando a pessoa. A mensagem é escrita na hora, no contexto do cliente e da conversa do grupo, e conferida pelo Jev antes de sair. Ele escuta só a resposta daquele tema (texto, áudio transcrito ou imagem descrita), faz no máximo uma pergunta de volta, agradece e devolve a resposta estruturada na sua caixa do Escritório. Um assunto por grupo de cada vez (os outros esperam na fila); pergunta nova só em dia útil, 8h às 19h; prazo padrão 24 h, com um lembrete. A pergunta é o que o time precisa saber (o assistente reescreve com naturalidade): sem termo interno, sem cobrança, desconto ou contrato (isso é com o Almir), sem link nem travessão. o_que_conta lista os pontos que, respondidos, encerram o assunto. Não promete preço, prazo nem desconto. Repetir com a mesma idempotency_key não abre outro.',
+      'Pede ao Intermediador dos grupos que pergunte algo ao cliente no grupo de WhatsApp dele, marcando a pessoa. A mensagem é escrita na hora, no contexto do cliente e da conversa do grupo, e conferida pelo Jev antes de sair. Ele escuta só a resposta daquele tema (texto, áudio transcrito ou imagem descrita), faz no máximo uma pergunta de volta, agradece e devolve a resposta estruturada na sua caixa do Escritório. Um assunto por grupo de cada vez (os outros esperam na fila); pergunta nova só em dia útil, 8h às 19h; prazo padrão 24 h, com um lembrete. A pergunta é o que o time precisa saber (o assistente reescreve com naturalidade): sem termo interno, sem cobrança, desconto ou contrato (isso é com o Almir), sem link nem travessão. o_que_conta lista os pontos que, respondidos, encerram o assunto. Não promete preço, prazo nem desconto. Repetir com a mesma idempotency_key não abre outro. Não repete na semana: se o mesmo assunto foi pedido ao cliente nos últimos 7 dias (o Jev compara o sentido, não o texto), volta ja_respondido_na_semana com a resposta guardada, juntado (pedido aberto ou na fila; seus pontos entram nele) ou ja_perguntado_na_semana (sem resposta; não pergunta de novo). Traz ultimo_resultado_do_cliente quando o cliente já contou o resultado de uma semana.',
     scopes: ['aceleriq:write'],
     annotations: ESCRITA,
     inputSchema: {
@@ -1296,7 +1456,7 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
     name: 'aceleriq_intermediador_estado',
     title: 'Intermediador: estado dos pedidos',
     description:
-      'Só leitura. Os pedidos ao Intermediador dos grupos: estado (na_fila, perguntando, esperando, lembrado, respondido, respondido_em_parte, vencido, precisa_do_almir, cancelado, previa), o que o cliente disse (com áudio transcrito), os pontos respondidos com a nota do Jev e a resposta estruturada. Com assunto_id traz um; sem ele, os seus mais recentes (abertos:true só os abertos). Nunca mostra o número de ninguém.',
+      'Só leitura. Os pedidos ao Intermediador dos grupos: estado (na_fila, perguntando, esperando, lembrado, respondido, respondido_em_parte, vencido, precisa_do_almir, cancelado, previa), o que o cliente disse (com áudio transcrito), os pontos respondidos com a nota do Jev e a resposta estruturada. Com assunto_id traz um; sem ele, os seus mais recentes (abertos:true só os abertos). Com client_id traz também resultados_das_semanas: o que o cliente contou de cada semana (contatos, cotações, fechamentos, valor, motivo, resumo, fonte grupo e data), conferido pelo Jev. Nunca mostra o número de ninguém.',
     scopes: ['aceleriq:read'],
     annotations: LEITURA,
     inputSchema: {
