@@ -232,7 +232,7 @@ import {
 } from "./modulos/cadencia-do-mes.ts";
 import { ESQUEMA_DA_MIDIA_DA_PECA, GANCHO_NO_VIDEO_DA_PAUTA, LINHA_SEM_FOTO_REAL, tipoDeMidia } from "./modulos/midia-da-peca-regras.ts";
 import { blocoDaMistura, cadenciaDoNicho, comMisturaDoNicho, falaDaSugestao, misturaDoMes, perfilDaMistura, perfilDaResposta, perfilPorRegra, perguntaDaMistura, perguntasDasTrocas, type PerfilDeMistura, semanasDoPeriodo, trocasParaMisturar, mixDoPerfil } from "./modulos/mistura-do-nicho.ts";
-import { classificar, decidirAtrasados, descricaoDaTarefa, escolherPautas, type FatosDoCliente, medir, ORIGEM_DA_TAREFA, type Pauta, precisaPreparar, sequenciaDeFormatos, somarDias as somarDiasDaVigia, sugestaoDoResumo, tituloDaTarefa, urgencia } from "./modulos/vigia-do-calendario.ts";
+import { blocoDasPautas, classificar, decidirAtrasados, descricaoDaTarefa, escolherPautas, eventoDoItem, type FatosDoCliente, gravarTarefaSemPisar, medir, ORIGEM_DA_TAREFA, type Pauta, pautasQueValem, precisaPreparar, sequenciaDeFormatos, somarDias as somarDiasDaVigia, sugestaoDoResumo, type TarefaLida, textoComPautasTrocadas, textoComProva, tituloDaTarefa, urgencia } from "./modulos/vigia-do-calendario.ts";
 import { escolherEspacos, type PecaSemData } from "./modulos/agenda-sozinha.ts";
 // 24/10: a escolha de formatos da preparação (Stories e os dois caminhos do vídeo) e a troca de peças.
 import { blocoDaEscolha, cadenciaComEscolha, caminhoDoNicho, caminhoDoVideo, caminhosDosVideos, descricaoDosStories, formatoDaOpcao, formatosNaEscolha, fraseDosStories, IDS_DAS_OPCOES, mixDaEscolha, normalizarEscolha, opcaoDoItem, opcaoDoTexto, ROTULO_DA_OPCAO, ROTULO_DO_CAMINHO, storiesDoPlano, tituloDosStories, type CaminhoDoVideo, type OpcaoDoMes, type StoryPlanejado } from "./modulos/escolha-do-mes.ts";
@@ -5053,6 +5053,18 @@ ${REGRAS_DOS_ITENS}`;
 
 // ------------------------------------------------------------------ hypes
 
+/**
+ * Evento com data (nas duas listas): a data ISO verdadeira e a página oficial de quem organiza. Tema comum
+ * leva tudo null. A vigia só usa evento com este registro conferido (modulos/vigia-do-calendario.ts).
+ */
+const CAMPOS_DO_EVENTO = {
+  eh_evento: S("boolean", { description: "true quando a pauta depende de um evento ou de uma data marcada, mesmo sem data nem fonte confirmadas; false somente em tema atemporal." }),
+  evento_inicio: S(["string", "null"], { description: "Primeiro dia do evento ou da data, AAAA-MM-DD; null em tema comum ou sem data confirmada." }),
+  evento_fim: S(["string", "null"], { description: "Último dia do evento, AAAA-MM-DD (igual ao início quando é um dia só); null em tema comum." }),
+  evento_fonte: S(["string", "null"], { description: "Link https da página oficial do organizador, do local ou do órgão responsável, lida na pesquisa, que mostra a data; null em tema comum ou sem página oficial." }),
+  evento_fonte_primaria: S(["boolean", "null"], { description: "true só quando evento_fonte é a página oficial de quem organiza, sedia ou regula; notícia, blog, agregador ou rede social de terceiro: false; null em tema comum." }),
+};
+
 const ESQUEMA_HYPES = {
   nome: "hypes_da_semana",
   schema: obj({
@@ -5070,6 +5082,7 @@ const ESQUEMA_HYPES = {
         cuidado: S("string"),
         // 17/10 (dono: "o hype automático só sugere"): a pauta pronta, sem data; a equipe decide quando entra.
         pauta_pronta: obj({ tema: S("string"), gancho: S("string"), laminas: { type: "array", items: S("string") }, legenda: S("string") }),
+        ...CAMPOS_DO_EVENTO,
       }),
     },
     // 17/10: o que está viralizando no nicho agora (temas, formatos e ganchos), além das datas e notícias.
@@ -5086,6 +5099,7 @@ const ESQUEMA_HYPES = {
         cuidado: S("string"),
         // 17/10 (dono: "o hype automático só sugere"): a pauta pronta, sem data; a equipe decide quando entra.
         pauta_pronta: obj({ tema: S("string"), gancho: S("string"), laminas: { type: "array", items: S("string") }, legenda: S("string") }),
+        ...CAMPOS_DO_EVENTO,
       }),
     },
   }),
@@ -5104,8 +5118,12 @@ function pautaDoHype(bruto: unknown): { tema: string; gancho: string; laminas: s
   };
 }
 
-/** Item gravado da busca (as duas listas no mesmo `itens`, separadas por `tipo`). */
-function itemGravadoDoHype(h: Record<string, unknown>, tipo: "hype" | "nicho") {
+/**
+ * Item gravado da busca (as duas listas no mesmo `itens`, separadas por `tipo`). O registro do evento vai
+ * dentro de `pauta` (a vigia já recebe o objeto inteiro): null = tema comum; evento só fica conferido com a
+ * fonte oficial entre as páginas que a busca de fato leu (`fontesLidas`).
+ */
+function itemGravadoDoHype(h: Record<string, unknown>, tipo: "hype" | "nicho", fontesLidas: string[]) {
   return {
     tipo,
     titulo: texto(h.titulo, 160),
@@ -5117,7 +5135,7 @@ function itemGravadoDoHype(h: Record<string, unknown>, tipo: "hype" | "nicho") {
     formato: String(h.formato) === "estatico" ? "estatico" : "carrossel",
     cuidado: texto(h.cuidado, 400),
     sinal: tipo === "nicho" ? texto(h.sinal, 300) : "",
-    pauta: pautaDoHype(h.pauta_pronta),
+    pauta: { ...(pautaDoHype(h.pauta_pronta) ?? { tema: "", gancho: "", laminas: [] as string[], legenda: "" }), evento: eventoDoItem(h, fontesLidas) },
     nota: null as number | null,
     forca: null as number | null,
   };
@@ -5199,6 +5217,8 @@ LISTA 2, em_alta_no_nicho: o que está viralizando AGORA dentro do nicho deste c
 
 PAUTA PRONTA (nas duas listas, para cada item): pauta_pronta com o conteúdo já pensado para ESTE cliente, sem data: tema (o título da pauta), gancho (a frase da capa, até 12 palavras), laminas (3 a 6 frases curtas, uma por lâmina, contando a história do começo ao CTA; no estático, 1) e legenda (curta, com o CTA). A equipe decide quando ela entra na agenda.
 
+EVENTO COM DATA (nas duas listas, para cada item): eh_evento true se a pauta depende de um evento ou de uma data marcada, mesmo quando a data e a fonte não foram confirmadas (as duas faltando); false somente para tema atemporal. Se o item depende de um evento ou de uma data marcada (evento local, feira, show, jogo, lançamento, data comemorativa, prazo), preencha evento_inicio e evento_fim com a data verdadeira em AAAA-MM-DD (um dia só: as duas iguais), evento_fonte com o link https da página oficial do organizador, do local ou do órgão responsável que apareceu na pesquisa e mostra essa data, e evento_fonte_primaria true só quando o link é dessa fonte oficial (notícia, blog, agregador ou rede social de terceiro: false). Sem a data confirmada ou sem a página oficial, deixe o campo null e mantenha eh_evento true: nunca chute. Tema atemporal, que não depende de data (assunto, trend, formato, dúvida do público), leva eh_evento false e os outros quatro campos null.
+
 - resumo: 1 frase sobre o clima da semana para este nicho.
 Nada de assunto político, tragédia ou polêmica que exponha a marca. Nunca invente evento, data, número de views nem post: o que não veio da busca ou dos sinais acima não entra.`;
 
@@ -5218,9 +5238,11 @@ Nada de assunto político, tragédia ou polêmica que exponha a marca. Nunca inv
     criadoPor: chamador.userId,
   });
   const r = (s.json ?? {}) as { resumo?: string; hypes?: Record<string, unknown>[]; em_alta_no_nicho?: Record<string, unknown>[] };
+  // As páginas que a busca realmente leu: a fonte de um evento só vale se estiver entre elas.
+  const fontesLidas = (s.fontes ?? []).map((f) => f.url);
   let hypes = [
-    ...(Array.isArray(r.hypes) ? r.hypes : []).slice(0, 10).map((h) => itemGravadoDoHype(h, "hype")),
-    ...(Array.isArray(r.em_alta_no_nicho) ? r.em_alta_no_nicho : []).slice(0, 10).map((h) => itemGravadoDoHype(h, "nicho")),
+    ...(Array.isArray(r.hypes) ? r.hypes : []).slice(0, 10).map((h) => itemGravadoDoHype(h, "hype", fontesLidas)),
+    ...(Array.isArray(r.em_alta_no_nicho) ? r.em_alta_no_nicho : []).slice(0, 10).map((h) => itemGravadoDoHype(h, "nicho", fontesLidas)),
   ].filter((h) => h.titulo);
   let custo = s.custoUsd;
 
@@ -10196,8 +10218,9 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
         }
       }
     }
-    // A pauta preparada antes continua valendo até o próximo preparo (sem custo novo).
-    const pautas = c.faltam > 0 ? ((f.estado_anterior?.pautas ?? []) as Pauta[]) : [];
+    // A pauta preparada antes continua valendo até o próximo preparo (sem custo novo), menos o evento que
+    // já passou, é hoje ou não tem o registro conferido.
+    const pautas = c.faltam > 0 ? pautasQueValem(f.estado_anterior?.pautas, hoje) : [];
     lidos.push({ f, m, c, decisoes, pautas });
   }
 
@@ -10236,12 +10259,27 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
   };
 
   // A tarefa do cliente (uma só, origem vigia:calendario): cria, atualiza ou fecha com a prova.
+  // A tarefa é da equipe também: o texto é lido na hora e só é gravado se ninguém mexeu nela entre a
+  // leitura e a escrita (updated_at igual ao lido). Senão vão só os outros campos e o texto fica como está.
+  const tarefaNoBanco = (id: string, clientId: string) => ({
+    ler: async () => {
+      const { data } = await servico.from("tasks").select("description, updated_at").eq("id", id).maybeSingle();
+      return (data ?? null) as TarefaLida | null;
+    },
+    gravar: async (campos: Record<string, unknown>, versao: string | null) => {
+      const escrita = servico.from("tasks").update(campos).eq("id", id);
+      const { data, error } = await (versao ? escrita.eq("updated_at", versao) : escrita).select("id");
+      if (error) registrarFalha("agente-calendario: vigia não atualizou a tarefa", error, { client_id: clientId });
+      return !error && (data ?? []).length > 0;
+    },
+  });
+
   const sincronizarTarefa = async (l: Lido, preparo: string | null): Promise<string | null> => {
     const t = l.f.tarefa ?? null;
     if (l.c.estado === "em_dia") {
       if (t && t.status !== "done") {
         const prova = `\n\nFechada pelo painel em ${hoje.slice(8, 10)}/${hoje.slice(5, 7)}: calendário em dia (${l.m.prox14} posts nos próximos 14 dias).`;
-        await servico.from("tasks").update({ status: "done", description: `${t.descricao ?? ""}${prova}`.slice(0, 4000) }).eq("id", t.id);
+        await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), { status: "done" }, (atual) => textoComProva(atual, prova));
       }
       return t?.id ?? null;
     }
@@ -10259,16 +10297,21 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
     const prazo = l.c.preparar_ate ?? somarDiasDaVigia(hoje, 1);
     const prioridade = l.c.estado === "sem_post_agendado" || l.c.estado === "vai_ficar_sem_post" ? "high" : "medium";
     if (t) {
-      if (t.titulo === titulo && (t.descricao ?? "") === descricao && t.due_date === prazo && t.status !== "done") return t.id;
-      const { error } = await servico.from("tasks").update({
+      // Do texto de uma tarefa que já existe a vigia só troca o trecho da pauta que ela mesma escreveu: o
+      // que foi gerado da última vez sai das pautas e do estado ANTERIORES, como estavam (antes de filtrar).
+      const anterior = l.f.estado_anterior;
+      const antigo = blocoDasPautas((anterior?.pautas ?? []) as Pauta[], Number(anterior?.faltam ?? 0), anterior?.preparo);
+      const novo = blocoDasPautas(l.pautas, l.c.faltam, preparo);
+      const texto = (atual: string) => textoComPautasTrocadas(atual, antigo, novo);
+      // A tarefa só é reescrita quando algo mudou (sem barulho a cada meia hora).
+      if (t.titulo === titulo && texto(t.descricao ?? "") === null && t.due_date === prazo && t.status !== "done") return t.id;
+      await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), {
         title: titulo,
-        description: descricao,
         due_date: prazo,
         priority: prioridade,
         ...(t.status === "done" ? { status: "todo" } : {}),
         ...(dono ? { assigned_to: dono } : {}),
-      }).eq("id", t.id);
-      if (error) registrarFalha("agente-calendario: vigia não atualizou a tarefa", error, { client_id: l.f.client_id });
+      }, texto);
       return t.id;
     }
     if (!l.f.projeto_id) return null;

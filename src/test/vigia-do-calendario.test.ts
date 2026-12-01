@@ -7,17 +7,27 @@ import * as zod from "zod";
 import * as seguranca from "../../supabase/functions/_shared/mcp-security";
 import * as guardaDoCliente from "../../supabase/functions/_shared/mcp-client-id-guard";
 import {
+  blocoDasPautas,
   classificar,
   decidirAtrasados,
   descricaoDaTarefa,
   escolherPautas,
+  eventoDoItem,
   type FatosDoCliente,
+  gravarTarefaSemPisar,
+  LIMITE_DO_TEXTO_DA_TAREFA,
+  textoComProva,
   type HypeDosFatos,
   medir,
   metaDoCliente,
+  type Pauta,
+  pautasQueValem,
   precisaPreparar,
   primeiroBuraco,
   sequenciaDeFormatos,
+  type TarefaLida,
+  temaValeHoje,
+  textoComPautasTrocadas,
   tituloDaTarefa,
   urgencia,
 } from "../../supabase/functions/agente-calendario/modulos/vigia-do-calendario";
@@ -45,6 +55,8 @@ function corpoDaFuncao(sql: string, nome: string): string {
 }
 
 const HOJE = "2026-10-26"; // segunda
+const FONTE_OFICIAL = "https://feira.exemplo.org/agenda";
+const EVENTO_FUTURO = { inicio: "2026-11-07", fim: "2026-11-08", fonte: FONTE_OFICIAL };
 const CLIENTE = "33333333-3333-4333-8333-333333333333";
 
 function fatos(parcial: Partial<FatosDoCliente> = {}): FatosDoCliente {
@@ -147,7 +159,7 @@ describe("vigia não duplica alerta nem tarefa", () => {
     expect(AGENTE).toContain("const t = l.f.tarefa ?? null;");
     expect(MIGRATION).toContain("tk.origem_externa = 'vigia:calendario' and tk.deleted_at is null");
     // A tarefa só é reescrita quando algo mudou (sem barulho a cada meia hora).
-    expect(AGENTE).toContain("if (t.titulo === titulo && (t.descricao ?? \"\") === descricao && t.due_date === prazo && t.status !== \"done\") return t.id;");
+    expect(AGENTE).toContain("if (t.titulo === titulo && texto(t.descricao ?? \"\") === null && t.due_date === prazo && t.status !== \"done\") return t.id;");
   });
 
   it("preparo (com custo) só com risco e no máximo a cada 5 dias, salvo falta maior", () => {
@@ -214,8 +226,10 @@ describe("publicar o atrasado só com aprovação e uma vez", () => {
 describe("pauta pronta vem do que está em alta, sem repetir nem voltar ao que foi mal", () => {
   const hype = (titulo: string, nota: number | null, extra: Partial<HypeDosFatos> = {}): HypeDosFatos => ({
     semana: "2026-10-26", tipo: "hype", titulo, janela: "esta_semana", formato: "carrossel", nota,
-    pauta: { tema: titulo, gancho: `Gancho de ${titulo}`, laminas: ["capa", "dois", "tres", "cta"], legenda: `Legenda de ${titulo}` }, ...extra,
+    // Evento confirmado: data futura e a página oficial que a busca leu.
+    pauta: { tema: titulo, gancho: `Gancho de ${titulo}`, laminas: ["capa", "dois", "tres", "cta"], legenda: `Legenda de ${titulo}`, evento: EVENTO_FUTURO }, ...extra,
   });
+  const comEvento = (titulo: string, evento: unknown, tipo = "hype") => hype(titulo, 8, { tipo, pauta: { tema: titulo, evento } });
 
   it("maior nota primeiro; vencido, nota baixa, assunto da agenda e tema ruim ficam fora", () => {
     const hypes = [
@@ -239,6 +253,97 @@ describe("pauta pronta vem do que está em alta, sem repetir nem voltar ao que f
     expect(p.map((x) => x.formato)).toEqual(["video", "carrossel", "estatico"]);
     expect(p.find((x) => x.formato === "estatico")!.tema).toBe("Dois");
     expect(p.find((x) => x.formato === "video")!.laminas.length).toBe(1);
+  });
+
+  it("evento só entra com o registro conferido e data depois de hoje", () => {
+    const hypes = [
+      comEvento("Feira que já passou", { inicio: "2026-10-20", fim: "2026-10-20", fonte: FONTE_OFICIAL }),
+      comEvento("Feira que é hoje", { inicio: HOJE, fim: HOJE, fonte: FONTE_OFICIAL }),
+      comEvento("Feira sem link", { inicio: "2026-11-07", fim: "2026-11-07", fonte: null }),
+      comEvento("Feira sem conferir", { inicio: null, fim: null, fonte: null }),
+      comEvento("Feira com link sem https", { inicio: "2026-11-07", fim: "2026-11-07", fonte: "http://feira.exemplo.org/agenda" }),
+      comEvento("Feira futura com link conferido", EVENTO_FUTURO),
+    ];
+    const p = escolherPautas(hypes, { hoje: HOJE, quantas: 6 });
+    expect(p.map((x) => x.tema)).toEqual(["Feira futura com link conferido"]);
+    expect(p[0].evento).toEqual(EVENTO_FUTURO);
+  });
+
+  it("tema comum e nicho sem data seguem; hype antigo sem registro fica fora", () => {
+    const hypes = [
+      comEvento("Assunto comum da semana", null),
+      hype("Trend de nicho antiga", 8, { tipo: "nicho", pauta: { tema: "Trend de nicho antiga" } }),
+      hype("Nicho antigo sem pauta", 7, { tipo: "nicho", pauta: null }),
+      hype("Hype antigo sem registro", 9, { pauta: { tema: "Hype antigo sem registro" } }),
+      hype("Hype antigo sem pauta", 9, { pauta: null }),
+      comEvento("Evento de nicho sem conferir", { inicio: null, fim: null, fonte: null }, "nicho"),
+    ];
+    const p = escolherPautas(hypes, { hoje: HOJE, quantas: 6 });
+    expect(p.map((x) => x.tema).sort()).toEqual(["Assunto comum da semana", "Nicho antigo sem pauta", "Trend de nicho antiga"]);
+    expect(p.find((x) => x.tema === "Assunto comum da semana")!.evento).toBeNull();
+    expect("evento" in p.find((x) => x.tema === "Trend de nicho antiga")!).toBe(false);
+  });
+
+  it("o que estava guardado no estado passa pela mesma regra", () => {
+    const pauta = (tema: string, extra: Partial<Pauta>): Pauta => ({ tema, gancho: "", formato: "carrossel", legenda: "", laminas: [], origem: "hype", assunto: tema, nota: 8, ...extra });
+    const guardadas = [
+      pauta("Passou", { evento: { inicio: "2026-10-25", fim: "2026-10-25", fonte: FONTE_OFICIAL } }),
+      pauta("Hoje", { evento: { inicio: HOJE, fim: HOJE, fonte: FONTE_OFICIAL } }),
+      pauta("Sem link", { evento: { inicio: "2026-11-07", fim: "2026-11-07", fonte: "" } }),
+      pauta("Futuro com link", { evento: EVENTO_FUTURO }),
+      pauta("Comum", { evento: null }),
+      pauta("Hype antigo", {}),
+      pauta("Nicho antigo", { origem: "nicho" }),
+    ];
+    expect(pautasQueValem(guardadas, HOJE).map((p) => p.tema)).toEqual(["Futuro com link", "Comum", "Nicho antigo"]);
+    expect(pautasQueValem(null, HOJE)).toEqual([]);
+    // No dia do evento a pauta guardada já não vale.
+    expect(pautasQueValem(guardadas, EVENTO_FUTURO.inicio).map((p) => p.tema)).toEqual(["Comum", "Nicho antigo"]);
+    expect(temaValeHoje({ inicio: "2026-02-30", fim: "2026-02-30", fonte: FONTE_OFICIAL }, "hype", "2026-01-01")).toBe(false);
+    expect(AGENTE).toContain("const pautas = c.faltam > 0 ? pautasQueValem(f.estado_anterior?.pautas, hoje) : [];");
+  });
+
+  it("a busca só confere o evento com data verdadeira e fonte oficial https que ela mesma leu", () => {
+    const item = { evento_inicio: "2026-11-07", evento_fim: "2026-11-08", evento_fonte: FONTE_OFICIAL, evento_fonte_primaria: true };
+    const lidas = ["https://noticias.exemplo.com/feira", "https://feira.exemplo.org/agenda/?utm_source=busca"];
+    const semConferir = { inicio: null, fim: null, fonte: null };
+    expect(eventoDoItem(item, lidas)).toEqual(EVENTO_FUTURO);
+    expect(eventoDoItem({ ...item, evento_fim: null }, lidas)).toEqual({ ...EVENTO_FUTURO, fim: "2026-11-07" });
+    // Tema comum: marcado como atemporal (eh_evento false) e os campos nulos.
+    const vazios = { evento_inicio: null, evento_fim: null, evento_fonte: null, evento_fonte_primaria: null };
+    expect(eventoDoItem({ eh_evento: false, ...vazios }, lidas)).toBeNull();
+    // Evento marcado sem data e sem link, ou item sem a marca e sem dados: sem conferir, fora da pauta e do estado.
+    const semDataNemLink = eventoDoItem({ eh_evento: true, ...vazios }, lidas);
+    expect(semDataNemLink).toEqual(semConferir);
+    expect(eventoDoItem(vazios, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ titulo: "resposta sem os campos" }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ eh_evento: false, ...vazios, evento_fonte_primaria: true }, lidas)).toEqual(semConferir);
+    expect(escolherPautas([comEvento("Show sem data nem link", semDataNemLink), comEvento("Show de nicho sem data nem link", semDataNemLink, "nicho")], { hoje: HOJE, quantas: 6 })).toEqual([]);
+    expect(pautasQueValem([{ tema: "Show sem data nem link", gancho: "", formato: "carrossel", legenda: "", laminas: [], origem: "hype", assunto: "Show", nota: 8, evento: semDataNemLink }], HOJE)).toEqual([]);
+    // A mesma página pela URL: origem exata (www e porta contam), consulta codificada e âncora.
+    expect(eventoDoItem(item, ["https://www.feira.exemplo.org/agenda"])).toEqual(semConferir);
+    expect(eventoDoItem(item, ["https://feira.exemplo.org:8443/agenda"])).toEqual(semConferir);
+    expect(eventoDoItem(item, ["https://feira.exemplo.org/agenda#datas"])).toEqual(semConferir);
+    const comConsulta = { ...item, evento_fonte: "https://feira.exemplo.org/agenda?id=1%26estado=x" };
+    expect(eventoDoItem(comConsulta, ["https://feira.exemplo.org/agenda?id=1&estado=x"])).toEqual(semConferir);
+    expect(eventoDoItem(comConsulta, ["https://feira.exemplo.org/agenda/?utm_medium=x&id=1%26estado=x"])).toEqual({ ...EVENTO_FUTURO, fonte: comConsulta.evento_fonte });
+    // Evento com dado faltando ou fonte duvidosa: gravado sem conferir.
+    expect(eventoDoItem({ ...item, evento_fonte_primaria: false }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_fonte_primaria: null }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem(item, ["https://noticias.exemplo.com/feira"])).toEqual(semConferir);
+    expect(eventoDoItem(item, [])).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_fonte: "https://feira.exemplo.org/outra-pagina" }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_fonte: "http://feira.exemplo.org/agenda" }, ["http://feira.exemplo.org/agenda"])).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_fonte: "https://usuario:senha@feira.exemplo.org/agenda" }, ["https://usuario:senha@feira.exemplo.org/agenda", ...lidas])).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_fonte: null }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_inicio: "2026-02-30" }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_inicio: "07/11/2026" }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_inicio: null }, lidas)).toEqual(semConferir);
+    expect(eventoDoItem({ ...item, evento_fim: "2026-11-01" }, lidas)).toEqual(semConferir);
+    // Na função: os campos nas duas listas, a fonte conferida com as páginas da própria busca, sem busca nova.
+    expect(AGENTE.split("...CAMPOS_DO_EVENTO,").length - 1).toBe(2);
+    expect(AGENTE).toContain("const fontesLidas = (s.fontes ?? []).map((f) => f.url);");
+    expect(AGENTE).toContain("evento: eventoDoItem(h, fontesLidas) },");
   });
 
   it("nunca mais que 6 pautas", () => {
@@ -273,6 +378,141 @@ describe("a tarefa da vigia", () => {
     expect(texto).toContain('Evitar (foram mal, alcance abaixo da metade do normal): "Post institucional".');
     expect(texto).toContain(`Abrir: /mesa?client=${CLIENTE}`);
     expect(texto.length).toBeLessThan(3800);
+  });
+});
+
+// ─── 5b. O texto da tarefa que já existe ───────────────────────
+
+describe("a vigia não passa por cima do texto que a equipe escreveu na tarefa", () => {
+  const pauta = (tema: string, extra: Partial<Pauta> = {}): Pauta => ({ tema, gancho: `Gancho de ${tema}`, formato: "carrossel", legenda: `Legenda de ${tema}`, laminas: [], origem: "nicho", assunto: tema, nota: 8, ...extra });
+  const f = fatos({ ultimo_post: "2026-10-15" });
+  const m = medir(f, HOJE);
+  const c = classificar(m, f, HOJE);
+  const descricao = (pautas: Pauta[]) => descricaoDaTarefa({ clientId: CLIENTE, classificacao: c, medida: m, ultimoPost: "2026-10-15", pautas });
+  // O estado anterior: uma feira (que venceu) e um tema de nicho.
+  const anteriores = [pauta("Feira de ontem", { origem: "hype", evento: { inicio: "2026-10-25", fim: "2026-10-25", fonte: FONTE_OFICIAL } }), pauta("Tema de nicho")];
+  const antigo = blocoDasPautas(anteriores, c.faltam, "feito");
+  const validas = pautasQueValem(anteriores, HOJE);
+  const novo = blocoDasPautas(validas, c.faltam, "feito");
+  const gerada = descricao(anteriores);
+
+  /** Uma tarefa de mentira: a versão sobe a cada escrita, como o updated_at do banco. */
+  function tarefaDeMentira(texto: string, aoLer?: (t: { description: string; versao: number }) => void) {
+    const t = { description: texto, versao: 1, title: "antigo" };
+    const io = {
+      ler: async (): Promise<TarefaLida> => {
+        const lida = { description: t.description, updated_at: `v${t.versao}` };
+        aoLer?.(t);
+        return lida;
+      },
+      gravar: async (campos: Record<string, unknown>, versao: string | null) => {
+        if (versao !== null && versao !== `v${t.versao}`) return false;
+        Object.assign(t, campos);
+        t.versao++;
+        return true;
+      },
+    };
+    return { t, io };
+  }
+
+  it("o render não mudou: o trecho da pauta é o mesmo que está dentro do texto da tarefa", () => {
+    expect(gerada).toContain(`\n\n${antigo}\n\nAbrir: /mesa?client=${CLIENTE}`);
+    expect(antigo.split("\n")[0]).toBe("Pauta pronta (em alta agora; gere e aprove nas Mesas):");
+    expect(blocoDasPautas([], 3)).toBe("Sem pauta pronta ainda: use Propor temas no Mês.");
+    expect(blocoDasPautas([], 0)).toBe("");
+  });
+
+  it("descrição automática conhecida com a pauta guardada vencida: troca só o trecho da pauta", () => {
+    expect(validas.map((p) => p.tema)).toEqual(["Tema de nicho"]);
+    const texto = textoComPautasTrocadas(gerada, antigo, novo)!;
+    expect(texto).toBe(descricao(validas));
+    expect(texto).not.toContain("Feira de ontem");
+    // Sem mudança na pauta, não há o que gravar.
+    expect(textoComPautasTrocadas(texto, novo, novo)).toBeNull();
+  });
+
+  it("anotação da equipe fora do trecho da pauta fica; o trecho é trocado", () => {
+    const comNota = `Combinado com o cliente: gravar na quinta.\n\n${gerada}\n\nObs. da Ana: usar as fotos novas.`;
+    const texto = textoComPautasTrocadas(comNota, antigo, novo)!;
+    expect(texto).toBe(comNota.replace(antigo, novo));
+    expect(texto.startsWith("Combinado com o cliente: gravar na quinta.\n")).toBe(true);
+    expect(texto.endsWith("\nObs. da Ana: usar as fotos novas.")).toBe(true);
+    expect(texto).not.toContain("Feira de ontem");
+  });
+
+  it("edição manual dentro do trecho, texto reescrito, vazio ou trecho repetido: não mexe", () => {
+    expect(textoComPautasTrocadas(gerada.replace("Gancho de Tema de nicho", "Gancho que a equipe reescreveu"), antigo, novo)).toBeNull();
+    // Colado na mesma linha do fim do trecho: o trecho inteiro já não é o que a vigia escreveu.
+    expect(textoComPautasTrocadas(gerada.replace(antigo, `${antigo} (falar com a Ana)`), antigo, novo)).toBeNull();
+    expect(textoComPautasTrocadas(gerada.replace(antigo, `- ${antigo}`), antigo, novo)).toBeNull();
+    expect(textoComPautasTrocadas("Texto todo escrito pela equipe.", antigo, novo)).toBeNull();
+    expect(textoComPautasTrocadas("", antigo, novo)).toBeNull();
+    expect(textoComPautasTrocadas(null, antigo, novo)).toBeNull();
+    expect(textoComPautasTrocadas(`${gerada}\n${antigo}`, antigo, novo)).toBeNull();
+    // Sem saber o que foi escrito da última vez (estado anterior sem trecho), não há o que reconhecer.
+    expect(textoComPautasTrocadas(gerada, "", novo)).toBeNull();
+    // O que não cabe não corta o que a equipe escreveu.
+    expect(textoComPautasTrocadas(`${gerada}\n${"x".repeat(4000 - gerada.length - 1)}`, antigo, `${antigo}\nmais uma linha`)).toBeNull();
+  });
+
+  it("sem edição no meio: grava o texto novo e os outros campos com a versão lida", async () => {
+    const { t, io } = tarefaDeMentira(gerada);
+    const r = await gravarTarefaSemPisar(io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo));
+    expect(r).toBe("com_texto");
+    expect(t).toMatchObject({ title: "novo", description: descricao(validas) });
+  });
+
+  it("edição que chega entre a leitura e a escrita: o texto da equipe fica, título e prazo seguem", async () => {
+    const editado = `${gerada}\n\nAnotação que chegou agora.`;
+    const { t, io } = tarefaDeMentira(gerada, (x) => { x.description = editado; x.versao++; });
+    const r = await gravarTarefaSemPisar(io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo));
+    expect(r).toBe("sem_texto");
+    expect(t).toMatchObject({ title: "novo", description: editado });
+  });
+
+  it("a edição feita depois da leitura dos fatos é a base: a leitura na hora vale mais que a antiga", async () => {
+    const editado = `${gerada}\n\nAnotação anterior à sincronização.`;
+    const { t, io } = tarefaDeMentira(editado);
+    await gravarTarefaSemPisar(io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo));
+    expect(t.description).toBe(editado.replace(antigo, novo));
+  });
+
+  it("texto que não dá para reconhecer: só os outros campos; sem campo nem texto, nada", async () => {
+    const manual = "Texto todo escrito pela equipe.";
+    const { t, io } = tarefaDeMentira(manual);
+    expect(await gravarTarefaSemPisar(io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo))).toBe("sem_texto");
+    expect(t).toMatchObject({ title: "novo", description: manual });
+    expect(await gravarTarefaSemPisar(io, {}, () => null)).toBe("nada");
+    expect(await gravarTarefaSemPisar({ ...io, ler: async () => null }, { title: "x" }, () => "y")).toBe("nada");
+  });
+
+  it("fechamento: a prova entra no texto lido na hora; com edição no meio, fecha sem tocar no texto", async () => {
+    const prova = "\n\nFechada pelo painel em 26/10: calendário em dia (6 posts nos próximos 14 dias).";
+    const a = tarefaDeMentira(`${gerada}\n\nNota da equipe.`);
+    expect(await gravarTarefaSemPisar(a.io, { status: "done" }, (atual) => textoComProva(atual, prova))).toBe("com_texto");
+    expect(a.t).toMatchObject({ status: "done", description: `${gerada}\n\nNota da equipe.${prova}` });
+    const b = tarefaDeMentira(gerada, (x) => { x.description = "Reescrito agora pela equipe."; x.versao++; });
+    expect(await gravarTarefaSemPisar(b.io, { status: "done" }, (atual) => textoComProva(atual, prova))).toBe("sem_texto");
+    expect(b.t).toMatchObject({ status: "done", description: "Reescrito agora pela equipe." });
+    // Texto manual que não deixa a prova caber: fecha só o status, sem cortar uma letra.
+    const longo = "x".repeat(LIMITE_DO_TEXTO_DA_TAREFA - prova.length + 1);
+    expect(textoComProva(longo, prova)).toBeNull();
+    expect(textoComProva(longo.slice(1), prova)).toHaveLength(LIMITE_DO_TEXTO_DA_TAREFA);
+    const d = tarefaDeMentira(longo);
+    expect(await gravarTarefaSemPisar(d.io, { status: "done" }, (atual) => textoComProva(atual, prova))).toBe("sem_texto");
+    expect(d.t).toMatchObject({ status: "done", description: longo });
+  });
+
+  it("na função: trecho antigo pelo estado anterior sem filtrar, escrita comparando a versão lida", () => {
+    expect(AGENTE).toContain("const antigo = blocoDasPautas((anterior?.pautas ?? []) as Pauta[], Number(anterior?.faltam ?? 0), anterior?.preparo);");
+    expect(AGENTE).toContain("const novo = blocoDasPautas(l.pautas, l.c.faltam, preparo);");
+    expect(AGENTE).toContain('servico.from("tasks").select("description, updated_at").eq("id", id).maybeSingle()');
+    expect(AGENTE).toContain('(versao ? escrita.eq("updated_at", versao) : escrita).select("id")');
+    expect(AGENTE).toContain('await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), { status: "done" }, (atual) => textoComProva(atual, prova));');
+    // Nenhuma escrita de description na tarefa que já existe fora da gravação com versão.
+    const vigia = AGENTE.slice(AGENTE.indexOf("async function vigiaDoCalendarioInterno("), AGENTE.indexOf("const ACOES: Record<string"));
+    expect(vigia.split("description:").length - 1).toBe(1);
+    expect(vigia).not.toContain("description: `${t.descricao");
   });
 });
 

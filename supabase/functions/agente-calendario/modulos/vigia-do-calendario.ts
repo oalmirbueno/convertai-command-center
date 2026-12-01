@@ -57,8 +57,13 @@ export type HypeDosFatos = {
   formato?: string | null;
   nota?: number | null;
   por_que_agora?: string | null;
-  pauta?: { tema?: unknown; gancho?: unknown; laminas?: unknown; legenda?: unknown } | null;
+  pauta?: { tema?: unknown; gancho?: unknown; laminas?: unknown; legenda?: unknown; evento?: unknown } | null;
 };
+
+/** Evento com data conferida: datas ISO verdadeiras e a página oficial (https) que a busca de fato leu. */
+export type EventoDaPauta = { inicio: string; fim: string; fonte: string };
+/** O que a busca grava em `pauta.evento`: null = tema comum; campos nulos = evento que não deu para conferir. */
+export type EventoGravado = EventoDaPauta | { inicio: null; fim: null; fonte: null } | null;
 
 export type FatosDoCliente = {
   client_id: string;
@@ -121,6 +126,8 @@ export type Pauta = {
   /** O assunto em alta de onde veio (titulo do item da busca). */
   assunto: string;
   nota: number | null;
+  /** null = tema comum; objeto = evento conferido. Sem a chave = pauta antiga (só a de nicho segue valendo). */
+  evento?: EventoDaPauta | null;
 };
 
 // ------------------------------------------------------------------ datas (AAAA-MM-DD, sem fuso)
@@ -264,6 +271,78 @@ export function temaParecido(a: unknown, b: unknown): boolean {
   return new Set(comuns).size >= 3;
 }
 
+// ------------------------------------------------------------------ evento com data e fonte oficial
+
+/** AAAA-MM-DD que existe no calendário (30/02 não passa). */
+const dataIso = (v: unknown): string | null => {
+  const d = typeof v === "string" ? v.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const t = Date.parse(`${d}T12:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d ? d : null;
+};
+
+/** Link https sem usuário nem senha. */
+const linkSeguro = (v: unknown): URL | null => {
+  try {
+    const u = new URL(typeof v === "string" ? v.trim() : "");
+    return u.protocol === "https:" && !u.username && !u.password && u.hostname.includes(".") ? u : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A mesma página, comparada pela própria URL: origem inteira (protocolo, domínio e porta exatos), caminho
+ * (sem barra final), consulta codificada (sem utm) e âncora.
+ */
+const chaveDoLink = (u: URL) => {
+  const consulta = new URLSearchParams([...u.searchParams].filter(([k]) => !/^utm_/i.test(k))).toString();
+  return `${u.origin}${u.pathname.replace(/\/+$/, "")}?${consulta}${u.hash}`;
+};
+
+const vazio = (v: unknown) => v == null || (typeof v === "string" && !v.trim());
+
+/**
+ * O registro do evento de um item da busca. Só o tema marcado como atemporal (eh_evento false) e com os
+ * campos de evento vazios devolve null; item sem a marca e sem dados não é tema comum. Evento só
+ * fica conferido com data ISO verdadeira, fonte https sem credenciais, declarada como primária (organizador,
+ * local ou órgão) e presente nas páginas que a busca realmente leu; senão volta com os campos nulos.
+ */
+export function eventoDoItem(item: Record<string, unknown>, fontesLidas: Array<string | null | undefined>): EventoGravado {
+  const semDados = vazio(item.evento_inicio) && vazio(item.evento_fim) && vazio(item.evento_fonte) && item.evento_fonte_primaria !== true;
+  if (item.eh_evento === false && semDados) return null;
+  const semConferir = { inicio: null, fim: null, fonte: null };
+  const inicio = dataIso(item.evento_inicio);
+  const fim = vazio(item.evento_fim) ? inicio : dataIso(item.evento_fim);
+  const fonte = linkSeguro(item.evento_fonte);
+  if (!inicio || !fim || fim < inicio || !fonte || item.evento_fonte_primaria !== true) return semConferir;
+  const lidas = new Set(fontesLidas.map(linkSeguro).filter((u): u is URL => u !== null).map(chaveDoLink));
+  return lidas.has(chaveDoLink(fonte)) ? { inicio, fim, fonte: fonte.href } : semConferir;
+}
+
+/** O registro gravado ainda é um evento conferido (relido do banco, então conferido de novo). */
+export function eventoConferido(e: unknown): e is EventoDaPauta {
+  const o = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
+  const inicio = dataIso(o.inicio), fim = dataIso(o.fim);
+  return !!inicio && !!fim && fim >= inicio && linkSeguro(o.fonte) !== null;
+}
+
+/**
+ * O tema pode virar pauta automática hoje? Tema comum (evento null) pode. Evento só com o registro conferido
+ * e começando DEPOIS de hoje. Sem a chave (gravado antes do registro): só o tema de nicho, que não tem data;
+ * o hype antigo pode ser um evento sem data conferida e fica fora até a próxima busca.
+ */
+export function temaValeHoje(evento: unknown, origem: unknown, hoje: string): boolean {
+  if (evento === undefined) return origem === "nicho";
+  if (evento === null) return true;
+  return eventoConferido(evento) && evento.inicio > hoje;
+}
+
+/** As pautas guardadas no estado que ainda valem hoje (evento que passou ou sem registro sai). */
+export function pautasQueValem(pautas: unknown, hoje: string): Pauta[] {
+  return (Array.isArray(pautas) ? pautas : []).filter((p): p is Pauta => !!p && typeof p === "object" && temaValeHoje((p as Pauta).evento, (p as Pauta).origem, hoje));
+}
+
 const FORMATOS_DA_PAUTA = ["carrossel", "estatico", "foto", "video"] as const;
 type FormatoDaPauta = (typeof FORMATOS_DA_PAUTA)[number];
 const formatoDoHype = (f: unknown): FormatoDaPauta => {
@@ -307,12 +386,13 @@ export function escolherPautas(
   if (!quantas) return [];
   const ocupados = [...(opcoes.temasNaAgenda ?? []), ...(opcoes.evitar ?? [])].filter(Boolean);
   const candidatos = (hypes ?? [])
-    .filter((h) => hypeValeHoje(h, opcoes.hoje))
+    .filter((h) => hypeValeHoje(h, opcoes.hoje) && temaValeHoje(h.pauta?.evento, h.tipo, opcoes.hoje))
     .map((h) => {
       const p = (h.pauta ?? {}) as Record<string, unknown>;
-      const tema = String(p.tema ?? h.titulo ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+      const tema = String(p.tema || h.titulo || "").replace(/\s+/g, " ").trim().slice(0, 140);
       return {
         h,
+        evento: h.pauta?.evento,
         tema,
         gancho: String(p.gancho ?? "").replace(/\s+/g, " ").trim().slice(0, 140),
         legenda: String(p.legenda ?? "").replace(/\s+/g, " ").trim().slice(0, 400),
@@ -347,6 +427,7 @@ export function escolherPautas(
       origem: c.h.tipo === "nicho" ? "nicho" : "hype",
       assunto: String(c.h.titulo).slice(0, 160),
       nota: typeof c.h.nota === "number" ? c.h.nota : null,
+      ...(c.evento === undefined ? {} : { evento: c.evento as EventoDaPauta | null }),
     });
   }
   return saida;
@@ -386,6 +467,75 @@ export function tituloDaTarefa(cliente: string, c: Classificacao, atrasados: num
   return `${nome} · Conteúdo · calendário em dia`;
 }
 
+/**
+ * O trecho da pauta dentro do texto da tarefa (o único que a vigia reescreve numa tarefa que já existe).
+ * Vazio quando não há pauta nem falta de post.
+ */
+export function blocoDasPautas(pautas: Pauta[], faltam: number, preparo?: string | null): string {
+  const linhas: string[] = [];
+  if (pautas.length) {
+    linhas.push("Pauta pronta (em alta agora; gere e aprove nas Mesas):");
+    pautas.forEach((p, i) => {
+      linhas.push(`${i + 1}. [${ROTULO_DO_FORMATO[p.formato]}] ${p.tema}${p.gancho ? ` · gancho: "${p.gancho}"` : ""}`);
+      if (p.legenda) linhas.push(`   legenda: ${p.legenda}`);
+    });
+    if (pautas.length < faltam) linhas.push(`Faltam ${faltam - pautas.length}: use Propor temas no Mês.`);
+  } else if (faltam > 0) {
+    linhas.push(preparo === "sem_saldo"
+      ? "Sem pauta pronta: a carteira de IA do cliente está sem saldo para buscar o que está em alta. Use Propor temas no Mês depois de recarregar."
+      : "Sem pauta pronta ainda: use Propor temas no Mês.");
+  }
+  return linhas.join("\n");
+}
+
+/** Teto do texto de uma tarefa da vigia. */
+export const LIMITE_DO_TEXTO_DA_TAREFA = 4000;
+
+/**
+ * O texto de uma tarefa que já existe, com o trecho da pauta trocado. Só troca quando o trecho que a vigia
+ * escreveu da última vez (`antigo`) está inteiro no texto, igual letra por letra, uma vez só e em linhas
+ * próprias; o resto do texto (o que a equipe escreveu) fica como está. null = não mexer no texto.
+ */
+export function textoComPautasTrocadas(atual: string | null | undefined, antigo: string, novo: string): string | null {
+  if (!atual || !antigo || antigo === novo) return null;
+  const i = atual.indexOf(antigo);
+  const fim = i + antigo.length;
+  if (i < 0 || i !== atual.lastIndexOf(antigo)) return null;
+  if ((i > 0 && atual[i - 1] !== "\n") || (fim < atual.length && atual[fim] !== "\n")) return null;
+  const texto = atual.slice(0, i) + novo + atual.slice(fim);
+  return texto.length <= LIMITE_DO_TEXTO_DA_TAREFA ? texto : null;
+}
+
+/** O texto da tarefa com a prova do fechamento no fim; null (não mexer) quando não cabe: nunca corta o que está escrito. */
+export function textoComProva(atual: string, prova: string): string | null {
+  const candidato = `${atual}${prova}`;
+  return candidato.length <= LIMITE_DO_TEXTO_DA_TAREFA ? candidato : null;
+}
+
+export type TarefaLida = { description: string | null; updated_at: string | null };
+
+/**
+ * Grava a tarefa sem passar por cima de quem editou no meio: lê o texto e a versão (updated_at) na hora,
+ * monta o texto novo em cima do que leu e grava só se a versão ainda for a lida. Se a tarefa mudou entre a
+ * leitura e a escrita (ou não há o que trocar no texto), grava só os outros campos e o texto fica como está.
+ */
+export async function gravarTarefaSemPisar<C extends Record<string, unknown>>(
+  io: {
+    ler: () => Promise<TarefaLida | null>;
+    /** `versao` null = sem comparar (só campos que não são o texto). Devolve se alguma linha foi gravada. */
+    gravar: (campos: C & { description?: string }, versao: string | null) => Promise<boolean>;
+  },
+  campos: C,
+  texto: (atual: string) => string | null,
+): Promise<"com_texto" | "sem_texto" | "nada"> {
+  const lida = await io.ler();
+  if (!lida) return "nada";
+  const atual = lida.description ?? "";
+  const novo = lida.updated_at ? texto(atual) : null;
+  if (novo !== null && novo !== atual && await io.gravar({ ...campos, description: novo }, lida.updated_at)) return "com_texto";
+  return Object.keys(campos).length && await io.gravar(campos, null) ? "sem_texto" : "nada";
+}
+
 /** O texto da tarefa: enxuto, o que fazer primeiro. */
 export function descricaoDaTarefa(args: {
   clientId: string;
@@ -401,20 +551,8 @@ export function descricaoDaTarefa(args: {
   const linhas: string[] = [];
   linhas.push(`Situação: ${c.situacao}${c.motivos.length ? ` (${c.motivos.join("; ")})` : ""}.`);
   linhas.push(`Último post: ${args.ultimoPost ? ddmm(String(args.ultimoPost)) : "nenhum"} · próximos 14 dias: ${m.prox14} de ${m.meta_semana * 2} · meta ${m.meta_semana} por semana${m.meta_fonte === "padrao" ? " (padrão; ajuste em Posts por mês na Entrega)" : ""}.`);
-  if (args.pautas.length) {
-    linhas.push("");
-    linhas.push("Pauta pronta (em alta agora; gere e aprove nas Mesas):");
-    args.pautas.forEach((p, i) => {
-      linhas.push(`${i + 1}. [${ROTULO_DO_FORMATO[p.formato]}] ${p.tema}${p.gancho ? ` · gancho: "${p.gancho}"` : ""}`);
-      if (p.legenda) linhas.push(`   legenda: ${p.legenda}`);
-    });
-    if (args.pautas.length < c.faltam) linhas.push(`Faltam ${c.faltam - args.pautas.length}: use Propor temas no Mês.`);
-  } else if (c.faltam > 0) {
-    linhas.push("");
-    linhas.push(args.preparo === "sem_saldo"
-      ? "Sem pauta pronta: a carteira de IA do cliente está sem saldo para buscar o que está em alta. Use Propor temas no Mês depois de recarregar."
-      : "Sem pauta pronta ainda: use Propor temas no Mês.");
-  }
+  const bloco = blocoDasPautas(args.pautas, c.faltam, args.preparo);
+  if (bloco) linhas.push("", bloco);
   const ruins = (args.ruins ?? []).filter((r) => r && r.titulo).slice(0, 3);
   if (ruins.length) linhas.push(`Evitar (foram mal, alcance abaixo da metade do normal): ${ruins.map((r) => `"${String(r.titulo).slice(0, 60)}"`).join(", ")}.`);
   const atrasados = (args.atrasados ?? []).slice(0, 3);
