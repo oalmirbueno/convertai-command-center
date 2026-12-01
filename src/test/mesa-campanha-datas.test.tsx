@@ -266,6 +266,98 @@ describe("reorganizar datas e fases", () => {
   });
 });
 
+// ------------------------------------------------------------------ período pedido sem "dias antes" (null não é zero)
+
+describe("período da campanha sem dias antes: null é ausência, não zero", () => {
+  const HOJE = "2026-12-01";
+  // O que linhaDaCriacao manda quando o MCP passa só periodo_inicio e periodo_fim: evento = fim e diasAntes = null.
+  const doPeriodo = (inicio: string, fim: string, diasAntes?: number | null) =>
+    calcularLinhaDoTempo({ esquema: "promocional", evento: fim, diasAntes, inicio, fim, hoje: HOJE });
+  const diaUtil = (d: string) => { const n = new Date(`${d}T12:00:00Z`).getUTCDay(); return n >= 1 && n <= 5; };
+
+  it("diasAntes null vale o mesmo que ausente: o início pedido fica de pé", () => {
+    const nulo = doPeriodo("2027-01-04", "2027-01-29", null);
+    expect(nulo).toEqual(doPeriodo("2027-01-04", "2027-01-29"));
+    expect(nulo).toMatchObject({ inicio: "2027-01-04", fim: "2027-01-29", evento: "2027-01-29", dias_antes: 25, comprimida: false });
+    expect(nulo.avisos).toEqual([]);
+  });
+
+  it("zero explícito continua zero e, com os dois informados, dias antes vence o início", () => {
+    const zero = doPeriodo("2027-01-04", "2027-01-29", 0);
+    expect(zero).toMatchObject({ inicio: "2027-01-29", dias_antes: 0, comprimida: true });
+    expect(zero.avisos.join(" ")).toContain("Começa só 0 dia(s) antes do evento");
+    expect(doPeriodo("2027-01-04", "2027-01-29", 10).inicio).toBe("2027-01-19");
+  });
+
+  it("com data do evento explícita e null: vale o início pedido; sem início, o padrão do tipo", () => {
+    const comInicio = calcularLinhaDoTempo({ esquema: "promocional", evento: "2027-02-19", diasAntes: null, inicio: "2027-02-01", fim: "2027-02-26", hoje: HOJE });
+    expect(comInicio).toMatchObject({ evento: "2027-02-19", inicio: "2027-02-01", fim: "2027-02-26", dias_antes: 18 });
+    // A reorganização com evento novo e sem dias antes também manda null: cai no padrão do tipo (7), não no dia do evento.
+    const semInicio = calcularLinhaDoTempo({ esquema: "promocional", evento: "2027-02-19", diasAntes: null, fim: null, hoje: HOJE });
+    expect(semInicio).toMatchObject({ inicio: "2027-02-12", dias_antes: 7, comprimida: false });
+    expect(semInicio).toEqual(calcularLinhaDoTempo({ esquema: "promocional", evento: "2027-02-19", hoje: HOJE }));
+  });
+
+  const intervalos: Array<[string, string, string, number]> = [
+    ["janeiro de 2027, 4 semanas", "2027-01-04", "2027-01-29", 6],
+    ["fevereiro de 2027, 4 semanas", "2027-02-01", "2027-02-26", 6],
+    ["janeiro a fevereiro de 2027, 8 semanas", "2027-01-04", "2027-02-26", 6],
+  ];
+  intervalos.forEach(([nome, inicio, fim, n]) => {
+    it(`${nome}: as peças se espalham em dias distintos dentro do período, sem o aviso de 0 dia`, () => {
+      const linha = doPeriodo(inicio, fim, null);
+      expect(linha.inicio).toBe(inicio);
+      expect(linha.fim).toBe(fim);
+      expect(linha.fases.map((f) => f.fase)).toEqual(["aquecimento", "lancamento", "sustentacao", "urgencia", "encerramento"]);
+      const { vagas, avisos } = vagasDasPecas(linha, n, { porDia: 1 });
+      const datas = vagas.map((v) => v.data);
+      expect(datas).toHaveLength(n);
+      expect(new Set(datas).size).toBe(n);
+      expect(datas).toEqual([...datas].sort());
+      datas.forEach((d) => { expect(d >= inicio && d <= fim).toBe(true); expect(diaUtil(d)).toBe(true); });
+      expect(datas[0]).toBe(inicio);
+      expect(datas[n - 1]).toBe(fim);
+      expect(vagas[0].fase).toBe("aquecimento");
+      expect(vagas[n - 1].fase).toBe("encerramento");
+      expect([...linha.avisos, ...avisos].join(" ")).not.toContain("dia(s) antes do evento");
+      expect(avisos).toEqual([]);
+    });
+  });
+
+  it("8 peças em 8 semanas: espalhadas pelo período; só o encerramento de um dia repete a data, com o aviso de sempre", () => {
+    const linha = doPeriodo("2027-01-04", "2027-02-26", null);
+    const { vagas, avisos } = vagasDasPecas(linha, 8, { porDia: 1 });
+    const datas = vagas.map((v) => v.data);
+    expect(datas).toHaveLength(8);
+    datas.forEach((d) => { expect(d >= "2027-01-04" && d <= "2027-02-26").toBe(true); expect(diaUtil(d)).toBe(true); });
+    // Regra que já existia (não muda neste lote): a peça de encerramento fica na fase dela, mesmo acima do limite.
+    expect(new Set(datas).size).toBe(7);
+    expect(datas.filter((d) => d === "2027-02-26")).toHaveLength(2);
+    expect(datas[0]).toBe("2027-01-04");
+    expect([...linha.avisos, ...avisos].join(" ")).not.toContain("dia(s) antes do evento");
+  });
+
+  it("a ocupação e o limite de posts por dia continuam valendo no período pedido", () => {
+    const linha = doPeriodo("2027-02-01", "2027-02-26", null);
+    const livres = vagasDasPecas(linha, 6, { porDia: 1 }).vagas.map((v) => v.data);
+    const ocupacao: Record<string, number> = { [livres[2]]: 1 };
+    const datas = vagasDasPecas(linha, 6, { porDia: 1, ocupacao }).vagas.map((v) => v.data);
+    expect(datas).not.toContain(livres[2]);
+    expect(new Set(datas).size).toBe(6);
+    datas.forEach((d) => expect(d >= "2027-02-01" && d <= "2027-02-26").toBe(true));
+  });
+
+  it("no servidor: a criação segue mandando o início pedido, o limite de 62 dias e as vagas do código", () => {
+    const fonte = readFileSync(resolve(__dirname, "../../supabase/functions/agente-calendario/index.ts"), "utf8");
+    const criacao = fonte.slice(fonte.indexOf("export function linhaDaCriacao("), fonte.indexOf("/** Linha do acervo (cliente_imagens)"));
+    expect(criacao).toContain("calcularLinhaDoTempo({ esquema, evento, diasAntes, inicio: inicioPedido, fim: fimPedido, hoje })");
+    expect(criacao).toContain("calcularLinhaDoTempo({ esquema, evento: fim, diasAntes, inicio, fim, hoje })");
+    expect(fonte).toContain('if (diasEntre(inicio, fim) > 62) throw new ErroHttp(400, "periodo_longo", "Campanha de até 2 meses por vez.");');
+    const modulo = readFileSync(resolve(__dirname, "../../supabase/functions/agente-calendario/modulos/linha-do-tempo.ts"), "utf8");
+    expect(modulo).toContain("p.diasAntes !== undefined && p.diasAntes !== null && Number.isFinite(Number(p.diasAntes))");
+  });
+});
+
 // ------------------------------------------------------------------ telas: criação e linha da campanha
 
 describe("criação com data do evento", () => {
