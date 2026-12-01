@@ -9,13 +9,23 @@ import * as guardaDoCliente from "../../supabase/functions/_shared/mcp-client-id
 import {
   blocoDasPautas,
   classificar,
+  clientesComPautas,
+  clientesQueGeram,
   decidirAtrasados,
   descricaoDaTarefa,
   escolherPautas,
   eventoDoItem,
   type FatosDoCliente,
+  geraPautas,
+  FONTE_DA_TAREFA,
   gravarTarefaSemPisar,
   LIMITE_DO_TEXTO_DA_TAREFA,
+  lotesPorColunas,
+  ORIGEM_DA_TAREFA,
+  projetosParaConferir,
+  revisadoPeloOrion,
+  sugestaoDoResumo,
+  tarefaTerminal,
   textoComProva,
   type HypeDosFatos,
   medir,
@@ -25,7 +35,9 @@ import {
   precisaPreparar,
   primeiroBuraco,
   sequenciaDeFormatos,
+  tarefaDaVigiaAberta,
   type TarefaLida,
+  tarefasParaConferir,
   temaValeHoje,
   textoComPautasTrocadas,
   tituloDaTarefa,
@@ -151,7 +163,7 @@ describe("vigia classifica cada cliente certo", () => {
 describe("vigia não duplica alerta nem tarefa", () => {
   it("um estado por cliente: chave client_id e upsert por client_id", () => {
     expect(MIGRATION).toContain("client_id uuid primary key references public.profiles(id) on delete cascade");
-    expect(AGENTE).toContain('.from("vigia_calendario_estado").upsert(estados, { onConflict: "client_id" })');
+    expect(AGENTE).toContain('.from("vigia_calendario_estado").upsert(lote, { onConflict: "client_id", defaultToNull: false })');
   });
 
   it("uma tarefa por cliente: origem vigia:calendario no índice único (projeto + origem) e reaproveitada", () => {
@@ -159,7 +171,7 @@ describe("vigia não duplica alerta nem tarefa", () => {
     expect(AGENTE).toContain("const t = l.f.tarefa ?? null;");
     expect(MIGRATION).toContain("tk.origem_externa = 'vigia:calendario' and tk.deleted_at is null");
     // A tarefa só é reescrita quando algo mudou (sem barulho a cada meia hora).
-    expect(AGENTE).toContain("if (t.titulo === titulo && texto(t.descricao ?? \"\") === null && t.due_date === prazo && t.status !== \"done\") return t.id;");
+    expect(AGENTE).toContain("if (t.titulo === titulo && texto(t.descricao ?? \"\") === null && t.due_date === prazo) return t.id;");
   });
 
   it("preparo (com custo) só com risco e no máximo a cada 5 dias, salvo falta maior", () => {
@@ -300,7 +312,8 @@ describe("pauta pronta vem do que está em alta, sem repetir nem voltar ao que f
     // No dia do evento a pauta guardada já não vale.
     expect(pautasQueValem(guardadas, EVENTO_FUTURO.inicio).map((p) => p.tema)).toEqual(["Comum", "Nicho antigo"]);
     expect(temaValeHoje({ inicio: "2026-02-30", fim: "2026-02-30", fonte: FONTE_OFICIAL }, "hype", "2026-01-01")).toBe(false);
-    expect(AGENTE).toContain("const pautas = c.faltam > 0 ? pautasQueValem(f.estado_anterior?.pautas, hoje) : [];");
+    // Evento passado continua filtrado, e só para quem está com a geração ligada.
+    expect(AGENTE).toContain("const pautas = gera && c.faltam > 0 ? pautasQueValem(f.estado_anterior?.pautas, hoje) : [];");
   });
 
   it("a busca só confere o evento com data verdadeira e fonte oficial https que ela mesma leu", () => {
@@ -396,23 +409,31 @@ describe("a vigia não passa por cima do texto que a equipe escreveu na tarefa",
   const novo = blocoDasPautas(validas, c.faltam, "feito");
   const gerada = descricao(anteriores);
 
-  /** Uma tarefa de mentira: a versão sobe a cada escrita, como o updated_at do banco. */
-  function tarefaDeMentira(texto: string, aoLer?: (t: { description: string; versao: number }) => void) {
-    const t = { description: texto, versao: 1, title: "antigo" };
+  type DeMentira = { description: string; versao: number; title: string; status: string; kanban_status: string | null; source: string; origem_externa: string; deleted_at: string | null; project_id: string };
+  /**
+   * Uma tarefa de mentira: a versão sobe a cada escrita, como o updated_at do banco, e NENHUMA escrita entra
+   * sem a versão lida. `depoisDeLer` roda uma vez, logo após a primeira leitura (alguém mexendo no meio).
+   */
+  function tarefaDeMentira(texto: string, depoisDeLer?: (t: DeMentira) => void, inicial: Partial<DeMentira> = {}) {
+    const t: DeMentira = { description: texto, versao: 1, title: "antigo", status: "todo", kanban_status: "todo", source: FONTE_DA_TAREFA, origem_externa: ORIGEM_DA_TAREFA, deleted_at: null, project_id: "projeto-a", ...inicial };
+    const escritas: Array<Record<string, unknown>> = [];
+    let leituras = 0;
     const io = {
       ler: async (): Promise<TarefaLida> => {
-        const lida = { description: t.description, updated_at: `v${t.versao}` };
-        aoLer?.(t);
+        const { versao, title: _title, ...resto } = t;
+        const lida = { ...resto, updated_at: `v${versao}` };
+        if (++leituras === 1 && depoisDeLer) { depoisDeLer(t); t.versao++; }
         return lida;
       },
-      gravar: async (campos: Record<string, unknown>, versao: string | null) => {
-        if (versao !== null && versao !== `v${t.versao}`) return false;
+      gravar: async (campos: Record<string, unknown>, versao: string) => {
+        if (versao !== `v${t.versao}`) return false;
+        escritas.push(campos);
         Object.assign(t, campos);
         t.versao++;
         return true;
       },
     };
-    return { t, io };
+    return { t, io, escritas, leituras: () => leituras };
   }
 
   it("o render não mudou: o trecho da pauta é o mesmo que está dentro do texto da tarefa", () => {
@@ -462,12 +483,75 @@ describe("a vigia não passa por cima do texto que a equipe escreveu na tarefa",
     expect(t).toMatchObject({ title: "novo", description: descricao(validas) });
   });
 
-  it("edição que chega entre a leitura e a escrita: o texto da equipe fica, título e prazo seguem", async () => {
+  it("edição que chega entre a leitura e a escrita: a escrita velha não entra; relê e parte do texto da equipe", async () => {
     const editado = `${gerada}\n\nAnotação que chegou agora.`;
-    const { t, io } = tarefaDeMentira(gerada, (x) => { x.description = editado; x.versao++; });
-    const r = await gravarTarefaSemPisar(io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo));
-    expect(r).toBe("sem_texto");
-    expect(t).toMatchObject({ title: "novo", description: editado });
+    const a = tarefaDeMentira(gerada, (x) => { x.description = editado; });
+    expect(await gravarTarefaSemPisar(a.io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo))).toBe("com_texto");
+    expect(a.leituras()).toBe(2);
+    expect(a.t).toMatchObject({ title: "novo", description: editado.replace(antigo, novo) });
+    // Texto reescrito pela equipe no meio: fica inteiro; os outros campos só entram com a versão nova.
+    const b = tarefaDeMentira(gerada, (x) => { x.description = "Reescrito agora pela equipe."; });
+    expect(await gravarTarefaSemPisar(b.io, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo))).toBe("sem_texto");
+    expect(b.t).toMatchObject({ title: "novo", description: "Reescrito agora pela equipe." });
+    // Mexeram de novo depois da segunda leitura: não há terceira tentativa nem escrita sem comparar.
+    const c2 = tarefaDeMentira(gerada);
+    const sempreMexendo = { ...c2.io, ler: async () => { const lida = await c2.io.ler(); c2.t.versao++; return lida; } };
+    expect(await gravarTarefaSemPisar(sempreMexendo, { title: "novo" }, (atual) => textoComPautasTrocadas(atual, antigo, novo))).toBe("nada");
+    expect(c2.escritas).toEqual([]);
+    expect(c2.t).toMatchObject({ title: "antigo", description: gerada });
+  });
+
+  it("tarefa concluída, cancelada ou arquivada na leitura feita na hora: nenhuma escrita, sem reabrir", async () => {
+    for (const terminal of [{ status: "done" }, { status: "cancelled" }, { kanban_status: "Cancelada" }, { kanban_status: "archived" }, { status: "todo", kanban_status: "done" }]) {
+      const { t, io, escritas } = tarefaDeMentira(gerada, undefined, terminal);
+      const antes = { ...t };
+      expect(await gravarTarefaSemPisar(io, { title: "novo", due_date: HOJE }, (atual) => textoComPautasTrocadas(atual, antigo, novo)), JSON.stringify(terminal)).toBe("nada");
+      expect(await gravarTarefaSemPisar(io, { status: "done" }, (atual) => textoComProva(atual, "\n\nprova"))).toBe("nada");
+      expect(escritas).toEqual([]);
+      expect(t).toEqual(antes);
+    }
+    expect(tarefaTerminal({ status: "todo", kanban_status: null })).toBe(false);
+    expect(tarefaTerminal({ status: "in_progress", kanban_status: "review" })).toBe(false);
+    expect(tarefaTerminal(null)).toBe(false);
+    // Excluída, de outra origem ou fonte, sem versão ou fora do projeto conferido: também não é alvo.
+    for (const fora of [{ deleted_at: "2026-10-26T10:00:00Z" }, { origem_externa: "manual" }, { source: "manual" }, { project_id: "projeto-pausado" }]) {
+      const { io, escritas } = tarefaDeMentira(gerada, undefined, fora);
+      expect(await gravarTarefaSemPisar(io, { title: "novo" }, () => "texto novo", "projeto-a"), JSON.stringify(fora)).toBe("nada");
+      expect(escritas).toEqual([]);
+    }
+    const semVersao = tarefaDeMentira(gerada);
+    expect(await gravarTarefaSemPisar({ ...semVersao.io, ler: async () => ({ ...(await semVersao.io.ler()), updated_at: null }) }, { title: "novo" }, () => "texto novo")).toBe("nada");
+    expect(semVersao.escritas).toEqual([]);
+  });
+
+  it("concorrência: alguém conclui ou cancela entre a leitura e a escrita e a tarefa fica como a pessoa deixou", async () => {
+    for (const fechamento of [{ status: "done", kanban_status: "done" }, { status: "cancelled" }, { kanban_status: "cancelled" }, { deleted_at: "2026-10-26T10:00:00Z" }]) {
+      const { t, io, escritas } = tarefaDeMentira(gerada, (x) => Object.assign(x, fechamento));
+      expect(await gravarTarefaSemPisar(io, { title: "novo", due_date: HOJE }, (atual) => textoComPautasTrocadas(atual, antigo, novo)), JSON.stringify(fechamento)).toBe("nada");
+      expect(escritas).toEqual([]);
+      expect(t).toMatchObject({ ...fechamento, title: "antigo", description: gerada });
+    }
+  });
+
+  it("marcador 'Revisado pelo Orion' (qualquer caixa e espaço): o texto fica intacto, inclusive no fechamento", async () => {
+    for (const marcador of ["Revisado pelo Orion", "REVISADO PELO ORION", "revisado  pelo\torion", "Revisado\npelo Órion"]) {
+      const revisado = `${gerada}\n\n${marcador} em 26/10.`;
+      expect(revisadoPeloOrion(revisado), marcador).toBe(true);
+      // O trecho da pauta está inteiro e seria trocado, se não fosse o marcador.
+      expect(textoComPautasTrocadas(revisado, antigo, novo)).toBeNull();
+      const a = tarefaDeMentira(revisado);
+      expect(await gravarTarefaSemPisar(a.io, { title: "novo" }, (atual) => atual.replace(antigo, novo))).toBe("sem_texto");
+      expect(a.t).toMatchObject({ title: "novo", description: revisado });
+      const b = tarefaDeMentira(revisado);
+      expect(await gravarTarefaSemPisar(b.io, { status: "done" }, (atual) => textoComProva(atual, "\n\nFechada pelo painel."))).toBe("sem_texto");
+      expect(b.t).toMatchObject({ status: "done", description: revisado });
+      expect(b.escritas).toEqual([{ status: "done" }]);
+      // Sem outro campo para gravar, nada é escrito.
+      expect(await gravarTarefaSemPisar(tarefaDeMentira(revisado).io, {}, () => "outro texto")).toBe("nada");
+    }
+    expect(revisadoPeloOrion(gerada)).toBe(false);
+    expect(revisadoPeloOrion("Revisado pela Ana")).toBe(false);
+    expect(revisadoPeloOrion(null)).toBe(false);
   });
 
   it("a edição feita depois da leitura dos fatos é a base: a leitura na hora vale mais que a antiga", async () => {
@@ -486,14 +570,14 @@ describe("a vigia não passa por cima do texto que a equipe escreveu na tarefa",
     expect(await gravarTarefaSemPisar({ ...io, ler: async () => null }, { title: "x" }, () => "y")).toBe("nada");
   });
 
-  it("fechamento: a prova entra no texto lido na hora; com edição no meio, fecha sem tocar no texto", async () => {
+  it("fechamento: a prova entra no texto lido na hora; com edição no meio, relê e a prova vai no texto novo", async () => {
     const prova = "\n\nFechada pelo painel em 26/10: calendário em dia (6 posts nos próximos 14 dias).";
     const a = tarefaDeMentira(`${gerada}\n\nNota da equipe.`);
     expect(await gravarTarefaSemPisar(a.io, { status: "done" }, (atual) => textoComProva(atual, prova))).toBe("com_texto");
     expect(a.t).toMatchObject({ status: "done", description: `${gerada}\n\nNota da equipe.${prova}` });
-    const b = tarefaDeMentira(gerada, (x) => { x.description = "Reescrito agora pela equipe."; x.versao++; });
-    expect(await gravarTarefaSemPisar(b.io, { status: "done" }, (atual) => textoComProva(atual, prova))).toBe("sem_texto");
-    expect(b.t).toMatchObject({ status: "done", description: "Reescrito agora pela equipe." });
+    const b = tarefaDeMentira(gerada, (x) => { x.description = "Reescrito agora pela equipe."; });
+    expect(await gravarTarefaSemPisar(b.io, { status: "done" }, (atual) => textoComProva(atual, prova))).toBe("com_texto");
+    expect(b.t).toMatchObject({ status: "done", description: `Reescrito agora pela equipe.${prova}` });
     // Texto manual que não deixa a prova caber: fecha só o status, sem cortar uma letra.
     const longo = "x".repeat(LIMITE_DO_TEXTO_DA_TAREFA - prova.length + 1);
     expect(textoComProva(longo, prova)).toBeNull();
@@ -506,13 +590,154 @@ describe("a vigia não passa por cima do texto que a equipe escreveu na tarefa",
   it("na função: trecho antigo pelo estado anterior sem filtrar, escrita comparando a versão lida", () => {
     expect(AGENTE).toContain("const antigo = blocoDasPautas((anterior?.pautas ?? []) as Pauta[], Number(anterior?.faltam ?? 0), anterior?.preparo);");
     expect(AGENTE).toContain("const novo = blocoDasPautas(l.pautas, l.c.faltam, preparo);");
-    expect(AGENTE).toContain('servico.from("tasks").select("description, updated_at").eq("id", id).maybeSingle()');
-    expect(AGENTE).toContain('(versao ? escrita.eq("updated_at", versao) : escrita).select("id")');
-    expect(AGENTE).toContain('await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), { status: "done" }, (atual) => textoComProva(atual, prova));');
+    expect(AGENTE).toContain('servico.from("tasks").select("description, updated_at, status, kanban_status, source, origem_externa, deleted_at, project_id").eq("id", id).maybeSingle()');
+    expect(AGENTE).toContain('await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), { status: "done" }, (atual) => textoComProva(atual, prova), t.project_id);');
     // Nenhuma escrita de description na tarefa que já existe fora da gravação com versão.
     const vigia = AGENTE.slice(AGENTE.indexOf("async function vigiaDoCalendarioInterno("), AGENTE.indexOf("const ACOES: Record<string"));
     expect(vigia.split("description:").length - 1).toBe(1);
     expect(vigia).not.toContain("description: `${t.descricao");
+    // Um único UPDATE de tarefa, sempre com a versão lida, a origem da vigia e sem excluída; nada de reabrir.
+    expect(vigia.split('.from("tasks").update(').length - 1).toBe(1);
+    expect(vigia).toContain('servico.from("tasks").update(campos).eq("id", id).eq("updated_at", versao).eq("source", FONTE_DA_TAREFA).eq("origem_externa", ORIGEM_DA_TAREFA).is("deleted_at", null).select("id")');
+    expect(vigia).toContain("source: FONTE_DA_TAREFA,\n      origem_externa: ORIGEM_DA_TAREFA,");
+    expect(FONTE_DA_TAREFA).toBe("agente:vigia");
+    expect(vigia).not.toContain('status: "todo" }');
+    expect(vigia).toContain("if (t && tarefaTerminal(t)) return t.id;");
+    expect(vigia).toContain("lidos.filter((l) => l.gera && !tarefaTerminal(l.f.tarefa) && precisaPreparar(l.c, l.f.estado_anterior, agora))");
+  });
+});
+
+// ─── 5c. Geração de pautas separada da ronda ───────────────────
+
+describe("geração de pautas desligada por padrão; a ronda continua para todos", () => {
+  const OUTRO = "55555555-5555-4555-8555-555555555555";
+  const PROJETO_A = "66666666-6666-4666-8666-666666666666";
+  const PROJETO_B = "77777777-7777-4777-8777-777777777777";
+  const vigia = AGENTE.slice(AGENTE.indexOf("async function vigiaDoCalendarioInterno("), AGENTE.indexOf("const ACOES: Record<string"));
+  const projeto = (extra: Record<string, unknown> = {}) => ({ id: PROJETO_A, client_id: CLIENTE, status: "active", deleted_at: null, ...extra });
+  const semTarefa = fatos({ ultimo_post: "2026-10-15", projeto_id: PROJETO_A });
+
+  it("padrão desligado: sem a configuração ninguém gera, e a ronda mede e classifica igual", () => {
+    for (const config of [undefined, null, "", " , ,", "*", "todos", "true", "Verzelo", CLIENTE.slice(0, 8)]) {
+      const optIn = clientesComPautas(config);
+      expect(optIn.size, String(config)).toBe(0);
+      expect(projetosParaConferir([semTarefa], optIn)).toEqual([]);
+      expect(geraPautas(semTarefa, optIn, [projeto()])).toBe(false);
+    }
+    // A medida, o alerta e o atraso não dependem da geração.
+    const m = medir(semTarefa, HOJE);
+    expect(classificar(m, semTarefa, HOJE)).toMatchObject({ estado: "sem_post_agendado", faltam: 6 });
+    const atrasado = { id: "a", titulo: "Poda", quando: "2026-10-26T09:00:00Z", status: "planned", plataforma: "instagram", conta: true, liberada: false, segurada: false };
+    const decisoes = decidirAtrasados([atrasado], new Date("2026-10-26T18:00:00Z"));
+    // Sem pauta na sugestão atual: só o aviso do atraso (ou nada).
+    expect(sugestaoDoResumo([], decisoes)).toBe("falta a aprovação da arte");
+    expect(sugestaoDoResumo([], [])).toBeNull();
+  });
+
+  it("na função: desligado não monta pauta, não chama vigia_dono nem IA, não toca em tarefa e omite pautas e preparo", () => {
+    // A simulação vale como lista vazia: sem projeto, tarefa, dono nem cache de pautas.
+    expect(vigia).toContain("const optIn = somenteMedir ? new Set<string>() : clientesComPautas(Deno.env.get(CONFIG_DAS_PAUTAS));");
+    expect(vigia.indexOf("const somenteMedir = corpo.somente_medir === true;")).toBeLessThan(vigia.indexOf("const optIn = "));
+    expect(vigia).toContain("const candidatos = fatos.filter((f) => geraPautas(f, optIn, projetos));");
+    expect(vigia).toContain("const geram = clientesQueGeram(candidatos, tarefas);");
+    // Uma leitura de tarefas em lote, só dos candidatos que já têm tarefa; se falhar, eles ficam na ronda.
+    expect(vigia).toContain("if (tarefasDosCandidatos.length) {");
+    expect(vigia.split('.from("tasks").select(').length - 1).toBe(2);
+    expect(vigia).toContain('servico.from("tasks").select("id, source, origem_externa, status, kanban_status, deleted_at").in("id", tarefasDosCandidatos)');
+    expect(vigia).toMatch(/catch \(e\) \{\s+tarefas = null;/);
+    // O filtro vem antes do dono e do cache de pautas.
+    expect(vigia.indexOf("const geram = clientesQueGeram(")).toBeLessThan(vigia.indexOf('rpc("vigia_dono")'));
+    expect(vigia.indexOf("const geram = clientesQueGeram(")).toBeLessThan(vigia.indexOf("pautasQueValem(f.estado_anterior?.pautas, hoje)"));
+    // Uma leitura de projetos em lote, só dos clientes da lista; se falhar, só a ronda.
+    expect(vigia.split('.from("projects")').length - 1).toBe(1);
+    expect(vigia).toContain('if (projetosDaLista.length) {');
+    expect(vigia).toContain('servico.from("projects").select("id, client_id, status, deleted_at").in("id", projetosDaLista)');
+    expect(vigia).toMatch(/catch \(e\) \{\s+projetos = null;/);
+    // vigia_dono só com alguém ligado; fila do preparo (a única porta da IA) só com geração ligada.
+    expect(vigia.split('rpc("vigia_dono")').length - 1).toBe(1);
+    expect(vigia.indexOf("if (geram.size && !somenteMedir) {")).toBeGreaterThan(0);
+    expect(vigia.indexOf("if (geram.size && !somenteMedir) {")).toBeLessThan(vigia.indexOf('rpc("vigia_dono")'));
+    expect(vigia.indexOf("if (alvo) {")).toBeLessThan(vigia.indexOf("await buscarHypes("));
+    expect(vigia).toContain("const alvo = fila[0] ?? null;");
+    expect(vigia).toContain("if (!l.gera) return null;");
+    expect(vigia.indexOf("if (!l.gera) return null;")).toBeLessThan(vigia.indexOf('.from("tasks").insert('));
+    expect(vigia).toContain("...(l.gera ? {\n        pautas: l.pautas,");
+    // A ronda segue fora da condição: fatos, publicação do atrasado e gravação do estado.
+    expect(vigia).toContain('servico.rpc("vigia_calendario_fatos")');
+    expect(vigia).toContain('servico.rpc("vigia_publicar_atrasado", { _publication_id: d.id, _motivo: d.motivo })');
+    expect(vigia.indexOf('rpc("vigia_publicar_atrasado"')).toBeLessThan(vigia.indexOf("const gera = geram.has(f.client_id);"));
+    expect(MIGRATION).toContain("perform cron.schedule('vigia-calendario', '7,37 9-21 * * *'");
+  });
+
+  it("estado gravado por conjunto de colunas: quem está desligado não leva pautas nem preparo", () => {
+    const ligado = { client_id: CLIENTE, estado: "em_dia", pautas: [], preparo: "nao_precisa" };
+    const desligado = { client_id: OUTRO, estado: "sem_post_agendado" };
+    const desligadoQueMudou = { client_id: PROJETO_A, estado: "atrasado", mudou_em: "2026-10-26T12:00:00Z" };
+    const lotes = lotesPorColunas([ligado, desligado, { ...desligado, client_id: PROJETO_B }, desligadoQueMudou]);
+    expect(lotes).toHaveLength(3);
+    for (const lote of lotes) expect(new Set(lote.map((l) => Object.keys(l).sort().join(","))).size).toBe(1);
+    expect(lotes.flat()).toHaveLength(4);
+    for (const l of lotes.flat().filter((x) => x.client_id !== CLIENTE)) {
+      expect("pautas" in l).toBe(false);
+      expect("preparo" in l).toBe(false);
+    }
+    expect(lotesPorColunas([])).toEqual([]);
+  });
+
+  it("opt-in: só o cliente da lista, com o projeto alvo dele em active ou planning e não excluído", () => {
+    const optIn = clientesComPautas(` ${CLIENTE.toUpperCase()} , lixo,`);
+    expect([...optIn]).toEqual([CLIENTE]);
+    expect(projetosParaConferir([semTarefa, fatos({ client_id: OUTRO, projeto_id: PROJETO_B })], optIn)).toEqual([PROJETO_A]);
+    expect(geraPautas(semTarefa, optIn, [projeto()])).toBe(true);
+    expect(geraPautas(semTarefa, optIn, [projeto({ status: "planning" })])).toBe(true);
+    // Quem não está na lista não gera, mesmo com projeto ativo.
+    expect(geraPautas(fatos({ client_id: OUTRO, projeto_id: PROJETO_B }), optIn, [projeto({ id: PROJETO_B, client_id: OUTRO })])).toBe(false);
+    // Projeto pausado, concluído, excluído, de outro cliente, não lido ou leitura que falhou: só a ronda.
+    for (const extra of [{ status: "paused" }, { status: "completed" }, { status: "cancelled" }, { status: null }, { deleted_at: "2026-10-01T00:00:00Z" }, { client_id: OUTRO }]) {
+      expect(geraPautas(semTarefa, optIn, [projeto(extra)]), JSON.stringify(extra)).toBe(false);
+    }
+    expect(geraPautas(semTarefa, optIn, [])).toBe(false);
+    expect(geraPautas(semTarefa, optIn, null)).toBe(false);
+    expect(geraPautas(fatos({ projeto_id: null }), optIn, [projeto()])).toBe(false);
+  });
+
+  it("o projeto que vale é o da tarefa que já existe; sem tarefa, o candidato da nova", () => {
+    const optIn = clientesComPautas(CLIENTE);
+    const comTarefa = fatos({ projeto_id: PROJETO_A, tarefa: { id: "t1", project_id: PROJETO_B, titulo: "x", status: "todo" } });
+    expect(projetosParaConferir([comTarefa], optIn)).toEqual([PROJETO_B]);
+    // A tarefa mora num projeto pausado: o candidato ativo não habilita.
+    expect(geraPautas(comTarefa, optIn, [projeto(), projeto({ id: PROJETO_B, status: "paused" })])).toBe(false);
+    expect(geraPautas(comTarefa, optIn, [projeto({ status: "paused" }), projeto({ id: PROJETO_B })])).toBe(true);
+  });
+
+  it("tarefa concluída, cancelada ou arquivada nos fatos: o cliente sai no filtro, antes de projeto, dono e pautas", () => {
+    const optIn = clientesComPautas(CLIENTE);
+    for (const fim of [{ status: "done" }, { status: "cancelled" }, { status: "todo", kanban_status: "Cancelada" }, { status: "todo", kanban_status: "archived" }]) {
+      const f = fatos({ projeto_id: PROJETO_A, tarefa: { id: "t1", project_id: PROJETO_A, titulo: "x", status: "todo", ...fim } });
+      expect(geraPautas(f, optIn, [projeto()]), JSON.stringify(fim)).toBe(false);
+      expect(projetosParaConferir([f], optIn)).toEqual([]);
+    }
+  });
+
+  it("tarefa que já existe só habilita lida agora: da vigia, aberta e não excluída; a coluna do Kanban conta", () => {
+    const comTarefa = fatos({ projeto_id: PROJETO_A, tarefa: { id: "t1", project_id: PROJETO_A, titulo: "x", status: "todo" } });
+    const novo = fatos({ client_id: OUTRO, projeto_id: PROJETO_B });
+    const lida = (extra: Record<string, unknown> = {}) => ({ id: "t1", source: FONTE_DA_TAREFA, origem_externa: ORIGEM_DA_TAREFA, status: "todo", kanban_status: "todo", deleted_at: null, ...extra });
+    // Só quem já tem tarefa pede leitura.
+    expect(tarefasParaConferir([comTarefa, novo])).toEqual(["t1"]);
+    expect(tarefasParaConferir([novo])).toEqual([]);
+    expect([...clientesQueGeram([comTarefa, novo], [lida()])]).toEqual([CLIENTE, OUTRO]);
+    expect([...clientesQueGeram([comTarefa], [lida({ kanban_status: null })])]).toEqual([CLIENTE]);
+    // Cancelada só na coluna do Kanban (os fatos dizem "todo"): fica na ronda. Idem as outras recusas.
+    for (const extra of [{ kanban_status: "cancelled" }, { kanban_status: "Cancelada" }, { kanban_status: "done" }, { status: "done" }, { status: "archived" }, { deleted_at: "2026-10-26T10:00:00Z" }, { source: "manual" }, { source: null }, { origem_externa: "manual" }, { id: "outra" }]) {
+      expect([...clientesQueGeram([comTarefa, novo], [lida(extra)])], JSON.stringify(extra)).toEqual([OUTRO]);
+      if (!("id" in extra)) expect(tarefaDaVigiaAberta(lida(extra))).toBe(false);
+    }
+    // Tarefa que sumiu ou leitura que falhou: quem tem tarefa cai fora, quem não tem segue.
+    expect([...clientesQueGeram([comTarefa, novo], [])]).toEqual([OUTRO]);
+    expect([...clientesQueGeram([comTarefa, novo], null)]).toEqual([OUTRO]);
+    expect(tarefaDaVigiaAberta(null)).toBe(false);
+    expect(tarefaDaVigiaAberta(lida())).toBe(true);
   });
 });
 

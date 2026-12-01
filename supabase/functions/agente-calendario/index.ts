@@ -232,7 +232,7 @@ import {
 } from "./modulos/cadencia-do-mes.ts";
 import { ESQUEMA_DA_MIDIA_DA_PECA, GANCHO_NO_VIDEO_DA_PAUTA, LINHA_SEM_FOTO_REAL, tipoDeMidia } from "./modulos/midia-da-peca-regras.ts";
 import { blocoDaMistura, cadenciaDoNicho, comMisturaDoNicho, falaDaSugestao, misturaDoMes, perfilDaMistura, perfilDaResposta, perfilPorRegra, perguntaDaMistura, perguntasDasTrocas, type PerfilDeMistura, semanasDoPeriodo, trocasParaMisturar, mixDoPerfil } from "./modulos/mistura-do-nicho.ts";
-import { blocoDasPautas, classificar, decidirAtrasados, descricaoDaTarefa, escolherPautas, eventoDoItem, type FatosDoCliente, gravarTarefaSemPisar, medir, ORIGEM_DA_TAREFA, type Pauta, pautasQueValem, precisaPreparar, sequenciaDeFormatos, somarDias as somarDiasDaVigia, sugestaoDoResumo, type TarefaLida, textoComPautasTrocadas, textoComProva, tituloDaTarefa, urgencia } from "./modulos/vigia-do-calendario.ts";
+import { blocoDasPautas, classificar, clientesComPautas, clientesQueGeram, CONFIG_DAS_PAUTAS, decidirAtrasados, descricaoDaTarefa, escolherPautas, eventoDoItem, type FatosDoCliente, FONTE_DA_TAREFA, geraPautas, gravarTarefaSemPisar, lotesPorColunas, medir, ORIGEM_DA_TAREFA, type Pauta, pautasQueValem, precisaPreparar, type ProjetoLido, projetosParaConferir, sequenciaDeFormatos, somarDias as somarDiasDaVigia, sugestaoDoResumo, type TarefaConferida, type TarefaLida, tarefasParaConferir, tarefaTerminal, textoComPautasTrocadas, textoComProva, tituloDaTarefa, urgencia } from "./modulos/vigia-do-calendario.ts";
 import { escolherEspacos, type PecaSemData } from "./modulos/agenda-sozinha.ts";
 // 24/10: a escolha de formatos da preparação (Stories e os dois caminhos do vídeo) e a troca de peças.
 import { blocoDaEscolha, cadenciaComEscolha, caminhoDoNicho, caminhoDoVideo, caminhosDosVideos, descricaoDosStories, formatoDaOpcao, formatosNaEscolha, fraseDosStories, IDS_DAS_OPCOES, mixDaEscolha, normalizarEscolha, opcaoDoItem, opcaoDoTexto, ROTULO_DA_OPCAO, ROTULO_DO_CAMINHO, storiesDoPlano, tituloDosStories, type CaminhoDoVideo, type OpcaoDoMes, type StoryPlanejado } from "./modulos/escolha-do-mes.ts";
@@ -10173,8 +10173,13 @@ async function agendaSozinhaInterno(servico: SupabaseClient, corpo: Record<strin
  *    cliente (vigia_calendario_estado).
  * 2) Agendado aprovado que passou da hora e não saiu: uma tentativa de pôr no ar pelo caminho oficial
  *    (vigia_publicar_atrasado; o editorial-autopublish publica). Sem aprovação, só aviso.
+ * 1 e 2 são a ronda e valem para todos. 3 e 4 (pauta e tarefa) são à parte e nascem DESLIGADOS: só para o
+ * cliente listado em VIGIA_PAUTAS_CLIENTES (ids separados por vírgula; vazia ou ausente = ninguém) e com o
+ * projeto da tarefa "active" ou "planning", não excluído. Desligado, a vigia não monta pauta, não chama IA
+ * nem vigia_dono, não cria, atualiza nem fecha tarefa e não regrava as colunas pautas e preparo do estado.
  * 3) Uma tarefa por cliente em risco ("Cliente · Conteúdo · preparar N posts até dd/mm"), atualizada; quando o
- *    calendário volta ao normal, a tarefa fecha com a prova.
+ *    calendário volta ao normal, a tarefa fecha com a prova. Tarefa concluída, cancelada ou arquivada fica
+ *    como está (a vigia não reabre) e o cliente não entra na fila do preparo.
  * 4) Prepara no máximo UM cliente por chamada (o mais urgente): a busca do que está em alta só roda se o
  *    cliente ainda não tem a desta semana e tem saldo; a pauta sai do que a busca trouxe (tema, gancho,
  *    legenda) nos formatos da mistura do nicho. Nada de arte ou vídeo: o dono gera nas Mesas.
@@ -10189,9 +10194,48 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
     return (Array.isArray(data) ? data : []) as FatosDoCliente[];
   };
   const fatos = await lerFatos();
-  const { data: donoLido } = await servico.rpc("vigia_dono");
-  const dono = typeof donoLido === "string" ? donoLido : null;
   const somenteMedir = corpo.somente_medir === true;
+
+  // Geração de pautas: desligada por padrão. Só o cliente da lista do servidor, com o projeto alvo (o da
+  // tarefa que já existe ou o candidato da nova) em andamento; os projetos saem de uma leitura só, apenas
+  // dos clientes da lista. Sem lista, sem projeto ou com a leitura falhando, a chamada é só a ronda.
+  // A simulação (somente_medir) vale como lista vazia: nenhuma leitura de projeto, tarefa ou dono.
+  const optIn = somenteMedir ? new Set<string>() : clientesComPautas(Deno.env.get(CONFIG_DAS_PAUTAS));
+  let projetos: ProjetoLido[] | null = [];
+  const projetosDaLista = projetosParaConferir(fatos, optIn);
+  if (projetosDaLista.length) {
+    try {
+      const { data, error } = await servico.from("projects").select("id, client_id, status, deleted_at").in("id", projetosDaLista);
+      if (error) throw error;
+      projetos = (data ?? []) as ProjetoLido[];
+    } catch (e) {
+      projetos = null;
+      registrarFalha("agente-calendario: vigia não leu os projetos da geração de pautas (só a ronda)", e);
+    }
+  }
+  // Candidatos: tarefa que os fatos já mostram concluída, cancelada ou arquivada fica fora aqui (só a ronda).
+  const candidatos = fatos.filter((f) => geraPautas(f, optIn, projetos));
+  // Os fatos não trazem a coluna do Kanban: a tarefa que já existe é lida agora, em lote, só dos candidatos.
+  // Só a tarefa da vigia, aberta e não excluída habilita; se a leitura falhar, quem tem tarefa fica na ronda.
+  let tarefas: TarefaConferida[] | null = [];
+  const tarefasDosCandidatos = tarefasParaConferir(candidatos);
+  if (tarefasDosCandidatos.length) {
+    try {
+      const { data, error } = await servico.from("tasks").select("id, source, origem_externa, status, kanban_status, deleted_at").in("id", tarefasDosCandidatos);
+      if (error) throw error;
+      tarefas = (data ?? []) as TarefaConferida[];
+    } catch (e) {
+      tarefas = null;
+      registrarFalha("agente-calendario: vigia não leu as tarefas da geração de pautas (só a ronda para quem tem tarefa)", e);
+    }
+  }
+  const geram = clientesQueGeram(candidatos, tarefas);
+  // O dono só é lido quando há tarefa ou pauta para escrever.
+  let dono: string | null = null;
+  if (geram.size && !somenteMedir) {
+    const { data: donoLido } = await servico.rpc("vigia_dono");
+    dono = typeof donoLido === "string" ? donoLido : null;
+  }
 
   type Lido = {
     f: FatosDoCliente;
@@ -10199,6 +10243,8 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
     c: ReturnType<typeof classificar>;
     decisoes: ReturnType<typeof decidirAtrasados>;
     pautas: Pauta[];
+    /** Geração de pautas ligada para este cliente (lista do servidor + projeto em andamento). */
+    gera: boolean;
   };
   const lidos: Lido[] = [];
   const publicados: Array<{ client_id: string; publication_id: string; ok: boolean; motivo?: string }> = [];
@@ -10219,9 +10265,10 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
       }
     }
     // A pauta preparada antes continua valendo até o próximo preparo (sem custo novo), menos o evento que
-    // já passou, é hoje ou não tem o registro conferido.
-    const pautas = c.faltam > 0 ? pautasQueValem(f.estado_anterior?.pautas, hoje) : [];
-    lidos.push({ f, m, c, decisoes, pautas });
+    // já passou, é hoje ou não tem o registro conferido. Com a geração desligada, nenhuma pauta entra.
+    const gera = geram.has(f.client_id);
+    const pautas = gera && c.faltam > 0 ? pautasQueValem(f.estado_anterior?.pautas, hoje) : [];
+    lidos.push({ f, m, c, decisoes, pautas, gera });
   }
 
   const atrasadosDoEstado = (l: Lido) => l.decisoes.map((d) => {
@@ -10249,8 +10296,11 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
       faltam: l.c.faltam,
       preparar_ate: l.c.preparar_ate,
       sugestao: emRisco ? sugestaoDoResumo(l.pautas, l.decisoes) : null,
-      pautas: l.pautas,
-      preparo: l.c.faltam > 0 ? (anterior?.preparo && anterior.preparo !== "nao_precisa" ? anterior.preparo : "pendente") : "nao_precisa",
+      // Geração desligada: as colunas pautas e preparo nem vão na gravação (o que estava guardado fica).
+      ...(l.gera ? {
+        pautas: l.pautas,
+        preparo: l.c.faltam > 0 ? (anterior?.preparo && anterior.preparo !== "nao_precisa" ? anterior.preparo : "pendente") : "nao_precisa",
+      } : {}),
       em_risco_desde: emRisco ? (anterior?.em_risco_desde ?? agora.toISOString()) : null,
       medido_em: agora.toISOString(),
       ...(anterior?.estado !== l.c.estado ? { mudou_em: agora.toISOString() } : {}),
@@ -10259,16 +10309,16 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
   };
 
   // A tarefa do cliente (uma só, origem vigia:calendario): cria, atualiza ou fecha com a prova.
-  // A tarefa é da equipe também: o texto é lido na hora e só é gravado se ninguém mexeu nela entre a
-  // leitura e a escrita (updated_at igual ao lido). Senão vão só os outros campos e o texto fica como está.
+  // A tarefa é da equipe também: texto, status, coluna do Kanban, origem e projeto são lidos na hora, e toda
+  // escrita (texto ou só os outros campos) só entra se ninguém mexeu nela entre a leitura e a escrita
+  // (updated_at igual ao lido), na tarefa da vigia (fonte e origem) e não excluída. Não existe escrita sem comparar.
   const tarefaNoBanco = (id: string, clientId: string) => ({
     ler: async () => {
-      const { data } = await servico.from("tasks").select("description, updated_at").eq("id", id).maybeSingle();
+      const { data } = await servico.from("tasks").select("description, updated_at, status, kanban_status, source, origem_externa, deleted_at, project_id").eq("id", id).maybeSingle();
       return (data ?? null) as TarefaLida | null;
     },
-    gravar: async (campos: Record<string, unknown>, versao: string | null) => {
-      const escrita = servico.from("tasks").update(campos).eq("id", id);
-      const { data, error } = await (versao ? escrita.eq("updated_at", versao) : escrita).select("id");
+    gravar: async (campos: Record<string, unknown>, versao: string) => {
+      const { data, error } = await servico.from("tasks").update(campos).eq("id", id).eq("updated_at", versao).eq("source", FONTE_DA_TAREFA).eq("origem_externa", ORIGEM_DA_TAREFA).is("deleted_at", null).select("id");
       if (error) registrarFalha("agente-calendario: vigia não atualizou a tarefa", error, { client_id: clientId });
       return !error && (data ?? []).length > 0;
     },
@@ -10276,10 +10326,14 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
 
   const sincronizarTarefa = async (l: Lido, preparo: string | null): Promise<string | null> => {
     const t = l.f.tarefa ?? null;
+    // Geração desligada: nenhuma tarefa é criada, atualizada nem fechada. Tarefa concluída, cancelada ou
+    // arquivada: fica como está (sem reabrir); a gravação confere de novo na leitura feita na hora.
+    if (!l.gera) return null;
+    if (t && tarefaTerminal(t)) return t.id;
     if (l.c.estado === "em_dia") {
-      if (t && t.status !== "done") {
+      if (t) {
         const prova = `\n\nFechada pelo painel em ${hoje.slice(8, 10)}/${hoje.slice(5, 7)}: calendário em dia (${l.m.prox14} posts nos próximos 14 dias).`;
-        await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), { status: "done" }, (atual) => textoComProva(atual, prova));
+        await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), { status: "done" }, (atual) => textoComProva(atual, prova), t.project_id);
       }
       return t?.id ?? null;
     }
@@ -10304,14 +10358,13 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
       const novo = blocoDasPautas(l.pautas, l.c.faltam, preparo);
       const texto = (atual: string) => textoComPautasTrocadas(atual, antigo, novo);
       // A tarefa só é reescrita quando algo mudou (sem barulho a cada meia hora).
-      if (t.titulo === titulo && texto(t.descricao ?? "") === null && t.due_date === prazo && t.status !== "done") return t.id;
+      if (t.titulo === titulo && texto(t.descricao ?? "") === null && t.due_date === prazo) return t.id;
       await gravarTarefaSemPisar(tarefaNoBanco(t.id, l.f.client_id), {
         title: titulo,
         due_date: prazo,
         priority: prioridade,
-        ...(t.status === "done" ? { status: "todo" } : {}),
         ...(dono ? { assigned_to: dono } : {}),
-      }, texto);
+      }, texto, t.project_id);
       return t.id;
     }
     if (!l.f.projeto_id) return null;
@@ -10325,7 +10378,7 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
       workstream: "content",
       assigned_to: dono,
       due_date: prazo,
-      source: "agente:vigia",
+      source: FONTE_DA_TAREFA,
       origem_externa: ORIGEM_DA_TAREFA,
     }).select("id").single();
     if (error) {
@@ -10337,7 +10390,8 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
   };
 
   // Quem prepara agora: o mais urgente que precisa (um por chamada; o resto, nas próximas meias horas).
-  const fila = somenteMedir ? [] : lidos.filter((l) => precisaPreparar(l.c, l.f.estado_anterior, agora)).sort((a, b) => urgencia(a.c, a.m) - urgencia(b.c, b.m));
+  // Só quem está com a geração ligada e sem tarefa concluída, cancelada ou arquivada.
+  const fila = somenteMedir ? [] : lidos.filter((l) => l.gera && !tarefaTerminal(l.f.tarefa) && precisaPreparar(l.c, l.f.estado_anterior, agora)).sort((a, b) => urgencia(a.c, a.m) - urgencia(b.c, b.m));
   const alvo = fila[0] ?? null;
   const estados: Record<string, unknown>[] = [];
   for (const l of lidos) {
@@ -10345,8 +10399,12 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
     estados.push(linhaDoEstado(l, taskId ? { task_id: taskId } : {}));
   }
   if (estados.length) {
-    const { error: erroEstados } = await servico.from("vigia_calendario_estado").upsert(estados, { onConflict: "client_id" });
-    if (erroEstados) throw new ErroHttp(503, "estado_nao_gravado", `A vigia não gravou o estado: ${erroEstados.message}`);
+    // Um lote por conjunto de colunas e sem preencher com null o que não veio: a coluna omitida (pautas e
+    // preparo de quem está com a geração desligada, task_id, mudou_em) fica com o valor que já tinha.
+    for (const lote of lotesPorColunas(estados)) {
+      const { error: erroEstados } = await servico.from("vigia_calendario_estado").upsert(lote, { onConflict: "client_id", defaultToNull: false });
+      if (erroEstados) throw new ErroHttp(503, "estado_nao_gravado", `A vigia não gravou o estado: ${erroEstados.message}`);
+    }
     // Cliente que saiu da carteira ativa (ou do social) sai da vigia.
     await servico.from("vigia_calendario_estado").delete().not("client_id", "in", `(${lidos.map((l) => l.f.client_id).join(",")})`);
   }
@@ -10402,6 +10460,7 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
     clientes: lidos.length,
     em_risco: lidos.filter((l) => l.c.estado !== "em_dia").map((l) => ({ client_id: l.f.client_id, nome: l.f.nome, estado: l.c.estado, situacao: l.c.situacao, faltam: l.c.faltam })),
     publicados,
+    geracao_de_pautas: lidos.filter((l) => l.gera).length,
     preparo,
     na_fila_de_preparo: Math.max(0, fila.length - (alvo ? 1 : 0)),
     tempo_ms: Date.now() - inicio,
