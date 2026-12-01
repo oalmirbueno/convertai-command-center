@@ -166,6 +166,12 @@ describe("vigia não duplica alerta nem tarefa", () => {
     expect(AGENTE).toContain('.from("vigia_calendario_estado").upsert(lote, { onConflict: "client_id", defaultToNull: false })');
   });
 
+  it("o agendador grava a ronda sem apagar estados anteriores", () => {
+    const vigia = AGENTE.slice(AGENTE.indexOf("async function vigiaDoCalendarioInterno("), AGENTE.indexOf("const ACOES: Record<string"));
+    // Nenhum delete na tabela de estado: quem saiu da ronda mantém a última medição, pautas e sugestão.
+    expect(vigia).not.toMatch(/\.from\(\s*"vigia_calendario_estado"\s*\)\s*\.\s*delete\s*\(/);
+  });
+
   it("uma tarefa por cliente: origem vigia:calendario no índice único (projeto + origem) e reaproveitada", () => {
     expect(AGENTE).toContain("origem_externa: ORIGEM_DA_TAREFA");
     expect(AGENTE).toContain("const t = l.f.tarefa ?? null;");

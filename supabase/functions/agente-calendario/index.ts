@@ -10405,8 +10405,9 @@ async function vigiaDoCalendarioInterno(servico: SupabaseClient, corpo: Record<s
       const { error: erroEstados } = await servico.from("vigia_calendario_estado").upsert(lote, { onConflict: "client_id", defaultToNull: false });
       if (erroEstados) throw new ErroHttp(503, "estado_nao_gravado", `A vigia não gravou o estado: ${erroEstados.message}`);
     }
-    // Cliente que saiu da carteira ativa (ou do social) sai da vigia.
-    await servico.from("vigia_calendario_estado").delete().not("client_id", "in", `(${lidos.map((l) => l.f.client_id).join(",")})`);
+    // Cliente que saiu da carteira ativa (ou do social) não é apagado: a última medição dele (com pautas e
+    // sugestão) fica como estava. Ele some do resumo sozinho, porque o resumo só lê a janela recente (36h)
+    // e a ronda deixa de atualizar a linha dele.
   }
 
   let preparo: Record<string, unknown> | null = null;
