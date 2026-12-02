@@ -56,6 +56,8 @@ export function bancoFalso(tabelas: Tabelas, opcoes: OpcoesDoBanco = {}): BancoF
       q.neq = (c: string, v: unknown) => { filtros.push((l) => l[c] !== v); return q; };
       q.is = (c: string, v: unknown) => { filtros.push((l) => (l[c] ?? null) === v); return q; };
       q.in = (c: string, vs: unknown[]) => { filtros.push((l) => vs.includes(l[c])); return q; };
+      // 2.51.0: coluna de array contém todos os valores (o `cs` do PostgREST), ex.: estudio_trabalhos.file_ids.
+      q.contains = (c: string, vs: unknown[]) => { filtros.push((l) => Array.isArray(l[c]) && vs.every((v) => (l[c] as unknown[]).includes(v))); return q; };
       q.order = () => q;
       q.limit = (n: number) => { limite = n; return q; };
       q.maybeSingle = () => Promise.resolve(executar()).then((r) => ({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error }));

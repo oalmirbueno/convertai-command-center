@@ -385,6 +385,121 @@ export function jaAgrupado(
   return resto.every((id) => lidos.find((f) => f.id === id)?.parent_file_id === raizId);
 }
 
+// ------------------------------------------------------------------ troca de um card (2.52.0)
+
+export interface PlanoDaTroca {
+  root_file_id: string;
+  client_id: string | null;
+  project_id: string | null;
+  /** Cards do carrossel, com a raiz (não muda com a troca). */
+  total: number;
+  /** Posição do card trocado (1 = capa; a troca só vale de 2 em diante). */
+  posicao: number | null;
+  card_antigo_id: string;
+  card_novo_id: string;
+  /** O nome que o card novo recebe: o do antigo ("<base> (i/N)"), de onde o painel tira a ordem. */
+  nome_do_novo: string | null;
+  /** O nome com que o antigo sai do grupo (sem "(i/N)", "card N" nem número inicial). */
+  nome_do_antigo: string | null;
+  ordem_antes: string[];
+  ordem_depois: string[];
+  /** A ordem depois da troca sai só dos números, sem desempate por created_at? */
+  ordem_confere: boolean;
+  problemas: string[];
+  avisos: string[];
+}
+
+export const CAPA_NAO_TROCA =
+  'O card pedido é a capa, e a capa é a raiz do carrossel: o id dela é o id do carrossel (post da Agenda, aprovação e envio apontam para ele). ' +
+  'Trocar a capa mudaria esse id. Esta ferramenta só troca os outros cards; para trocar a capa, monte outro carrossel com aceleriq_arquivos_agrupar_carrossel.';
+
+/** Nome com que o card antigo sai do carrossel: nada nele vira número de ordem depois. */
+export function nomeDoCardSubstituido(nomeDoAntigo: string, posicao: number): string {
+  const base = (nomeSemSufixo(nomeDoAntigo) || 'Card').slice(0, 200);
+  return `${base} · substituído (era a posição ${posicao})`;
+}
+
+/**
+ * Plano de trocar um FILHO por uma imagem solta, sem mexer na raiz, na posição,
+ * no total nem nos outros cards. Confere tudo antes de escrever.
+ * `filhos`: os filhos atuais da raiz. `novoTemFilhos`: o card novo é raiz de outro carrossel.
+ */
+export function planoDaTroca(
+  raizId: string,
+  antigoId: string,
+  novoId: string,
+  raiz: ArquivoDoCarrossel | null,
+  filhos: readonly ArquivoDoCarrossel[],
+  antigo: ArquivoDoCarrossel | null,
+  novo: ArquivoDoCarrossel | null,
+  novoTemFilhos: boolean,
+  noEscopo: (clientId: string) => boolean,
+): PlanoDaTroca {
+  const problemas: string[] = [];
+  const avisos: string[] = [];
+  const plano: PlanoDaTroca = {
+    root_file_id: raizId, client_id: raiz?.client_id ?? null, project_id: raiz?.project_id ?? null,
+    total: filhos.length + 1, posicao: null, card_antigo_id: antigoId, card_novo_id: novoId,
+    nome_do_novo: null, nome_do_antigo: null, ordem_antes: [], ordem_depois: [], ordem_confere: false, problemas, avisos,
+  };
+  // Fronteira do cliente primeiro: nada de outro cliente sai com detalhe.
+  if ([raiz, antigo, novo].some((f) => f && !noEscopo(f.client_id))) return { ...plano, problemas: ['fora_do_escopo'] };
+
+  if (antigoId === raizId) { problemas.push(CAPA_NAO_TROCA); return plano; }
+  if (novoId === raizId || novoId === antigoId) problemas.push('O card novo precisa ser outro arquivo, fora deste carrossel.');
+  if (!raiz) problemas.push(`Carrossel não encontrado: ${raizId}.`);
+  if (!antigo) problemas.push(`Card antigo não encontrado: ${antigoId}.`);
+  if (!novo) problemas.push(`Card novo não encontrado: ${novoId}.`);
+  if (problemas.length || !raiz || !antigo || !novo) return plano;
+
+  if (raiz.parent_file_id) problemas.push(`O arquivo informado como raiz é card de outro carrossel (raiz ${raiz.parent_file_id}).`);
+  if (raiz.archived_at || (raiz.status || 'ready') !== 'ready') problemas.push('O carrossel está arquivado ou não está pronto.');
+  if (!internoSemAprovacao(raiz)) problemas.push(`O carrossel está ${estadoDaAprovacao(raiz)}. Só se troca card de carrossel interno. ${RETIRAR_ANTES}`);
+  if (antigo.parent_file_id !== raiz.id || !filhos.some((f) => f.id === antigo.id)) {
+    problemas.push('O card antigo não é card deste carrossel.');
+  }
+  if (!internoSemAprovacao(antigo)) problemas.push('O card antigo já entrou na aprovação ou está travado.');
+  if (antigo.client_id !== raiz.client_id || novo.client_id !== raiz.client_id) problemas.push('Os cards precisam ser do mesmo cliente do carrossel.');
+  if ((novo.project_id ?? null) !== (raiz.project_id ?? null)) {
+    problemas.push('O card novo precisa estar no mesmo projeto do carrossel. Ajuste com aceleriq_update_file_metadata antes.');
+  }
+  const rotulo = `Card novo (${novo.file_name})`;
+  if (!ehImagemDoCarrossel(novo)) problemas.push(`${rotulo}: não é imagem png, jpg ou webp.`);
+  if ((novo.status || 'ready') !== 'ready') problemas.push(`${rotulo}: ainda não está pronto (status ${novo.status}). Finalize o upload antes.`);
+  if (novo.archived_at) problemas.push(`${rotulo}: está arquivado. Restaure com aceleriq_restore_file antes.`);
+  if (!novo.storage_path) problemas.push(`${rotulo}: o upload não concluiu (sem storage).`);
+  if (!internoSemAprovacao(novo)) problemas.push(`${rotulo}: está ${estadoDaAprovacao(novo)}. ${RETIRAR_ANTES}`);
+  if (novo.parent_file_id) problemas.push(`${rotulo}: já é card de um carrossel (raiz ${novo.parent_file_id}).`);
+  if (novoTemFilhos) problemas.push(`${rotulo}: já é raiz de um carrossel com cards próprios.`);
+  if (novo.revision_of_file_id) problemas.push(`${rotulo}: é revisão de outro arquivo e revisão não vira card (regra do banco).`);
+  if (problemas.length) return plano;
+
+  const antes = ordenarComoOPainel(raiz, filhos).map((f) => f.id);
+  const posicao = antes.indexOf(antigo.id) + 1;
+  const trocados = filhos.map((f) => (f.id === antigo.id ? { ...novo, file_name: antigo.file_name } : f));
+  const depois = ordenarComoOPainel(raiz, trocados).map((f) => f.id);
+  const esperada = antes.map((id) => (id === antigo.id ? novo.id : id));
+  plano.posicao = posicao;
+  plano.nome_do_novo = antigo.file_name;
+  plano.nome_do_antigo = nomeDoCardSubstituido(antigo.file_name, posicao);
+  plano.ordem_antes = antes;
+  plano.ordem_depois = depois;
+  const bate = depois.length === esperada.length && depois.every((id, i) => id === esperada[i]);
+  const semDesempate = ordemSemDesempate(trocados);
+  plano.ordem_confere = bate && semDesempate;
+  if (!bate) {
+    const n = indicePeloCaminho(novo);
+    problemas.push(
+      `O card novo não cairia na posição ${posicao}: o painel tira a ordem do número no início do nome do arquivo no storage antes do nome` +
+        (n != null ? ` (o card novo tem o número ${n} no storage)` : ' (e, sem número, da data de criação)') +
+        `. O painel mostraria: ${depois.join(', ')}. Nada é movido no storage: suba o card novo de novo com o nome na ordem certa.`,
+    );
+  } else if (!semDesempate) {
+    avisos.push('A posição do card novo só se mantém por desempate (created_at/id): os números lidos (storage, depois "(i/N)" do nome) não bastam para fixá-la. Confira no painel depois da troca.');
+  }
+  return plano;
+}
+
 /** Texto do envio: "Carrossel · N" ou "Arquivo único". */
 export function rotuloDoEnvio(cards: number): string {
   return cards >= 2 ? `Carrossel · ${cards}` : 'Arquivo único';

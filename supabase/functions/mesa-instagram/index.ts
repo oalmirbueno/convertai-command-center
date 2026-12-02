@@ -51,6 +51,12 @@
  *   marcado. Sem tipo guardado, o Jev (Choice, com "não sei") decide uma vez pelo contexto do cliente.
  * - marcar_ajuste { conta_id?, chave, feito } / tipo_de_negocio { conta_id?, tipo } (troca da equipe).
  *
+ * 02/12/2026 (leitura do MCP, aceleriq_simulacao_grade):
+ * - simulacao_grade { conta_id?, marca_id?, sem_cor? }: os próximos 12 posts da simulação (a mesma
+ *   grade planejada do painel, na ordem de ir ao ar), só com id, título, data, formato e a cor de
+ *   fundo medida nos pixels da capa (null com o motivo quando não dá para afirmar). Só leitura: não
+ *   grava nada, não chama a Meta nem IA, e não devolve caminho de arquivo, legenda ou link.
+ *
  * Sem travessão.
  */
 
@@ -180,6 +186,7 @@ import {
   SISTEMA_DA_VISAO,
 } from "./modulos/diagnostico-do-perfil.ts";
 import { basesDoPerfil, multiploDoPost, textoDoMultiplo } from "../_shared/multiplo-do-post.ts";
+import { type ArquivoDoRascunho, type FatosDoPost, projetarRascunho, type RascunhoLido } from "../_shared/rascunho-editorial.ts";
 // 20/10/2026 ("perfil perfeito"): o checklist dos ajustes do app, adaptado ao tipo de negócio.
 import {
   ajustesParaOTipo,
@@ -193,6 +200,20 @@ import {
   tipoDaResposta,
   type TipoGuardado,
 } from "./modulos/ajustes-do-app.ts";
+// 02/12/2026 (aceleriq_simulacao_grade): a ordem da simulação (a mesma da tela) e a cor de fundo medida na capa.
+import { itemEnxutoDaSimulacao, ORDEM_DA_SIMULACAO, PROXIMOS_NA_SIMULACAO, proximosDaSimulacao } from "./modulos/ordem-da-simulacao.ts";
+import {
+  cabeNoOrcamentoDaCor,
+  type CorDeFundoDaCapa,
+  corDeFundoDosPixels,
+  EXPLICACAO_DA_COR_DE_FUNDO,
+  EXPLICACAO_SEM_COR_DE_FUNDO,
+  ORCAMENTO_DE_PIXELS_DA_COR,
+  semCorDeFundo,
+} from "./modulos/cor-de-fundo-da-capa.ts";
+import { caminhoDaMiniatura, copiaSabidamenteAusente, lembrarCopiasAusentes, objetoNaoExiste } from "../_shared/imagem-reduzida.ts";
+// Sob demanda: o imagescript só carrega quando uma capa é aberta (FN-01), nunca ao subir a função.
+import { decodificar, dimensoesDoCabecalho } from "../_shared/imagem-sob-demanda.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -648,7 +669,70 @@ export type ItemDaGrade = {
   /** Rodada 3: o post inteiro no calendário (lâminas na ordem e a legenda). */
   laminas: string[];
   legenda: string;
+  /**
+   * 02/12/2026 (MCP 2.52.0): o que veio do rascunho PRIVADO da equipe (editorial_post_internal)
+   * neste item. null = nada. Só entra enquanto o post é interno; data real sempre ganha.
+   */
+  rascunho: { titulo: boolean; legenda: boolean; data: boolean; versao: number } | null;
 };
+
+type FatosDoRascunho = { r: RascunhoLido; fatos: FatosDoPost };
+
+/**
+ * Rascunho privado dos posts (migration 20261202170302) com os fatos que dizem se ele ainda vale:
+ * estado do arquivo principal e dos cards, TODAS as publicações do post (qualquer rede) e o
+ * trabalho do Estúdio. Sem a coluna (migration pendente) ou com erro de leitura, devolve vazio:
+ * a grade segue como sempre, sem rascunho (fechado por padrão).
+ */
+async function rascunhosDosPosts(
+  clientId: string,
+  posts: Array<{ id: string; production_status: string; primary_file_id: string | null; version?: number | null }>,
+  trabPorPost: Record<string, Record<string, unknown>>,
+): Promise<Record<string, FatosDoRascunho>> {
+  const ids = posts.map((p) => p.id);
+  const { data: internos, error } = await servico()
+    .from("editorial_post_internal")
+    .select("post_id, rascunho_titulo, rascunho_legenda, rascunho_planejado_em, rascunho_versao, rascunho_post_versao")
+    .eq("client_id", clientId)
+    .in("post_id", ids);
+  if (error) return {};
+  const comRascunho = ((internos as Array<RascunhoLido & { post_id: string }> | null) ?? [])
+    .filter((i) => !!(i.rascunho_titulo || i.rascunho_legenda || i.rascunho_planejado_em));
+  if (!comRascunho.length) return {};
+  const porPost: Record<string, typeof posts[number]> = {};
+  for (const p of posts) porPost[p.id] = p;
+  const idsComRascunho = comRascunho.map((i) => String(i.post_id));
+  const raizes = idsComRascunho.map((id) => porPost[id] && porPost[id].primary_file_id).filter((x): x is string => !!x);
+  const colunas = "id, parent_file_id, archived_at, visibility, agency_approval_status, approval_status, locked_at";
+  const [pubs, raizesLidas, cardsLidos] = await Promise.all([
+    servico().from("editorial_publications").select("post_id, status").in("post_id", idsComRascunho),
+    raizes.length ? servico().from("files").select(colunas).in("id", raizes).eq("client_id", clientId) : Promise.resolve({ data: [], error: null }),
+    raizes.length ? servico().from("files").select(colunas).in("parent_file_id", raizes).eq("client_id", clientId) : Promise.resolve({ data: [], error: null }),
+  ]);
+  // Qualquer leitura que falhe fecha o rascunho de todos: sem os fatos, não dá para dizer que ainda vale.
+  if (pubs.error || raizesLidas.error || cardsLidos.error) return {};
+  type Arq = ArquivoDoRascunho & { id: string };
+  const arquivos = (raizesLidas.data as Arq[] | null) ?? [];
+  const cards = (cardsLidos.data as Arq[] | null) ?? [];
+  const saida: Record<string, FatosDoRascunho> = {};
+  for (const r of comRascunho) {
+    const p = porPost[String(r.post_id)];
+    if (!p) continue;
+    const t = trabPorPost[p.id] || null;
+    saida[p.id] = {
+      r,
+      fatos: {
+        production_status: p.production_status,
+        version: p.version ?? null,
+        arquivo: p.primary_file_id ? arquivos.find((a) => a.id === p.primary_file_id) ?? null : null,
+        cards: p.primary_file_id ? cards.filter((c) => c.parent_file_id === p.primary_file_id) : [],
+        publicacoes: ((pubs.data as Array<{ post_id: string; status: string }> | null) ?? []).filter((x) => String(x.post_id) === p.id).map((x) => String(x.status)),
+        trabalho: t ? { entrega_status: (t.entrega_status as string | null) ?? null, aprovado_em: (t.aprovado_em as string | null) ?? null } : null,
+      },
+    };
+  }
+  return saida;
+}
 
 const FORMATO_DO_POST: Record<string, string> = { carousel: "carrossel", static: "estatico", design: "estatico", reel: "reel", video: "reel", story: "outro" };
 
@@ -660,13 +744,13 @@ const FORMATO_DO_POST: Record<string, string> = { carousel: "carrossel", static:
 async function gradePlanejada(clientId: string, marca: MarcaLeve | null = null, marcas: MarcaLeve[] = []): Promise<ItemDaGrade[]> {
   const { data: postsBrutos } = await servico()
     .from("editorial_posts")
-    .select("id, title, content_type, production_status, primary_file_id, default_caption, project_id, updated_at")
+    .select("id, title, content_type, production_status, primary_file_id, default_caption, project_id, updated_at, version")
     .eq("client_id", clientId)
     .is("archived_at", null)
     .in("production_status", ["ready", "production"])
     .order("updated_at", { ascending: false })
     .limit(80);
-  const todosOsPosts = (postsBrutos as Array<{ id: string; title: string; content_type: string; production_status: string; primary_file_id: string | null; default_caption: string | null; project_id: string | null }> | null) ?? [];
+  const todosOsPosts = (postsBrutos as Array<{ id: string; title: string; content_type: string; production_status: string; primary_file_id: string | null; default_caption: string | null; project_id: string | null; version: number | null }> | null) ?? [];
   // Com marca, só os posts dos projetos dela (a outra marca nunca entra na grade desta).
   const projetosPermitidos = marca ? projetosDaMarca(marca, marcas, Array.from(new Set(todosOsPosts.map((p) => p.project_id).filter((x): x is string => !!x)))) : null;
   const posts = projetosPermitidos ? todosOsPosts.filter((p) => !!p.project_id && projetosPermitidos.indexOf(p.project_id) >= 0) : todosOsPosts;
@@ -706,6 +790,8 @@ async function gradePlanejada(clientId: string, marca: MarcaLeve | null = null, 
     const { data: ts } = await servico().from("tasks").select("id, due_date").in("id", tasks);
     for (const t of ((ts as Array<{ id: string; due_date: string | null }> | null) ?? [])) dias[t.id] = t.due_date;
   }
+  // 02/12/2026: rascunho privado da equipe por cima (título, legenda e data planejada), só enquanto vale.
+  const rascunhos = await rascunhosDosPosts(clientId, posts, trabPorPost);
   const itens: ItemDaGrade[] = [];
   for (const p of posts) {
     const pub = pubPorPost[p.id] || null;
@@ -717,13 +803,25 @@ async function gradePlanejada(clientId: string, marca: MarcaLeve | null = null, 
     const soFotos = !!(t && t.direcao && typeof t.direcao === "object" && (t.direcao as Record<string, unknown>).so_fotos === true);
     const data = (pub && (pub.scheduled_at as string)) || (t && (t.publicar_em as string)) || null;
     const { cards: _c, direcao: _d, atualizado_em: _a, legenda: _l, ...peca } = t || ({} as Record<string, unknown>);
+    // Data real (publicação agendada ou data do Estúdio) sempre ganha; rascunho obsoleto não entra.
+    const rs = rascunhos[p.id] || null;
+    const visto = projetarRascunho(
+      {
+        titulo: umaLinha(p.title, 120) || "Post",
+        legenda: limparTexto(String((t && t.legenda) || p.default_caption || ""), 2200),
+        data,
+        data_confirmada: !!((pub && pub.scheduled_at) || (t && t.publicar_em_confirmado_em)),
+      },
+      rs ? rs.r : null,
+      rs ? rs.fatos : { production_status: p.production_status, version: p.version ?? null, arquivo: null, publicacoes: [] },
+    );
     itens.push({
       id: p.id,
-      titulo: umaLinha(p.title, 120) || "Post",
+      titulo: visto.rascunho && visto.rascunho.titulo ? umaLinha(visto.titulo, 120) || "Post" : visto.titulo,
       formato: soFotos ? "foto" : FORMATO_DO_POST[p.content_type] || "outro",
       origem: t ? (soFotos ? "foto" : "arte") : "agenda",
-      data,
-      data_confirmada: !!((pub && pub.scheduled_at) || (t && t.publicar_em_confirmado_em)),
+      data: visto.data,
+      data_confirmada: visto.data_confirmada,
       imagem,
       estado: String((t && t.entrega_status) || (pub && pub.status) || p.production_status),
       peca: t ? { ...peca, file_ids: Array.isArray(t.file_ids) ? t.file_ids : [] } : null,
@@ -731,7 +829,8 @@ async function gradePlanejada(clientId: string, marca: MarcaLeve | null = null, 
       dia_da_peca: t && t.task_id ? dias[String(t.task_id)] || null : null,
       task_id: t && t.task_id ? String(t.task_id) : null,
       laminas: t ? laminasDoTrabalho(t.cards) : [imagem.caminho],
-      legenda: limparTexto(String((t && t.legenda) || p.default_caption || ""), 2200),
+      legenda: visto.legenda,
+      rascunho: visto.rascunho,
     });
   }
   return itens.slice(0, 60);
@@ -1821,8 +1920,119 @@ async function trocarTipoDeNegocio(ch: Chamador, corpo: Record<string, unknown>)
   return respostaDosAjustes(estado);
 }
 
+// ------------------------------------------------------------------ simulação da grade (leitura do MCP, 02/12/2026)
+
+const MAX_BYTES_DA_CAPA = 8 * 1024 * 1024;
+
+/** Um arquivo do Storage do painel (não é rede externa). Null quando não existe, é grande demais ou falhou. */
+async function baixarDoPainel(bucket: string, caminho: string, ehCopiaLeve: boolean): Promise<Uint8Array | null> {
+  // A cópia leve que faltou há pouco não é pedida de novo (sem um 400 no Storage a cada leitura).
+  if (ehCopiaLeve && copiaSabidamenteAusente(bucket, caminho)) return null;
+  try {
+    const { data, error } = await servico().storage.from(bucket).download(caminho);
+    if (error || !data) {
+      if (ehCopiaLeve && objetoNaoExiste(error)) lembrarCopiasAusentes(bucket, [caminho]);
+      return null;
+    }
+    if (typeof data.size === "number" && data.size > MAX_BYTES_DA_CAPA) return null;
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    return bytes.byteLength > MAX_BYTES_DA_CAPA ? null : bytes;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cor de fundo de cada capa, medida nos pixels (modulos/cor-de-fundo-da-capa.ts): sem IA e sem
+ * rede externa. A cópia leve do painel (<capa>.mini.jpg) primeiro, em paralelo; sem ela, o original,
+ * um por vez, enquanto couber no orçamento de pixels da chamada. Nunca lança: o que não deu para ler
+ * volta null com o motivo.
+ */
+async function coresDeFundoDasCapas(itens: ItemDaGrade[]): Promise<Record<string, CorDeFundoDaCapa>> {
+  const saida: Record<string, CorDeFundoDaCapa> = {};
+  const leves = await Promise.all(
+    itens.map((i) => (i.imagem ? baixarDoPainel(i.imagem.bucket, caminhoDaMiniatura(i.imagem.caminho), true) : Promise.resolve(null))),
+  );
+  let restante = ORCAMENTO_DE_PIXELS_DA_COR;
+  for (let k = 0; k < itens.length; k++) {
+    const item = itens[k];
+    if (!item.imagem) {
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+      continue;
+    }
+    // Sem cópia leve: o original só é baixado enquanto ainda há orçamento para abrir alguma coisa.
+    let bytes = leves[k];
+    if (!bytes) {
+      if (restante <= 0) {
+        saida[item.id] = semCorDeFundo("limite_de_leitura");
+        continue;
+      }
+      bytes = await baixarDoPainel(item.imagem.bucket, item.imagem.caminho, false);
+    }
+    if (!bytes || defeitoDaImagem(bytes, MAX_BYTES_DA_CAPA)) {
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+      continue;
+    }
+    const dim = dimensoesDoCabecalho(bytes);
+    if (!dim) {
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+      continue;
+    }
+    if (!cabeNoOrcamentoDaCor(dim, restante)) {
+      saida[item.id] = semCorDeFundo("limite_de_leitura");
+      continue;
+    }
+    restante -= dim.largura * dim.altura;
+    try {
+      const img = await decodificar(bytes);
+      saida[item.id] = corDeFundoDosPixels({ data: img.bitmap, largura: img.width, altura: img.height });
+    } catch (e) {
+      registrarFalha("mesa-instagram: capa da simulação não abriu", e, { post_id: item.id });
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+    }
+  }
+  return saida;
+}
+
+/**
+ * Os próximos posts da simulação, para o MCP. A grade é a do painel (gradePlanejada) e a ordem é
+ * a da tela (ordem-da-simulacao.ts). Só leitura: nenhuma gravação, nenhuma chamada à Meta ou a IA.
+ * A resposta não leva caminho de arquivo, legenda, lâminas, peça nem link.
+ */
+async function simulacaoDaGrade(ch: Chamador, corpo: Record<string, unknown>): Promise<Response> {
+  const c = await abrir(ch, corpo);
+  // Conta ou marca pedida que não é deste cliente (ou desta marca) é recusada: nunca troca pela principal em silêncio.
+  const contaPedida = typeof corpo.conta_id === "string" ? corpo.conta_id.trim() : "";
+  if (contaPedida && (!c.conta || c.conta.id !== contaPedida)) {
+    throw new ErroHttp(404, "conta_nao_encontrada", "Esta conta do Instagram não é deste cliente ou desta marca.");
+  }
+  const marcaPedida = typeof corpo.marca_id === "string" ? corpo.marca_id.trim() : "";
+  if (marcaPedida && (!c.marca || c.marca.id !== marcaPedida)) {
+    throw new ErroHttp(404, "marca_nao_encontrada", "Esta marca não é deste cliente.");
+  }
+  const grade = await gradePlanejada(c.clientId, c.marca, c.marcas);
+  const proximos = proximosDaSimulacao(grade, PROXIMOS_NA_SIMULACAO);
+  const medir = corpo.sem_cor !== true;
+  const cores = medir ? await coresDeFundoDasCapas(proximos) : {};
+  return json({
+    somente_leitura: true,
+    conta: c.conta ? { id: c.conta.id, username: c.conta.username } : null,
+    marca: c.marca ? { id: c.marca.id, nome: c.marca.nome, principal: c.marca.principal } : null,
+    total_na_simulacao: grade.length,
+    limite: PROXIMOS_NA_SIMULACAO,
+    ordem: ORDEM_DA_SIMULACAO,
+    itens: proximos.map((i, k) => ({
+      ...itemEnxutoDaSimulacao(i, k + 1),
+      ...(cores[i.id] || semCorDeFundo(medir ? "capa_nao_lida" : "nao_medida")),
+    })),
+    cor_de_fundo: { como: EXPLICACAO_DA_COR_DE_FUNDO, motivos: EXPLICACAO_SEM_COR_DE_FUNDO },
+  });
+}
+
 const ACOES: Record<string, (ch: Chamador, corpo: Record<string, unknown>) => Promise<Response>> = {
   painel,
+  // 02/12/2026: leitura enxuta da simulação para o MCP (sem IA, sem Meta, sem gravação).
+  simulacao_grade: simulacaoDaGrade,
   // 20/10/2026: o checklist dos ajustes do app (perfil perfeito).
   ajustes_do_app: ajustesDoApp,
   marcar_ajuste: marcarAjuste,
