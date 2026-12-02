@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   mkdirSync,
@@ -25,8 +26,13 @@ import {
 
 type LedgerEntry = { version: string; name: string; statements_sha256: string };
 const repoRoot = resolve(process.cwd());
-import { reviewedMigrationFixture } from "./reviewed-migration-fixture";
+import {
+  heldCorteMetaFixture,
+  heldCorteMetaMigrations,
+  reviewedMigrationFixture,
+} from "./reviewed-migration-fixture";
 const fixtureRoot = reviewedMigrationFixture();
+const heldRoot = heldCorteMetaFixture();
 const options = { projectRef: reviewedProjectRef, repoRoot: fixtureRoot };
 const baseline = () => loadReviewedProjectBaseline(options);
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -61,12 +67,83 @@ const plan = (entries = baseline().document.entries) =>
   planProjectMigrationView({ ...options, ledgerCsv: csv(entries) });
 
 describe("reviewed project forward-only migration view", () => {
-  it("emits exactly the 484 observed rows as aborting sentinels and runs only the two Corte migrations and the Meta migration", () => {
+  it("treats the real reviewed baseline as exactly the 500 applied rows: sentinels only, nothing to run", () => {
     const current = loadReviewedProjectBaseline({ projectRef: reviewedProjectRef });
     const observed = current.document.entries;
+    expect(observed).toHaveLength(500);
+    expect(current.document.pending_migrations).toEqual([]);
+    expect(current.expected).toEqual(observed);
+    const real = (entries: LedgerEntry[]) =>
+      planProjectMigrationView({
+        projectRef: reviewedProjectRef,
+        ledgerCsv: csv(entries),
+      });
+    const view = real(observed);
+    expect(view).toMatchObject({
+      status: "ready",
+      actual_count: 500,
+      expected_count: 500,
+      reviewed_count: 500,
+      sentinel_count: 500,
+      pending_versions: [],
+      missing_reviewed_versions: [],
+      unexpected_versions: [],
+      changed_versions: [],
+    });
+    expect(view.files).toHaveLength(500);
+    expect(view.files.map((file) => file.version)).toEqual(
+      observed.map((entry) => entry.version),
+    );
+    for (const file of view.files) {
+      expect(file.kind).toBe("sentinel");
+      expect(file.filename).toBe(`${file.version}_production_ledger_sentinel.sql`);
+      expect(file.bytes.toString("utf8")).toContain(
+        `RAISE EXCEPTION 'Refusing to execute audited migration sentinel ${file.version}'`,
+      );
+    }
+    // The Corte and Meta slots are held out of this release: never packaged,
+    // neither as SQL nor as an applied sentinel, while their sources stay put.
+    for (const held of heldCorteMetaMigrations) {
+      expect(observed.some((entry) => entry.version === held.version)).toBe(false);
+      expect(view.files.some((file) => file.version === held.version)).toBe(false);
+      expect(
+        view.files.some((file) => file.filename.startsWith(held.version)),
+      ).toBe(false);
+      expect(
+        createHash("sha256")
+          .update(readFileSync(resolve(repoRoot, held.path)))
+          .digest("hex"),
+      ).toBe(held.local_sha256);
+    }
+    // Readiness stays exact: the catalog before the 16 new rows, a catalog one
+    // row short, a held slot recorded as applied and a hash change are all drift.
+    expect(() => real(observed.slice(0, 484))).toThrow(/ledger drift/);
+    expect(() => real(observed.slice(0, -1))).toThrow(/ledger drift/);
+    const heldAsApplied = heldCorteMetaMigrations.map(
+      ({ version, name, statements_sha256 }) => ({ version, name, statements_sha256 }),
+    );
+    expect(() =>
+      real([...observed.slice(0, 484), ...heldAsApplied, ...observed.slice(484)]),
+    ).toThrow(/ledger drift/);
+    const tampered = clone(observed);
+    tampered.at(-1)!.statements_sha256 = "f".repeat(64);
+    expect(() => real(tampered)).toThrow(/ledger drift/);
+  });
+
+  it("emits exactly the 484 observed rows as aborting sentinels and runs only the two Corte migrations and the Meta migration", () => {
+    // Same package as before the 02/12 reconciliation, now from an isolated
+    // fixture: the real baseline has no pending SQL left to exercise this path.
+    const held = { projectRef: reviewedProjectRef, repoRoot: heldRoot };
+    const current = loadReviewedProjectBaseline(held);
+    const observed = current.document.entries;
     expect(observed).toHaveLength(484);
+    expect(observed).toEqual(
+      loadReviewedProjectBaseline({
+        projectRef: reviewedProjectRef,
+      }).document.entries.slice(0, 484),
+    );
     const view = planProjectMigrationView({
-      projectRef: reviewedProjectRef,
+      ...held,
       ledgerCsv: csv(observed),
     });
     const pendingVersions = ["20261125202100", "20261125202200", "20261125211700"];

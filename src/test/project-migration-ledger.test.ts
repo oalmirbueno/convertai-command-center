@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -14,29 +15,120 @@ import {
   reviewedProjectRef,
 } from "../../scripts/prepare-project-migration-ledger.mjs";
 
-import { reviewedMigrationFixture } from "./reviewed-migration-fixture";
+import {
+  heldCorteMetaMigrations,
+  reviewedMigrationFixture,
+} from "./reviewed-migration-fixture";
 const fixtureRoot = reviewedMigrationFixture();
 const options = { projectRef: reviewedProjectRef, repoRoot: fixtureRoot };
 const snapshot = () => loadReviewedProjectBaseline(options).document;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+type LedgerRow = { version: string; name: string; statements_sha256: string };
+// One "version<TAB>name<TAB>hash<LF>" line per row, in ledger order.
+const fingerprint = (rows: LedgerRow[]) =>
+  createHash("sha256")
+    .update(
+      rows
+        .map((row) => `${row.version}\t${row.name}\t${row.statements_sha256}\n`)
+        .join(""),
+    )
+    .digest("hex");
 
 describe("project-specific read-only deployment ledger", () => {
   it("pins the current reviewed package independently from the historical fixture", () => {
-    const observed = loadReviewedProjectBaseline({
-      projectRef: reviewedProjectRef,
-    }).document.entries;
-    expect(observed).toHaveLength(484);
-    expect(new Set(observed.map((entry) => entry.version)).size).toBe(484);
-    expect(observed.at(-1)).toEqual({
+    const real = { projectRef: reviewedProjectRef };
+    const { document, expected } = loadReviewedProjectBaseline(real);
+    const observed: LedgerRow[] = document.entries;
+    expect(observed).toHaveLength(500);
+    expect(new Set(observed.map((entry) => entry.version)).size).toBe(500);
+    // 02/12/2026: the 484 rows reviewed on 25/11 are kept exactly as they were
+    // and the 16 rows the catalog gained since then are appended as observed.
+    expect(fingerprint(observed.slice(0, 484))).toBe(
+      "309014aaee53fba6d1c66f716521947049641aa8e92f3f821b294e34d325f8f5",
+    );
+    expect(fingerprint(observed)).toBe(
+      "96aa218156575f60c278118e31a714082c0762996b7b5761896704893201aa4d",
+    );
+    expect(observed[483]).toEqual({
       version: "20261125180000",
       name: "intermediador_varios_marcados",
       statements_sha256: "b47507e2b228a3f143e56582add217d51eb329bb1e9f53ef3dea64f2c0b7bdd7",
+    });
+    expect(observed[484]).toEqual({
+      version: "20261126130551",
+      name: "ads_coleta_quase_tempo_real",
+      statements_sha256: "f1bc2509d36a3e2b80207a910d51c384f211c34ce931589654a5a56ae0bcf09c",
+    });
+    expect(observed.at(-1)).toEqual({
+      version: "20261202130411",
+      name: "grupos_para_agentes",
+      statements_sha256: "2820d02ca9a038d9e30ffe41b0cc12918d59c1981b43418d8372d5bb4fcaa445",
     });
     expect(observed.find((entry) => entry.version === "20261021154113")).toEqual({
       version: "20261021154113",
       name: "membros_crm_renovacao_manual",
       statements_sha256: "adc0a5bba160d667bea1f4771c550f4b425dceab1c0dd8ac7c811de916f457ff",
     });
+    // Nothing is pending in the real package, and the held Corte and Meta slots
+    // are not recorded as applied: the expected ledger is the observed catalog.
+    expect(document.pending_migrations).toEqual([]);
+    expect(expected).toEqual(observed);
+    for (const held of heldCorteMetaMigrations) {
+      expect(observed.some((entry) => entry.version === held.version)).toBe(false);
+    }
+  });
+
+  it("is ready only for the exact 500 observed rows of the real baseline", () => {
+    const real = { projectRef: reviewedProjectRef };
+    const observed: LedgerRow[] = loadReviewedProjectBaseline(real).document.entries;
+    expect(compareProjectLedger(observed, real)).toEqual({
+      project_ref: reviewedProjectRef,
+      status: "ready",
+      expected_count: 500,
+      actual_count: 500,
+      pending_versions: [],
+      missing_reviewed_versions: [],
+      unexpected_versions: [],
+      changed_versions: [],
+    });
+    // A reviewed row that is absent is drift, never something left to apply.
+    expect(compareProjectLedger(observed.slice(0, -1), real)).toMatchObject({
+      status: "drift",
+      pending_versions: [],
+      missing_reviewed_versions: ["20261202130411"],
+    });
+    expect(compareProjectLedger(observed.slice(0, 484), real)).toMatchObject({
+      status: "drift",
+      pending_versions: [],
+      missing_reviewed_versions: observed.slice(484).map((entry) => entry.version),
+    });
+    // A held slot showing up as applied was not reviewed for this release.
+    const heldAsApplied = heldCorteMetaMigrations.map(
+      ({ version, name, statements_sha256 }) => ({ version, name, statements_sha256 }),
+    );
+    expect(
+      compareProjectLedger(
+        [...observed.slice(0, 484), ...heldAsApplied, ...observed.slice(484)],
+        real,
+      ),
+    ).toMatchObject({
+      status: "drift",
+      unexpected_versions: heldCorteMetaMigrations.map((entry) => entry.version),
+    });
+    for (const field of ["name", "statements_sha256"] as const) {
+      const altered = clone(observed);
+      altered[499][field] = field === "name" ? "renamed" : "b".repeat(64);
+      expect(compareProjectLedger(altered, real)).toMatchObject({
+        status: "drift",
+        changed_versions: ["20261202130411"],
+      });
+    }
+    const sql = formatProjectLedgerSqlValues(real);
+    expect(sql.split("\n")).toHaveLength(500);
+    expect(sql).toContain(
+      "('20261202130411','grupos_para_agentes','2820d02ca9a038d9e30ffe41b0cc12918d59c1981b43418d8372d5bb4fcaa445')",
+    );
+    for (const held of heldCorteMetaMigrations) expect(sql).not.toContain(held.version);
   });
   it("keeps the 206 reviewed rows and explicitly requires all three reviewed migrations", () => {
     const expected = listProjectLedgerEntries(options);
