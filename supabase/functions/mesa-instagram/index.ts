@@ -51,6 +51,12 @@
  *   marcado. Sem tipo guardado, o Jev (Choice, com "não sei") decide uma vez pelo contexto do cliente.
  * - marcar_ajuste { conta_id?, chave, feito } / tipo_de_negocio { conta_id?, tipo } (troca da equipe).
  *
+ * 02/12/2026 (leitura do MCP, aceleriq_simulacao_grade):
+ * - simulacao_grade { conta_id?, marca_id?, sem_cor? }: os próximos 12 posts da simulação (a mesma
+ *   grade planejada do painel, na ordem de ir ao ar), só com id, título, data, formato e a cor de
+ *   fundo medida nos pixels da capa (null com o motivo quando não dá para afirmar). Só leitura: não
+ *   grava nada, não chama a Meta nem IA, e não devolve caminho de arquivo, legenda ou link.
+ *
  * Sem travessão.
  */
 
@@ -194,6 +200,20 @@ import {
   tipoDaResposta,
   type TipoGuardado,
 } from "./modulos/ajustes-do-app.ts";
+// 02/12/2026 (aceleriq_simulacao_grade): a ordem da simulação (a mesma da tela) e a cor de fundo medida na capa.
+import { itemEnxutoDaSimulacao, ORDEM_DA_SIMULACAO, PROXIMOS_NA_SIMULACAO, proximosDaSimulacao } from "./modulos/ordem-da-simulacao.ts";
+import {
+  cabeNoOrcamentoDaCor,
+  type CorDeFundoDaCapa,
+  corDeFundoDosPixels,
+  EXPLICACAO_DA_COR_DE_FUNDO,
+  EXPLICACAO_SEM_COR_DE_FUNDO,
+  ORCAMENTO_DE_PIXELS_DA_COR,
+  semCorDeFundo,
+} from "./modulos/cor-de-fundo-da-capa.ts";
+import { caminhoDaMiniatura, copiaSabidamenteAusente, lembrarCopiasAusentes, objetoNaoExiste } from "../_shared/imagem-reduzida.ts";
+// Sob demanda: o imagescript só carrega quando uma capa é aberta (FN-01), nunca ao subir a função.
+import { decodificar, dimensoesDoCabecalho } from "../_shared/imagem-sob-demanda.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -650,7 +670,7 @@ export type ItemDaGrade = {
   laminas: string[];
   legenda: string;
   /**
-   * 02/12/2026 (MCP 2.51.0): o que veio do rascunho PRIVADO da equipe (editorial_post_internal)
+   * 02/12/2026 (MCP 2.52.0): o que veio do rascunho PRIVADO da equipe (editorial_post_internal)
    * neste item. null = nada. Só entra enquanto o post é interno; data real sempre ganha.
    */
   rascunho: { titulo: boolean; legenda: boolean; data: boolean; versao: number } | null;
@@ -659,7 +679,7 @@ export type ItemDaGrade = {
 type FatosDoRascunho = { r: RascunhoLido; fatos: FatosDoPost };
 
 /**
- * Rascunho privado dos posts (migration 20261202110321) com os fatos que dizem se ele ainda vale:
+ * Rascunho privado dos posts (migration 20261202170302) com os fatos que dizem se ele ainda vale:
  * estado do arquivo principal e dos cards, TODAS as publicações do post (qualquer rede) e o
  * trabalho do Estúdio. Sem a coluna (migration pendente) ou com erro de leitura, devolve vazio:
  * a grade segue como sempre, sem rascunho (fechado por padrão).
@@ -1900,8 +1920,119 @@ async function trocarTipoDeNegocio(ch: Chamador, corpo: Record<string, unknown>)
   return respostaDosAjustes(estado);
 }
 
+// ------------------------------------------------------------------ simulação da grade (leitura do MCP, 02/12/2026)
+
+const MAX_BYTES_DA_CAPA = 8 * 1024 * 1024;
+
+/** Um arquivo do Storage do painel (não é rede externa). Null quando não existe, é grande demais ou falhou. */
+async function baixarDoPainel(bucket: string, caminho: string, ehCopiaLeve: boolean): Promise<Uint8Array | null> {
+  // A cópia leve que faltou há pouco não é pedida de novo (sem um 400 no Storage a cada leitura).
+  if (ehCopiaLeve && copiaSabidamenteAusente(bucket, caminho)) return null;
+  try {
+    const { data, error } = await servico().storage.from(bucket).download(caminho);
+    if (error || !data) {
+      if (ehCopiaLeve && objetoNaoExiste(error)) lembrarCopiasAusentes(bucket, [caminho]);
+      return null;
+    }
+    if (typeof data.size === "number" && data.size > MAX_BYTES_DA_CAPA) return null;
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    return bytes.byteLength > MAX_BYTES_DA_CAPA ? null : bytes;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cor de fundo de cada capa, medida nos pixels (modulos/cor-de-fundo-da-capa.ts): sem IA e sem
+ * rede externa. A cópia leve do painel (<capa>.mini.jpg) primeiro, em paralelo; sem ela, o original,
+ * um por vez, enquanto couber no orçamento de pixels da chamada. Nunca lança: o que não deu para ler
+ * volta null com o motivo.
+ */
+async function coresDeFundoDasCapas(itens: ItemDaGrade[]): Promise<Record<string, CorDeFundoDaCapa>> {
+  const saida: Record<string, CorDeFundoDaCapa> = {};
+  const leves = await Promise.all(
+    itens.map((i) => (i.imagem ? baixarDoPainel(i.imagem.bucket, caminhoDaMiniatura(i.imagem.caminho), true) : Promise.resolve(null))),
+  );
+  let restante = ORCAMENTO_DE_PIXELS_DA_COR;
+  for (let k = 0; k < itens.length; k++) {
+    const item = itens[k];
+    if (!item.imagem) {
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+      continue;
+    }
+    // Sem cópia leve: o original só é baixado enquanto ainda há orçamento para abrir alguma coisa.
+    let bytes = leves[k];
+    if (!bytes) {
+      if (restante <= 0) {
+        saida[item.id] = semCorDeFundo("limite_de_leitura");
+        continue;
+      }
+      bytes = await baixarDoPainel(item.imagem.bucket, item.imagem.caminho, false);
+    }
+    if (!bytes || defeitoDaImagem(bytes, MAX_BYTES_DA_CAPA)) {
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+      continue;
+    }
+    const dim = dimensoesDoCabecalho(bytes);
+    if (!dim) {
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+      continue;
+    }
+    if (!cabeNoOrcamentoDaCor(dim, restante)) {
+      saida[item.id] = semCorDeFundo("limite_de_leitura");
+      continue;
+    }
+    restante -= dim.largura * dim.altura;
+    try {
+      const img = await decodificar(bytes);
+      saida[item.id] = corDeFundoDosPixels({ data: img.bitmap, largura: img.width, altura: img.height });
+    } catch (e) {
+      registrarFalha("mesa-instagram: capa da simulação não abriu", e, { post_id: item.id });
+      saida[item.id] = semCorDeFundo("capa_nao_lida");
+    }
+  }
+  return saida;
+}
+
+/**
+ * Os próximos posts da simulação, para o MCP. A grade é a do painel (gradePlanejada) e a ordem é
+ * a da tela (ordem-da-simulacao.ts). Só leitura: nenhuma gravação, nenhuma chamada à Meta ou a IA.
+ * A resposta não leva caminho de arquivo, legenda, lâminas, peça nem link.
+ */
+async function simulacaoDaGrade(ch: Chamador, corpo: Record<string, unknown>): Promise<Response> {
+  const c = await abrir(ch, corpo);
+  // Conta ou marca pedida que não é deste cliente (ou desta marca) é recusada: nunca troca pela principal em silêncio.
+  const contaPedida = typeof corpo.conta_id === "string" ? corpo.conta_id.trim() : "";
+  if (contaPedida && (!c.conta || c.conta.id !== contaPedida)) {
+    throw new ErroHttp(404, "conta_nao_encontrada", "Esta conta do Instagram não é deste cliente ou desta marca.");
+  }
+  const marcaPedida = typeof corpo.marca_id === "string" ? corpo.marca_id.trim() : "";
+  if (marcaPedida && (!c.marca || c.marca.id !== marcaPedida)) {
+    throw new ErroHttp(404, "marca_nao_encontrada", "Esta marca não é deste cliente.");
+  }
+  const grade = await gradePlanejada(c.clientId, c.marca, c.marcas);
+  const proximos = proximosDaSimulacao(grade, PROXIMOS_NA_SIMULACAO);
+  const medir = corpo.sem_cor !== true;
+  const cores = medir ? await coresDeFundoDasCapas(proximos) : {};
+  return json({
+    somente_leitura: true,
+    conta: c.conta ? { id: c.conta.id, username: c.conta.username } : null,
+    marca: c.marca ? { id: c.marca.id, nome: c.marca.nome, principal: c.marca.principal } : null,
+    total_na_simulacao: grade.length,
+    limite: PROXIMOS_NA_SIMULACAO,
+    ordem: ORDEM_DA_SIMULACAO,
+    itens: proximos.map((i, k) => ({
+      ...itemEnxutoDaSimulacao(i, k + 1),
+      ...(cores[i.id] || semCorDeFundo(medir ? "capa_nao_lida" : "nao_medida")),
+    })),
+    cor_de_fundo: { como: EXPLICACAO_DA_COR_DE_FUNDO, motivos: EXPLICACAO_SEM_COR_DE_FUNDO },
+  });
+}
+
 const ACOES: Record<string, (ch: Chamador, corpo: Record<string, unknown>) => Promise<Response>> = {
   painel,
+  // 02/12/2026: leitura enxuta da simulação para o MCP (sem IA, sem Meta, sem gravação).
+  simulacao_grade: simulacaoDaGrade,
   // 20/10/2026: o checklist dos ajustes do app (perfil perfeito).
   ajustes_do_app: ajustesDoApp,
   marcar_ajuste: marcarAjuste,

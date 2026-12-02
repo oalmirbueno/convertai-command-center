@@ -225,7 +225,7 @@ jobs:
         run: |
           npm test -- --run
           npm run typecheck
-          deno test --allow-env supabase/functions/mcp-server/mcp_test.ts
+          deno test --allow-env supabase/functions/mcp-server/mcp_test.ts supabase/functions/mcp-server/modulos/cancelar-publicacao_test.ts
           deno check \
             supabase/functions/mcp-oauth-metadata/index.ts \
             supabase/functions/mcp-server/index.ts

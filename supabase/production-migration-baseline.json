@@ -3435,8 +3435,16 @@
       "remote_hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261202110321",
-      "path": "supabase/migrations/20261202110321_rascunho_editorial_e_troca_de_card.sql",
+      "version": "20261202100000",
+      "path": "supabase/migrations/20261202100000_grupos_para_agentes.sql",
+      "local_sha256": "86dc820b733cb307d58b5241af87dc3f2913fa2449d2e386d204d9f44587acdf",
+      "remote_name": "grupos_para_agentes",
+      "remote_statements_sha256": "a3d89edca0fef92861a5ad42d53984bcb8484d02853eda7dab467fedab96cd79",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261202170302",
+      "path": "supabase/migrations/20261202170302_rascunho_editorial_e_troca_de_card.sql",
       "local_sha256": "8c4e1a6f0148ee7162d34cdf34dbecafd12c8f4eab62d4dbede7d61b2445ce1b",
       "remote_name": "rascunho_editorial_e_troca_de_card",
       "remote_statements_sha256": "b35fe93cf6c008cdcbed3622da3db945e083255b5e81075edc3afa25ab020ac1",

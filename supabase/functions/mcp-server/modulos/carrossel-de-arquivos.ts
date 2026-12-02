@@ -385,7 +385,7 @@ export function jaAgrupado(
   return resto.every((id) => lidos.find((f) => f.id === id)?.parent_file_id === raizId);
 }
 
-// ------------------------------------------------------------------ troca de um card (2.51.0)
+// ------------------------------------------------------------------ troca de um card (2.52.0)
 
 export interface PlanoDaTroca {
   root_file_id: string;

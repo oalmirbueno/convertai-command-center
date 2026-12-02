@@ -1,5 +1,5 @@
 /**
- * MCP 2.51.0 (02/12/2026): aceleriq_editar_rascunho_editorial.
+ * MCP 2.52.0 (02/12/2026): aceleriq_editar_rascunho_editorial.
  *
  * Caso real: um post avulso de Arquivos (sem trabalho do Estúdio e sem
  * publicação) aparece na Simulação da aba Redes sem data, e a equipe precisa
@@ -8,7 +8,7 @@
  * planned) são lidos pelo cliente no portal; então o rascunho NÃO mora neles.
  *
  * Onde mora: colunas privadas de editorial_post_internal (só a equipe lê),
- * migration 20261202110321. Quem escreve é a RPC editar_rascunho_editorial,
+ * migration 20261202170302. Quem escreve é a RPC editar_rascunho_editorial,
  * como a PESSOA conectada (auth.uid(), equipe com o cliente na carteira),
  * com as travas e as recusas dentro da mesma transação.
  *
@@ -27,12 +27,10 @@ import { dataScopeAllowsClient } from '../../_shared/mcp-security.ts';
 import {
   type ArquivoDoRascunho,
   type FatosDoPost,
-  instanteComFuso,
-  LIMITE_DA_LEGENDA_DO_RASCUNHO,
-  LIMITE_DO_TITULO,
   motivoDoFechamento,
   type RascunhoLido,
 } from '../../_shared/rascunho-editorial.ts';
+import { instanteComFuso, LIMITE_DA_LEGENDA_DO_RASCUNHO, LIMITE_DO_TITULO } from './rascunho-editorial-entrada.ts';
 import { db } from './aceleriq-read-services.ts';
 import { rpcComoPessoa, umaVez } from './mcp-mesas-acoes.ts';
 import { ehRpcAusente } from './audio-instagram-regras.ts';
@@ -85,7 +83,7 @@ function dependenciasPadrao(): DependenciasDoRascunho {
 const aguardandoMigracao = () =>
   new ErroDaFerramenta(
     'aguardando_migracao',
-    'O rascunho editorial privado ainda não existe neste banco (migration 20261202110321 pendente).',
+    'O rascunho editorial privado ainda não existe neste banco (migration 20261202170302 pendente).',
     'Não repita até o Almir aplicar a migração; nada foi gravado.',
     false,
   );

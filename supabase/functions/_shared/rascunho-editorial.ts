@@ -1,50 +1,8 @@
 /**
- * MCP 2.51.0 (02/12/2026): regras puras do rascunho editorial privado (sem
- * Deno, sem banco, sem import). O MCP (aceleriq_editar_rascunho_editorial) e a
- * grade de Redes (mesa-instagram, gradePlanejada) leem o mesmo arquivo.
- *
- * O rascunho mora em editorial_post_internal (só a equipe lê): rascunho_titulo,
- * rascunho_legenda, rascunho_planejado_em, rascunho_versao e
- * rascunho_post_versao (migration 20261202110321). Nada disso vai ao portal,
- * à aprovação ou a uma publicação.
- *
- * Regra de ouro da projeção: rascunho obsoleto não aparece. Ele só vale
- * enquanto o post ainda é interno e não mudou desde a última edição do
- * rascunho. Data real (publicação agendada, data do Estúdio) sempre ganha.
+ * Projeção do rascunho editorial privado na grade da equipe.
+ * Os campos ficam em editorial_post_internal (migração 20261202170302).
+ * Rascunhos desatualizados ficam fora da grade. A data confirmada tem prioridade.
  */
-
-/** ISO 8601 com data, hora e fuso explícito (Z ou +hh:mm / -hh:mm). Sem fuso, não vale. */
-export const DATA_HORA_COM_FUSO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
-
-export const LIMITE_DO_TITULO = 200;
-export const LIMITE_DA_LEGENDA_DO_RASCUNHO = 2200;
-
-/** O instante (ms) de uma data e hora com fuso explícito; null se o texto não vale. */
-export function instanteComFuso(valor: string): number | null {
-  const texto = String(valor ?? '').trim();
-  const m = texto.match(DATA_HORA_COM_FUSO);
-  if (!m) return null;
-  const [, , mes, dia, hora, minuto, segundo, fuso] = m;
-  if (Number(mes) < 1 || Number(mes) > 12 || Number(dia) < 1 || Number(dia) > 31) return null;
-  if (Number(hora) > 23 || Number(minuto) > 59 || (segundo !== undefined && Number(segundo) > 59)) return null;
-  if (fuso !== 'Z') {
-    const [fh, fm] = fuso.slice(1).split(':').map(Number);
-    if (fh > 14 || fm > 59) return null;
-  }
-  const t = Date.parse(texto);
-  if (Number.isNaN(t)) return null;
-  // 31 de fevereiro e afins: o Date.parse de alguns motores "rola" o dia. Confere o dia no próprio fuso.
-  const local = new Date(t + deslocamentoEmMs(fuso));
-  if (local.getUTCDate() !== Number(dia) || local.getUTCMonth() + 1 !== Number(mes)) return null;
-  return t;
-}
-
-function deslocamentoEmMs(fuso: string): number {
-  if (fuso === 'Z') return 0;
-  const sinal = fuso[0] === '-' ? -1 : 1;
-  const [h, m] = fuso.slice(1).split(':').map(Number);
-  return sinal * (h * 60 + m) * 60_000;
-}
 
 /** O que a linha de editorial_post_internal traz do rascunho. */
 export interface RascunhoLido {

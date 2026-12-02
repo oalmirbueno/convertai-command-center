@@ -1,5 +1,5 @@
 /**
- * MCP 2.51.0 (02/12/2026): aceleriq_arquivos_trocar_card_carrossel.
+ * MCP 2.52.0 (02/12/2026): aceleriq_arquivos_trocar_card_carrossel.
  *
  * Troca um FILHO de um carrossel já agrupado por uma imagem solta do mesmo
  * cliente e projeto. Mesmo modelo de arquivos-agrupar-carrossel.ts e
@@ -12,7 +12,7 @@
  * como arquivo solto, com outro nome, sem excluir registro nem blob.
  *
  * Por que RPC e não a sequência de UPDATEs do agrupar: aqui duas linhas
- * precisam mudar juntas. trocar_card_de_carrossel (migration 20261202110321)
+ * precisam mudar juntas. trocar_card_de_carrossel (migration 20261202170302)
  * trava a raiz e os dois cards, confere aprovação, visibilidade, membro real,
  * cliente, projeto, MIME e referências, compara com o estado lido aqui e só
  * então escreve, tudo na mesma transação. Nunca fica carrossel pela metade.
@@ -82,7 +82,7 @@ function lido<T>(r: Resultado, oque: string): T {
 const aguardandoMigracao = () =>
   new ErroDaFerramenta(
     'aguardando_migracao',
-    'A troca de card de carrossel ainda não existe neste banco (migration 20261202110321 pendente).',
+    'A troca de card de carrossel ainda não existe neste banco (migration 20261202170302 pendente).',
     'Não repita até o Almir aplicar a migração; nada foi alterado.',
     false,
   );

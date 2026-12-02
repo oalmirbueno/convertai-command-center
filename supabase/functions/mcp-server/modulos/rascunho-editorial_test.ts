@@ -2,7 +2,8 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
 import { DataScopeError } from '../../_shared/mcp-auth.ts';
-import { instanteComFuso, motivoDoFechamento, projetarRascunho, rascunhoVigente } from '../../_shared/rascunho-editorial.ts';
+import { motivoDoFechamento, projetarRascunho, rascunhoVigente } from '../../_shared/rascunho-editorial.ts';
+import { instanteComFuso } from './rascunho-editorial-entrada.ts';
 import { type DependenciasDoRascunho, editarRascunhoEditorial, editarRascunhoSchema, NOME_RASCUNHO, patchDoRascunho } from './rascunho-editorial.ts';
 import { bancoFalso, type Linha, type OpcoesDoBanco, type Tabelas, trilhaDeAuditoria, umaVezFalso } from './banco-falso-de-arquivos_test_util.ts';
 import { ErroDaFerramenta } from './robustez.ts';

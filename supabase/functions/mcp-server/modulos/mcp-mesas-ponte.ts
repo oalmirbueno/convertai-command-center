@@ -45,6 +45,9 @@ export const ACOES_DA_PONTE = {
   ],
   'mesa-ads': ['briefing_salvar', 'oferta_salvar', 'oferta_do_contexto', 'plano_gerar', 'criativos_produzir', 'pacote_enviar', 'criativos_da_campanha_mesa'],
   'estudio-arte': ['entregar', 'enfileirar'],
+  // MCP 2.51 (02/12/2026): só a LEITURA da simulação da grade (aceleriq_simulacao_grade). A ação não grava,
+  // não chama a Meta nem IA. Nenhuma outra ação da mesa-instagram (bio, capas, ordem, redes) entra aqui.
+  'mesa-instagram': ['simulacao_grade'],
 } as const;
 
 export type FuncaoDaMesa = keyof typeof ACOES_DA_PONTE;
@@ -90,7 +93,7 @@ export const RPCS_DA_PONTE = [
   'editorial_reel_audio_remover',
   'editorial_post_musica_definir',
   'editorial_post_musica_remover',
-  // MCP 2.51.0 (migração 20261202110321): rascunho privado do post (só editorial_post_internal) e troca de um
+  // MCP 2.52.0 (migração 20261202170302): rascunho privado do post (só editorial_post_internal) e troca de um
   // card de carrossel numa transação. As duas exigem equipe com o cliente na carteira e recusam o próprio cliente.
   // Nenhuma aprova, envia ao cliente, cria publicação, agenda ou publica.
   'editar_rascunho_editorial',

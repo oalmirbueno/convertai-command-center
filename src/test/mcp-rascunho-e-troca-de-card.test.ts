@@ -1,4 +1,4 @@
-// MCP 2.51.0 (02/12/2026): rascunho privado do post e troca de card do carrossel.
+// MCP 2.52.0 (02/12/2026): rascunho privado do post e troca de card do carrossel.
 // Contrato da migration (só aditiva, sem RLS nova, sem tocar no que o portal lê) e a regra de
 // ordem da troca conferida contra a do painel. Dados sintéticos.
 import { readFileSync } from "node:fs";
@@ -6,14 +6,15 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { orderEditorialCarouselFiles } from "@/lib/editorialMedia";
 import { planoDaTroca } from "../../supabase/functions/mcp-server/modulos/carrossel-de-arquivos";
-import { instanteComFuso, projetarRascunho } from "../../supabase/functions/_shared/rascunho-editorial";
+import { projetarRascunho } from "../../supabase/functions/_shared/rascunho-editorial";
+import { instanteComFuso } from "../../supabase/functions/mcp-server/modulos/rascunho-editorial-entrada";
 
 const ler = (caminho: string) => readFileSync(resolve(process.cwd(), caminho), "utf8").replace(/\r\n/g, "\n");
-const MIGRATION = "supabase/migrations/20261202110321_rascunho_editorial_e_troca_de_card.sql";
+const MIGRATION = "supabase/migrations/20261202170302_rascunho_editorial_e_troca_de_card.sql";
 /** O SQL sem os comentários (as frases do cabeçalho citam tabelas que a migration NÃO escreve). */
 const sql = ler(MIGRATION).split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
 
-describe("MCP 2.51 migration: rascunho editorial e troca de card", () => {
+describe("MCP 2.52 migration: rascunho editorial e troca de card", () => {
   it("é aditiva: só colunas novas em editorial_post_internal e duas funções", () => {
     expect(sql).not.toMatch(/\bDROP\s+(TABLE|COLUMN|FUNCTION|POLICY|TRIGGER|CONSTRAINT)\b/i);
     expect(sql).not.toMatch(/\b(DELETE\s+FROM|TRUNCATE)\b/i);
@@ -80,7 +81,7 @@ describe("MCP 2.51 migration: rascunho editorial e troca de card", () => {
   });
 });
 
-describe("MCP 2.51 regras", () => {
+describe("MCP 2.52 regras", () => {
   const base = {
     client_id: "c", project_id: "p", parent_file_id: null as string | null, revision_of_file_id: null, file_type: "carrossel", folder: "materiais",
     mime_type: "image/png", status: "ready", archived_at: null, visibility: "internal",

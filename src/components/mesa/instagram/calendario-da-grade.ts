@@ -20,39 +20,26 @@
  */
 
 import { localParaIso, partesNoFuso } from "../../../../supabase/functions/estudio-arte/modulos/entrega-na-agenda.ts";
+// 02/12/2026: a ordem de ir ao ar (trava, data efetiva e ordem por data) mora em
+// ordem-da-simulacao.ts, que a função mesa-instagram também lê (aceleriq_simulacao_grade).
+// Quem importava daqui segue igual.
+import {
+  dataEfetiva,
+  ordemPorData,
+  statusDaPublicacao,
+  travaDoItem,
+  type ItemDoCalendario,
+  type Rascunho,
+} from "../../../../supabase/functions/mesa-instagram/modulos/ordem-da-simulacao.ts";
 
-export type ItemDoCalendario = {
-  id: string;
-  titulo: string;
-  formato: string;
-  origem: string;
-  data: string | null;
-  rascunho?: { data: boolean } | null;
-  estado?: string | null;
-  peca?: { entrega_status?: unknown; id?: unknown } | Record<string, unknown> | null;
-  publicacao?: { status?: unknown } | Record<string, unknown> | null;
-};
-
-export type Rascunho = Record<string, string>;
+export { dataEfetiva, ordemPorData, statusDaPublicacao, travaDoItem };
+export type { ItemDoCalendario, Rascunho };
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** Dia (AAAA-MM-DD) e hora (HH:MM) no fuso da Agenda. */
 export function noFuso(iso: string): { dia: string; hora: string } {
   return partesNoFuso(new Date(iso));
-}
-
-export function statusDaPublicacao(i: ItemDoCalendario): string {
-  return String((i.publicacao && (i.publicacao as Record<string, unknown>).status) || "");
-}
-
-/** Motivo de não poder mover (null = pode mover). */
-export function travaDoItem(i: ItemDoCalendario): string | null {
-  const pub = statusDaPublicacao(i);
-  if (pub === "published") return "Já publicado no Instagram.";
-  const entrega = String((i.peca && (i.peca as Record<string, unknown>).entrega_status) || "");
-  if (pub === "scheduled" || entrega === "agendado") return "Já agendado na Meta. Para mudar, desfaça em Publicar em.";
-  return null;
 }
 
 /** Motivo de não poder agendar por aqui (null = agenda pelo Confirmar). */
@@ -80,26 +67,6 @@ export function estadoNoCalendario(i: ItemDoCalendario): EstadoNoCalendario {
   if (entrega === "reprovado") return { rotulo: "Ajuste pedido", tom: "alerta" };
   if (entrega === "precisa_de_atencao") return { rotulo: "Precisa de atenção", tom: "alerta" };
   return { rotulo: "Em produção", tom: "neutro" };
-}
-
-/** A data que vale na simulação: a do rascunho, senão a de hoje do post. */
-export function dataEfetiva(i: ItemDoCalendario, r: Rascunho): string | null {
-  if (!travaDoItem(i) && r[i.id]) return r[i.id];
-  return i.data;
-}
-
-/** Ordem de ir ao ar: por data efetiva; sem data no fim, na ordem dada. */
-export function ordemPorData<T extends ItemDoCalendario>(itens: T[], r: Rascunho): T[] {
-  const indice: Record<string, number> = {};
-  itens.forEach((i, k) => (indice[i.id] = k));
-  return itens.slice().sort((a, b) => {
-    const da = dataEfetiva(a, r);
-    const db = dataEfetiva(b, r);
-    if (da && db) return Date.parse(da) - Date.parse(db) || indice[a.id] - indice[b.id];
-    if (da) return -1;
-    if (db) return 1;
-    return indice[a.id] - indice[b.id];
-  });
 }
 
 /** Intervalo (múltiplo de 1 dia) entre posts: a mediana das datas, senão 2 dias. */
