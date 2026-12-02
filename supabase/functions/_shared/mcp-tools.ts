@@ -32,6 +32,7 @@ import {
   listWeeklyCycle,
   listWorkspaceNodes,
   PUBLISHABLE_DELIVERY_TYPES,
+  ROOT_APPROVAL_STATUSES,
   search,
   getCurrentDossier,
   auditIntegrity,
@@ -73,8 +74,11 @@ import { FERRAMENTAS_DAS_AUTOMACOES } from '../mcp-server/modulos/automacoes.ts'
 import { FERRAMENTA_DO_DONO_NO_ESCRITORIO } from '../mcp-server/modulos/escritorio-dono.ts';
 import { FERRAMENTAS_DO_INTERMEDIADOR } from '../mcp-server/modulos/intermediador.ts';
 import { FERRAMENTAS_DOS_GRUPOS } from '../mcp-server/modulos/grupos-leitura.ts';
+import { FERRAMENTA_DAS_APROVACOES_RECENTES } from '../mcp-server/modulos/aprovacoes-recentes.ts';
+import { FERRAMENTA_DA_SIMULACAO_DA_GRADE } from '../mcp-server/modulos/simulacao-da-grade.ts';
 import { FERRAMENTAS_DA_AUDITORIA_DE_ASSINATURAS } from '../mcp-server/modulos/auditoria-assinaturas.ts';
 import { FERRAMENTA_DE_REAGENDAR } from '../mcp-server/modulos/reagendar-publicacao.ts';
+import { FERRAMENTA_DE_CANCELAR_PUBLICACAO } from '../mcp-server/modulos/cancelar-publicacao.ts';
 import { FERRAMENTA_DE_CRIAR_PUBLICACAO } from '../mcp-server/modulos/criar-publicacao-de-aprovado.ts';
 import { FERRAMENTA_DE_APROVACAO_INTERNA } from '../mcp-server/modulos/registrar-aprovacao-interna.ts';
 import { comAudioEMusica, FERRAMENTAS_DE_AUDIO_INSTAGRAM } from '../mcp-server/modulos/audio-instagram.ts';
@@ -302,6 +306,9 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_delete_task: 'tasks:write',
   aceleriq_link_project_to_client: 'projects:write',
   aceleriq_get_agenda_status: 'editorial:read',
+  // MCP 2.51 (02/12/2026): leituras editoriais do Ritmo (aprovações recentes por post e simulação da grade).
+  aceleriq_aprovacoes_recentes_por_post: 'editorial:read',
+  aceleriq_simulacao_grade: 'editorial:read',
   aceleriq_list_reports: 'reports:read',
   aceleriq_get_social_metrics: 'reports:read',
   aceleriq_list_social_posts: 'reports:read',
@@ -347,6 +354,8 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_workspace_link_arquivo: 'workspace:read',
   aceleriq_workspace_retirar_aprovacao: 'files:write',
   aceleriq_reagendar_publicacao: 'editorial:write',
+  // MCP 2.50.0 (30/11/2026): cancelar publicação da Agenda, igual ao botão (reabrir continua humano).
+  aceleriq_cancelar_publicacao: 'editorial:write',
   // MCP 2.30 (18/11/2026): publicação planejada de post já aprovado, para depois o reagendar.
   aceleriq_criar_publicacao_de_aprovado: 'editorial:write',
   // MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno AcelerIQ.
@@ -789,7 +798,7 @@ const listTasksTool = makeRead(
 const listEditorialCalendarTool = makeRead(
   'aceleriq_list_editorial_calendar',
   'Listar calendário editorial',
-  'Lista o calendário editorial completo e deduplicado para um client_id autorizado: posts ativos (inclusive standalone) e tarefas publicáveis ainda sem post. Período usa tasks.due_date para tarefas e editorial_publications.scheduled_at para posts; use include_unscheduled para incluir backlog sem agenda no recorte. Anexa conta social e metadados seguros do arquivo ou carrossel, sem tokens, URLs de Storage, caminhos privados, hashes ou notas internas.',
+  'Lista o calendário editorial completo e deduplicado para um client_id autorizado: posts ativos (inclusive standalone) e tarefas publicáveis ainda sem post. Período usa tasks.due_date para tarefas e editorial_publications.scheduled_at para posts; use include_unscheduled para incluir backlog sem agenda no recorte. Anexa conta social e metadados seguros do arquivo ou carrossel, sem tokens, URLs de Storage, caminhos privados, hashes ou notas internas. Opcionais (2.51; sem eles a resposta é a de sempre): approval_status (pending, approved ou rejected) filtra pela aprovação do cliente no arquivo raiz do post (files.approval_status), antes da paginação, e tira as tarefas ainda sem post; raiz arquivada ou ausente não tem status e nunca conta como pending. detalhe="enxuto" devolve só post_id, title, approval_status e publications (id, status, scheduled_at, published_at), sem ler mídia, lâminas, conta nem tarefa.',
   z.object({
     client_id: UUID,
     project_id: UUID.optional(),
@@ -801,6 +810,8 @@ const listEditorialCalendarTool = makeRead(
     production_status: z.enum(['draft', 'production', 'ready']).optional(),
     publication_status: z.enum(['planned', 'scheduled', 'published', 'failed', 'cancelled']).optional(),
     include_unscheduled: z.boolean().optional(),
+    approval_status: z.enum(ROOT_APPROVAL_STATUSES).optional(),
+    detalhe: z.enum(['enxuto', 'completo']).optional(),
     limit: limite(500),
     offset: z.number().int().min(0).optional(),
   }).strict()
@@ -825,6 +836,8 @@ const listEditorialCalendarTool = makeRead(
       production_status: { type: 'string', enum: ['draft', 'production', 'ready'], description: 'Etapa dos posts editoriais ativos. Quando informado, tarefas sem post ficam fora.' },
       publication_status: { type: 'string', enum: ['planned', 'scheduled', 'published', 'failed', 'cancelled'], description: 'Status dos planos/publicações ligados ao post. Quando informado, itens sem publicação ficam fora.' },
       include_unscheduled: { type: 'boolean', description: 'Inclui posts ainda sem scheduled_at. Padrão false quando há período e true sem período.' },
+      approval_status: { type: 'string', enum: [...ROOT_APPROVAL_STATUSES], description: 'Aprovação do cliente no arquivo raiz do post (files.approval_status). Filtra antes da paginação; tarefas sem post ficam fora. Raiz arquivada ou ausente não tem status.' },
+      detalhe: { type: 'string', enum: ['enxuto', 'completo'], description: 'Padrão completo (a resposta de sempre). enxuto devolve por item só post_id, title, approval_status e publications (id, status, scheduled_at, published_at).' },
       limit: { type: 'integer', minimum: 1, maximum: 500, default: 25 },
       offset: { type: 'integer', minimum: 0, default: 0 },
     },
@@ -832,7 +845,11 @@ const listEditorialCalendarTool = makeRead(
     additionalProperties: false,
   },
   // MCP 2.39.3: post.musica_sugerida e publication.audio_reel entram como campo adicional (sem a migração, nada muda).
-  async (input, ctx) => await comAudioEMusica(await listEditorialCalendar(input, ctx)),
+  // MCP 2.51: a vista enxuta é uma lista fechada de campos e não lê o áudio.
+  async (input, ctx) => {
+    const resultado = await listEditorialCalendar(input, ctx);
+    return input.detalhe === 'enxuto' ? resultado : await comAudioEMusica(resultado);
+  },
 );
 
 const getAgendaStatusTool = makeRead(
@@ -5096,6 +5113,7 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DE_ANUNCIOS,
   ...FERRAMENTAS_DE_WORKSPACE_E_PERFIS,
   ...FERRAMENTA_DE_REAGENDAR,
+  ...FERRAMENTA_DE_CANCELAR_PUBLICACAO,
   ...FERRAMENTA_DE_CRIAR_PUBLICACAO,
   ...FERRAMENTA_DE_APROVACAO_INTERNA,
   ...FERRAMENTAS_DE_AUDIO_INSTAGRAM,
@@ -5122,6 +5140,9 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DO_INTERMEDIADOR,
   // MCP 2.50: os grupos de WhatsApp dos clientes para qualquer agente ler (conversa, áudio, imagem, situação).
   ...FERRAMENTAS_DOS_GRUPOS,
+  // MCP 2.51: leituras editoriais do Ritmo (aprovações do cliente nas últimas horas e os próximos 12 da simulação da grade).
+  ...FERRAMENTA_DAS_APROVACOES_RECENTES,
+  ...FERRAMENTA_DA_SIMULACAO_DA_GRADE,
   // MCP 2.40: inventário orgânico da Meta (só leitura, só admin irrestrito, debug_token pela credencial exata).
   ...FERRAMENTA_META_CONEXOES_ESTADO,
 ];

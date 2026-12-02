@@ -163,6 +163,8 @@ export const CLIENT_SCOPED_LEGACY_TOOLS = [
   'aceleriq_workspace_link_arquivo',
   'aceleriq_workspace_retirar_aprovacao',
   'aceleriq_reagendar_publicacao',
+  // MCP 2.50.0: confere o cliente de cada publicação no próprio handler, antes de chamar a RPC.
+  'aceleriq_cancelar_publicacao',
   // MCP 2.30: confere o cliente do post no próprio handler, antes de qualquer escrita (igual ao reagendar).
   'aceleriq_criar_publicacao_de_aprovado',
   // MCP 2.39.2: confere o cliente do post (escopo e cliente interno) no próprio handler, antes de qualquer escrita.
@@ -181,6 +183,11 @@ export const CLIENT_SCOPED_LEGACY_TOOLS = [
   'aceleriq_revisar_trabalho_interno',
   'aceleriq_listar_precisa_de_voce',
   'aceleriq_marcar_precisa_de_voce',
+  // MCP 2.51: leituras editoriais. As duas conferem o client_id contra o escopo da credencial no próprio handler,
+  // antes de qualquer leitura (aprovações: assertClientAccess e client_id em toda consulta; simulação: conferirCliente
+  // e, depois, a mesa confere de novo com a sessão da pessoa).
+  'aceleriq_aprovacoes_recentes_por_post',
+  'aceleriq_simulacao_grade',
 ] as const;
 
 const CLIENT_SCOPED_LEGACY_TOOL_SET = new Set<string>(CLIENT_SCOPED_LEGACY_TOOLS);

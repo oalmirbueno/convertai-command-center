@@ -619,6 +619,44 @@ function safeMediaGroup(rootId: string | null, files: any[]) {
   };
 }
 
+// MCP 2.51 (02/12/2026): client approval of the post root file, as stored in
+// files.approval_status. Used by the optional `approval_status` filter and by
+// the compact view; legacy calls never load or return it.
+export const ROOT_APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export type RootApprovalStatus = typeof ROOT_APPROVAL_STATUSES[number];
+
+/**
+ * Approval status of a post root file. A missing, archived or non-root file
+ * has no status (null): it is never reported as pending. Values outside the
+ * client approval flow ('none') are also null.
+ */
+export function rootFileApprovalStatus(
+  file: { parent_file_id?: unknown; archived_at?: unknown; approval_status?: unknown } | null | undefined,
+): RootApprovalStatus | null {
+  if (!file || file.archived_at || file.parent_file_id) return null;
+  const raw = String(file.approval_status ?? '');
+  return (ROOT_APPROVAL_STATUSES as readonly string[]).includes(raw) ? raw as RootApprovalStatus : null;
+}
+
+export type CompactPublication = {
+  id: string;
+  status: string;
+  scheduled_at: string | null;
+  published_at: string | null;
+};
+
+/** The compact publication shape shared by the editorial reads: id, status and dates only. */
+export function compactPublication(publication: {
+  id: unknown; status: unknown; scheduled_at?: unknown; published_at?: unknown;
+}): CompactPublication {
+  return {
+    id: String(publication.id),
+    status: String(publication.status),
+    scheduled_at: publication.scheduled_at ? String(publication.scheduled_at) : null,
+    published_at: publication.published_at ? String(publication.published_at) : null,
+  };
+}
+
 export async function listEditorialCalendar(opts: {
   client_id: string;
   project_id?: string;
@@ -631,6 +669,9 @@ export async function listEditorialCalendar(opts: {
   production_status?: 'draft' | 'production' | 'ready';
   publication_status?: 'planned' | 'scheduled' | 'published' | 'failed' | 'cancelled';
   include_unscheduled?: boolean;
+  // MCP 2.51: optional. Absent = the legacy response, unchanged.
+  approval_status?: RootApprovalStatus;
+  detalhe?: 'enxuto' | 'completo';
   limit?: number;
   offset?: number;
 }, ctx: AuthContext) {
@@ -651,6 +692,13 @@ export async function listEditorialCalendar(opts: {
   }
 
   const requestedFormat = opts.format ?? opts.delivery_type ?? null;
+  // MCP 2.51: both are opt-in. When neither is sent, no extra query runs and
+  // no extra key is returned, so existing callers see the same response.
+  const approvalFilter = opts.approval_status ?? null;
+  const compact = opts.detalhe === 'enxuto';
+  const optInFilters = approvalFilter || opts.detalhe
+    ? { approval_status: approvalFilter, detalhe: compact ? 'enxuto' : 'completo' }
+    : {};
   const hasPeriodFilter = Boolean(opts.date_from || opts.date_to);
   const includeUnscheduled = opts.include_unscheduled ?? !hasPeriodFilter;
   const periodStart = opts.date_from ? `${opts.date_from}T00:00:00-03:00` : null;
@@ -724,6 +772,7 @@ export async function listEditorialCalendar(opts: {
         production_status: opts.production_status ?? null,
         publication_status: opts.publication_status ?? null,
         include_unscheduled: includeUnscheduled,
+        ...optInFilters,
       },
     };
   }
@@ -847,8 +896,41 @@ export async function listEditorialCalendar(opts: {
       );
   });
 
+  // Root-file approval (files.approval_status of post.primary_file_id). Only
+  // the root rows are read, never the carousel slides. With the filter it is
+  // resolved for every candidate BEFORE pagination, so total/has_more describe
+  // the filtered calendar; in the compact view without the filter, only the
+  // files of the returned page are read.
+  const rootApprovalByFile = new Map<string, RootApprovalStatus | null>();
+  const loadRootApprovals = async (fileIds: string[]) => {
+    const pending = [...new Set(fileIds)].filter(id => !rootApprovalByFile.has(id));
+    if (pending.length === 0) return;
+    const rows = await collectInChunks(
+      'editorial root approvals',
+      pending,
+      (chunk, from, to) => db().from('files')
+        .select('id, parent_file_id, approval_status, archived_at')
+        .in('id', chunk).eq('client_id', opts.client_id)
+        .order('id', { ascending: true }).range(from, to),
+    );
+    const rowById = new Map(rows.map((row: any) => [String(row.id), row]));
+    for (const id of pending) rootApprovalByFile.set(id, rootFileApprovalStatus(rowById.get(id)));
+  };
+  const rootApprovalOf = (post: any): RootApprovalStatus | null => (
+    post.primary_file_id ? rootApprovalByFile.get(String(post.primary_file_id)) ?? null : null
+  );
+  const rootFileIdsOf = (posts: any[]) => posts.map(post => post.primary_file_id).filter(Boolean).map(String);
+
+  let approvedCandidates = postCandidates;
+  if (approvalFilter) {
+    await loadRootApprovals(rootFileIdsOf(postCandidates));
+    // A post without a root file, or whose root is archived or missing, has
+    // no approval status and therefore matches no filter value.
+    approvedCandidates = postCandidates.filter((post: any) => rootApprovalOf(post) === approvalFilter);
+  }
+
   const candidates = [
-    ...postCandidates.map((post: any) => {
+    ...approvedCandidates.map((post: any) => {
       const postPublications = publicationsByPost.get(String(post.id)) ?? [];
       const matchingSchedule = postPublications
         .filter(publication => (!opts.publication_status || publication.status === opts.publication_status))
@@ -864,7 +946,8 @@ export async function listEditorialCalendar(opts: {
         post,
       };
     }),
-    ...(!opts.publication_status && !opts.production_status ? tasks : [])
+    // A task without a post has no root file: any approval filter drops it.
+    ...(!opts.publication_status && !opts.production_status && !approvalFilter ? tasks : [])
       .filter((task: any) => !linkedTaskIds.has(String(task.id)))
       .map((task: any) => ({
         key: `task:${task.id}`,
@@ -886,6 +969,74 @@ export async function listEditorialCalendar(opts: {
   });
 
   const pageCandidates = candidates.slice(offset, offset + limit);
+  const approvalSemantics = 'files.approval_status of post.primary_file_id (pending, approved or rejected); null when the post has no root file or the root is archived, missing or outside the client approval flow. The filter runs before pagination and drops tasks without a post.';
+
+  // Compact view (detalhe=enxuto): post id, title, root approval and the
+  // publications with id, status and dates. It stops here on purpose: no
+  // linked task, no social account and no media or carousel slide is read.
+  if (compact) {
+    await loadRootApprovals(rootFileIdsOf(
+      pageCandidates.filter(item => item.kind === 'editorial_post').map((item: any) => item.post),
+    ));
+    const compactItems = pageCandidates.map((candidate: any) => {
+      if (candidate.kind === 'editorial_task') {
+        return {
+          kind: 'editorial_task',
+          calendar_date: candidate.calendar_date,
+          post_id: null,
+          task_id: candidate.task.id,
+          title: candidate.task.title,
+          approval_status: null,
+          publications: [],
+        };
+      }
+      const post = candidate.post;
+      return {
+        kind: 'editorial_post',
+        calendar_date: candidate.calendar_date,
+        post_id: post.id,
+        title: post.title,
+        approval_status: rootApprovalOf(post),
+        publications: (publicationsByPost.get(String(post.id)) ?? [])
+          .slice()
+          .sort((a: any, b: any) => String(a.scheduled_at ?? '').localeCompare(String(b.scheduled_at ?? '')))
+          .map(compactPublication),
+      };
+    });
+    return {
+      items: compactItems,
+      ...pageMeta(candidates.length, limit, offset),
+      filters: {
+        client_id: opts.client_id,
+        project_id: opts.project_id ?? null,
+        date_from: opts.date_from ?? null,
+        date_to: opts.date_to ?? null,
+        format: requestedFormat,
+        status: opts.status ?? null,
+        production_status: opts.production_status ?? null,
+        publication_status: opts.publication_status ?? null,
+        include_unscheduled: includeUnscheduled,
+        ...optInFilters,
+      },
+      semantics: {
+        primary_source: 'active_editorial_posts_plus_unlinked_publishable_tasks',
+        view: 'compact',
+        date_fields: {
+          editorial_task: 'tasks.due_date',
+          editorial_post: 'editorial_publications.scheduled_at',
+        },
+        deduplication: 'active_editorial_post_wins_over_linked_task',
+        unscheduled_posts_within_period_filter: includeUnscheduled
+          ? 'included_with_calendar_date_null'
+          : 'excluded',
+        approval_status: approvalSemantics,
+        excludes: ['client_request:*', 'non_publishable_delivery_types'],
+        media: 'none',
+        writes: 'none',
+      },
+    };
+  }
+
   const pagePostIds = pageCandidates
     .filter(item => item.kind === 'editorial_post')
     .map(item => String((item as any).post.id));
@@ -971,6 +1122,8 @@ export async function listEditorialCalendar(opts: {
       task: taskId && taskById.has(taskId)
         ? { ...taskById.get(taskId), client_id: opts.client_id }
         : null,
+      // Only present when the caller filtered by it (legacy items are unchanged).
+      ...(approvalFilter ? { approval_status: rootApprovalOf(post) } : {}),
       post: {
         ...post,
         media: safeMediaGroup(post.primary_file_id, files),
@@ -999,6 +1152,7 @@ export async function listEditorialCalendar(opts: {
       production_status: opts.production_status ?? null,
       publication_status: opts.publication_status ?? null,
       include_unscheduled: includeUnscheduled,
+      ...optInFilters,
     },
     semantics: {
       primary_source: 'active_editorial_posts_plus_unlinked_publishable_tasks',
@@ -1010,6 +1164,7 @@ export async function listEditorialCalendar(opts: {
       unscheduled_posts_within_period_filter: includeUnscheduled
         ? 'included_with_calendar_date_null'
         : 'excluded',
+      ...(approvalFilter ? { approval_status: approvalSemantics } : {}),
       excludes: ['client_request:*', 'non_publishable_delivery_types'],
       media: 'safe_metadata_only',
       writes: 'none',

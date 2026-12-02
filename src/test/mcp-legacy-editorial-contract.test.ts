@@ -66,6 +66,77 @@ describe("legacy MCP editorial contract", () => {
     }
   });
 
+  it("filters by root-file approval before pagination and keeps the compact view away from media and slides", () => {
+    const start = reads.indexOf("export async function listEditorialCalendar");
+    const end = reads.indexOf("// ─── list_reports", start);
+    const source = reads.slice(start, end);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+
+    // The approval filter is applied to the candidates, and only then the page is cut.
+    const filterAt = source.indexOf("approvedCandidates = postCandidates.filter((post: any) => rootApprovalOf(post) === approvalFilter)");
+    const pageAt = source.indexOf("const pageCandidates = candidates.slice(offset, offset + limit)");
+    expect(filterAt).toBeGreaterThan(-1);
+    expect(pageAt).toBeGreaterThan(filterAt);
+    expect(source).toContain("...pageMeta(candidates.length, limit, offset)");
+    // Tasks without a post have no root file: any approval filter drops them.
+    expect(source).toContain("...(!opts.publication_status && !opts.production_status && !approvalFilter ? tasks : [])");
+
+    // Only the root rows are read for the approval, scoped to the client.
+    expect(source).toContain(".select('id, parent_file_id, approval_status, archived_at')");
+    expect(source).toContain("'editorial root approvals'");
+    // Archived or missing root is never pending (the rule lives in one pure helper).
+    expect(reads).toContain("if (!file || file.archived_at || file.parent_file_id) return null;");
+
+    // The compact view returns before linked tasks, accounts, media and carousel slides are read.
+    const compactAt = source.indexOf("view: 'compact'");
+    expect(compactAt).toBeGreaterThan(pageAt);
+    for (const laterQuery of ["editorial linked tasks", "'external accounts'", "'editorial media'", "'editorial carousel media'"]) {
+      expect(source.indexOf(laterQuery), laterQuery).toBeGreaterThan(compactAt);
+    }
+    expect(source).toContain(".map(compactPublication)");
+    expect(tools).toContain("return input.detalhe === 'enxuto' ? resultado : await comAudioEMusica(resultado);");
+
+    // Legacy calls: no new key unless the caller opted in, and the same BRT window.
+    expect(source).toContain("const optInFilters = approvalFilter || opts.detalhe");
+    expect(source).toContain("...(approvalFilter ? { approval_status: rootApprovalOf(post) } : {})");
+    expect(source).toContain("...(approvalFilter ? { approval_status: approvalSemantics } : {})");
+    expect(source).toContain("const periodStart = opts.date_from ? `${opts.date_from}T00:00:00-03:00` : null;");
+    expect(source).toContain("const periodEnd = opts.date_to ? `${opts.date_to}T23:59:59.999-03:00` : null;");
+    expect(source).toContain("media: 'safe_metadata_only'");
+  });
+
+  it("registers the two editorial reads added in 2.51 as client-scoped, read-only tools", () => {
+    const security = read("supabase/functions/_shared/mcp-security.ts");
+    const bridge = read("supabase/functions/mcp-server/modulos/mcp-mesas-ponte.ts");
+    for (const name of ["aceleriq_aprovacoes_recentes_por_post", "aceleriq_simulacao_grade"]) {
+      expect(tools).toContain(`${name}: 'editorial:read',`);
+      expect(security).toContain(`'${name}',`);
+    }
+    expect(tools).toContain("...FERRAMENTA_DAS_APROVACOES_RECENTES,");
+    expect(tools).toContain("...FERRAMENTA_DA_SIMULACAO_DA_GRADE,");
+    expect(bridge).toContain("'mesa-instagram': ['simulacao_grade'],");
+
+    const approvals = read("supabase/functions/mcp-server/modulos/aprovacoes-recentes.ts");
+    // Client boundary first; every query carries the client; nothing is written.
+    expect(approvals.indexOf("assertClientAccess(ctx, d.client_id)")).toBeGreaterThan(-1);
+    expect(approvals.indexOf("assertClientAccess(ctx, d.client_id)")).toBeLessThan(approvals.indexOf("await porta.eventos("));
+    expect(approvals.match(/\.eq\('client_id', clientId\)/g)?.length).toBeGreaterThanOrEqual(6);
+    for (const write of [".insert(", ".upsert(", ".update(", ".delete(", ".rpc(", "fetch("]) expect(approvals, write).not.toContain(write);
+    // Private or internal columns are never selected.
+    for (const privateColumn of ["feedback", "storage_path", "file_url", "file_name", "internal_notes", "actor_id", "metadata", "caption", "permalink"]) {
+      for (const select of approvals.match(/\.select\('[^']*'\)/g) ?? []) expect(select, privateColumn).not.toContain(privateColumn);
+    }
+    expect(approvals).toContain("aprovadoPeloCliente");
+    expect(approvals).toContain("'file_approval_events'");
+    expect(approvals).toContain(".is('processado_em', null)");
+
+    const simulation = read("supabase/functions/mcp-server/modulos/simulacao-da-grade.ts");
+    expect(simulation).toContain("chamarMesa('mesa-instagram', 'simulacao_grade', corpo, ctx)");
+    expect(simulation.indexOf("await porta.conferir(d.client_id, ctx)")).toBeLessThan(simulation.indexOf("await porta.ler(corpo, ctx)"));
+    for (const write of [".insert(", ".upsert(", ".update(", ".delete(", ".rpc(", "fetch(", "createSignedUrl"]) expect(simulation, write).not.toContain(write);
+  });
+
   it("creates only a publishable production task and never schedules or publishes", () => {
     const createStart = writes.indexOf("export async function createEditorialItem");
     const createEnd = writes.indexOf("// ─── update_task", createStart);

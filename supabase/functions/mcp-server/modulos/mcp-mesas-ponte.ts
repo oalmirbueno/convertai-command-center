@@ -45,6 +45,9 @@ export const ACOES_DA_PONTE = {
   ],
   'mesa-ads': ['briefing_salvar', 'oferta_salvar', 'oferta_do_contexto', 'plano_gerar', 'criativos_produzir', 'pacote_enviar', 'criativos_da_campanha_mesa'],
   'estudio-arte': ['entregar', 'enfileirar'],
+  // MCP 2.51 (02/12/2026): só a LEITURA da simulação da grade (aceleriq_simulacao_grade). A ação não grava,
+  // não chama a Meta nem IA. Nenhuma outra ação da mesa-instagram (bio, capas, ordem, redes) entra aqui.
+  'mesa-instagram': ['simulacao_grade'],
 } as const;
 
 export type FuncaoDaMesa = keyof typeof ACOES_DA_PONTE;
