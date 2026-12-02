@@ -70,7 +70,7 @@ describe("quadro animado: leitura e limites", () => {
     expect(q.camadas[1].midia).toBeNull();
     // Bucket desconhecido vira "mesa" (a função ainda confere a pasta do cliente ao salvar).
     expect(q.camadas[2].midia).toMatchObject({ bucket: "mesa", caminho: `${OUTRO}/v.mp4` });
-    expect(q.camadas[3]).toMatchObject({ forma: "retangulo", cor: "#00ff66" });
+    expect(q.camadas[3]).toMatchObject({ forma: "retangulo", cor: "#c4ff41" });
   });
 
   it("no máximo 40 camadas e 12 chaves por camada, em ordem de tempo", () => {
@@ -198,7 +198,7 @@ describe("quadro animado: modelos da marca e sugestões", () => {
 
   it("marca sem paleta usa o verde da casa; sem logo, o modelo não inventa logo", () => {
     const m = marcaDoQuadro({ nome: "X", paleta: [] });
-    expect(m.primaria).toBe("#00ff66");
+    expect(m.primaria).toBe("#c4ff41");
     expect(aplicarModelo("chamada_final", { ...conteudo, midias: [] }, m, "9:16", 5).camadas.some((c) => c.tipo === "logo")).toBe(false);
   });
 

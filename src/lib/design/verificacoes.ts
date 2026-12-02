@@ -21,19 +21,17 @@ export interface Verificacao {
 }
 
 /**
- * Exceções decididas pelo Almir no chat (19/11/2026, 15h14): manter o verde atual do tema claro
- * (`145 80% 38%`) em vez do `145 80% 34%` do PR #160. O botão e o anel verdes do claro ficam em
- * 2,59:1 no fundo e 2,91:1 no cartão (mínimo 3:1). Só estes pares, e nunca abaixo do piso.
- * O texto em cima do botão NÃO é exceção: passa 4,5:1 (6,73:1).
+ * Exceções decididas pelo dono: pares que reprovam o mínimo e ainda assim passam (com piso).
+ *
+ * Histórico: 19/11/2026 o Almir manteve 145 80% 38% como exceção (verde do tema claro em vez do
+ * `145 80% 34%` do PR #160; botão e anel em 2,59:1 no fundo e 2,91:1 no cartão). Eram 6 pares:
+ * "claro|primary / background", "claro|primary / card", "claro|ring / background",
+ * "claro|ring / card", "claro|verde: botão / background" e "claro|verde: botão / card".
+ * Em 02/12/2026 a paleta 2027 a substitui no preview (branch rebrand/cores-2027): no claro o botão
+ * e o anel são ônix (15,97:1 no fundo, 18,88:1 no cartão) e não sobra exceção nenhuma.
+ * Se a paleta 2027 não for aprovada/publicada, esta exceção volta.
  */
-export const EXCECOES_DO_DONO: ReadonlySet<string> = new Set([
-  "claro|primary / background",
-  "claro|primary / card",
-  "claro|ring / background",
-  "claro|ring / card",
-  "claro|verde: botão / background",
-  "claro|verde: botão / card",
-]);
+export const EXCECOES_DO_DONO: ReadonlySet<string> = new Set<string>([]);
 export const PISO_DA_EXCECAO = 2.5;
 
 /** Pares de texto do painel (frente, fundo): 4,5:1. */
@@ -67,6 +65,16 @@ export const PARES_DE_TEXTO: Array<[string, string]> = [
   ["card-ink-accent", "card-ink"],
   ["card-ink-accent", "card-ink-well"],
   ["sidebar-foreground", "sidebar-background"],
+  // Paleta 2027 (02/12/2026): texto em cima do destaque do menu lateral (lima/ônix no escuro, ônix/lima no claro).
+  ["sidebar-primary-foreground", "sidebar-primary"],
+  // Rodada 2 (02/12/2026, escuro mais verde): texto nas superfícies que subiram de degrau no verde-profundo.
+  ["popover-foreground", "popover"],
+  ["foreground", "muted"],
+  ["muted-foreground", "popover"],
+  ["muted-foreground", "secondary"],
+  ["primary-text", "muted"],
+  ["sidebar-foreground", "sidebar-accent"],
+  ["sidebar-accent-foreground", "sidebar-accent"],
 ];
 
 /** Elementos gráficos (botão, anel, ícone) contra o que fica em volta: 3:1. */
@@ -75,6 +83,17 @@ export const PARES_GRAFICOS: Array<[string, string]> = [
   ["primary", "card"],
   ["ring", "background"],
   ["ring", "card"],
+  // Paleta 2027 (02/12/2026): botão de erro (lava) e o destaque do menu lateral.
+  ["destructive", "background"],
+  ["destructive", "card"],
+  ["sidebar-primary", "sidebar-background"],
+  ["sidebar-ring", "sidebar-background"],
+  // Rodada 2 (02/12/2026): donut "Conteúdos do ciclo". Cada parte contra o cartão e as duas da legenda entre si.
+  // (As três partes entre si não cabem juntas a 3:1 com o cartão: o respiro entre elas mostra o cartão.)
+  ["donut-ciclo-1", "card"],
+  ["donut-ciclo-2", "card"],
+  ["donut-ciclo-3", "card"],
+  ["donut-ciclo-1", "donut-ciclo-2"],
 ];
 
 function linha(grupo: Verificacao["grupo"], tema: Tema, par: string, razao: number, minimo: number): Verificacao {

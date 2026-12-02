@@ -388,7 +388,7 @@ function EstiloDoTexto({ c, legenda, mudar, letraDaMarca }: { c: ClipeDoProjeto;
       <Linha>
         <label className="block min-w-0">
           <span className={texto.rotulo}>Cor de destaque</span>
-          <input type="color" className={juntar(campo, "mt-1 h-8 p-1")} value={cor || "#00ff66"} onChange={(ev) => mudar({ estilo: { ...e, cor: ev.target.value } }, "Cor de")} aria-label="Cor de destaque" />
+          <input type="color" className={juntar(campo, "mt-1 h-8 p-1")} value={cor || "#c4ff41"} onChange={(ev) => mudar({ estilo: { ...e, cor: ev.target.value } }, "Cor de")} aria-label="Cor de destaque" />
         </label>
         <label className="block min-w-0">
           <span className={texto.rotulo}>Letra</span>

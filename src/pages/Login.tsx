@@ -24,7 +24,7 @@ function getPasswordStrength(pw: string): { level: number; label: string; color:
   if (/[^A-Za-z0-9]/.test(pw)) score++;
   if (score <= 1) return { level: 33, label: "Fraca", color: "#FF3B3B" };
   if (score <= 2) return { level: 66, label: "Média", color: "#FFB800" };
-  return { level: 100, label: "Forte", color: "#00FF66" };
+  return { level: 100, label: "Forte", color: "hsl(var(--success))" };
 }
 
 /**
