@@ -80,6 +80,8 @@ import { comAudioEMusica, FERRAMENTAS_DE_AUDIO_INSTAGRAM } from '../mcp-server/m
 import { FERRAMENTA_DE_AGRUPAR_CARROSSEL } from '../mcp-server/modulos/arquivos-agrupar-carrossel.ts';
 import { FERRAMENTA_DE_POST_DE_ARQUIVO } from '../mcp-server/modulos/agenda-post-de-arquivo.ts';
 import { FERRAMENTA_DE_ENVIAR_ARQUIVO } from '../mcp-server/modulos/arquivos-enviar-para-aprovacao.ts';
+import { FERRAMENTA_DE_RASCUNHO_EDITORIAL } from '../mcp-server/modulos/rascunho-editorial.ts';
+import { FERRAMENTA_DE_TROCAR_CARD } from '../mcp-server/modulos/arquivos-trocar-card-carrossel.ts';
 import { FERRAMENTAS_DO_PROJETO_RESTRITO } from '../mcp-server/modulos/projeto-restrito.ts';
 import { isProjectOnlyTool, projectGrantAllowsTool } from './mcp-project-access.ts';
 import { FERRAMENTA_META_CONEXOES_ESTADO } from '../mcp-server/modulos/meta-conexoes-estado.ts';
@@ -358,6 +360,9 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_arquivos_agrupar_carrossel: 'files:write',
   aceleriq_agenda_criar_post_de_arquivo: 'editorial:write',
   aceleriq_arquivos_enviar_para_aprovacao: 'files:write',
+  // MCP 2.51.0 (02/12/2026): rascunho privado do post e troca de um card do carrossel.
+  aceleriq_editar_rascunho_editorial: 'editorial:write',
+  aceleriq_arquivos_trocar_card_carrossel: 'files:write',
   // MCP 2.33 (18/11/2026): e-mail profissional (entradas, migração, avanço, pagamento e conferência).
   aceleriq_email_entradas: 'clients:read',
   aceleriq_email_migracao: 'clients:read',
@@ -5117,6 +5122,9 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTA_DE_AGRUPAR_CARROSSEL,
   ...FERRAMENTA_DE_POST_DE_ARQUIVO,
   ...FERRAMENTA_DE_ENVIAR_ARQUIVO,
+  // MCP 2.51.0: rascunho privado do post (Simulação de Redes) e troca de um card do carrossel de Arquivos.
+  ...FERRAMENTA_DE_RASCUNHO_EDITORIAL,
+  ...FERRAMENTA_DE_TROCAR_CARD,
   // MCP 2.39: Intermediador dos grupos de cliente (pergunta ao cliente no grupo e devolve a resposta).
   ...FERRAMENTAS_DO_INTERMEDIADOR,
   // MCP 2.40: inventário orgânico da Meta (só leitura, só admin irrestrito, debug_token pela credencial exata).

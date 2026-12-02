@@ -175,6 +175,9 @@ export const CLIENT_SCOPED_LEGACY_TOOLS = [
   'aceleriq_arquivos_agrupar_carrossel',
   'aceleriq_agenda_criar_post_de_arquivo',
   'aceleriq_arquivos_enviar_para_aprovacao',
+  // MCP 2.51.0: cada uma confere o cliente (do post ou dos arquivos) no próprio handler, antes de qualquer detalhe ou escrita.
+  'aceleriq_editar_rascunho_editorial',
+  'aceleriq_arquivos_trocar_card_carrossel',
   'aceleriq_editar_legenda_publicacao',
   'aceleriq_ajustar_formato_publicacao',
   // MCP 2.28: cada uma confere o cliente no próprio handler (a leitura filtra a lista).

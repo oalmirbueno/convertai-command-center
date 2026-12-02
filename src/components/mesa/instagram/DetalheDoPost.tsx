@@ -65,7 +65,7 @@ export default function DetalheDoPost({ item, plano, onFechar, podePublicar, onM
                 {dentro ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
               </button>
             )}
-            {item.peca && !trava && (
+            {item.peca && !semAgenda && (
               <button type="button" className={botao.icone} onClick={() => setPublicar(true)} aria-label="Publicar em" title="Publicar em">
                 <CalendarClock className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -77,7 +77,7 @@ export default function DetalheDoPost({ item, plano, onFechar, podePublicar, onM
           <div className="flex min-w-0 flex-wrap items-center">
             <span className={juntar(etiqueta, "mr-2", TOM_DO_CALENDARIO[estado.tom])}>{estado.rotulo}</span>
             <span className={texto.auxiliar}>
-              Hoje: {dataCurtaOuSem(item.data)}
+              {item.rascunho?.data ? "Simulação" : "Hoje"}: {dataCurtaOuSem(item.data)}
               {proposta ? ` · proposta: ${dataCurtaOuSem(proposta)}` : ""}
             </span>
           </div>

@@ -62,6 +62,7 @@ export interface ItemDaGradeNaAba {
   /** Lâminas na ordem (rodada 3; função antiga não manda: vale a capa). */
   laminas?: string[];
   legenda?: string;
+  rascunho?: { data: boolean } | null;
 }
 
 export interface AnaliseDaBio {

@@ -90,6 +90,11 @@ export const RPCS_DA_PONTE = [
   'editorial_reel_audio_remover',
   'editorial_post_musica_definir',
   'editorial_post_musica_remover',
+  // MCP 2.51.0 (migração 20261202110321): rascunho privado do post (só editorial_post_internal) e troca de um
+  // card de carrossel numa transação. As duas exigem equipe com o cliente na carteira e recusam o próprio cliente.
+  // Nenhuma aprova, envia ao cliente, cria publicação, agenda ou publica.
+  'editar_rascunho_editorial',
+  'trocar_card_de_carrossel',
 ] as const;
 export type RpcDaPonte = (typeof RPCS_DA_PONTE)[number];
 

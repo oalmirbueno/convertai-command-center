@@ -96,6 +96,7 @@ import {
 import { pontosDaLinha } from "@/components/mesa/instagram/MetricasDoPerfil";
 import { semanasDoMes } from "@/components/mesa/instagram/ColunaDoCliente";
 import { AREAS_DO_PAINEL, AGENTES_DO_PAINEL, blocoDoMapaDoPainel } from "../../supabase/functions/_shared/mapa-do-painel";
+import { projetarRascunho } from "../../supabase/functions/_shared/rascunho-editorial";
 import PreviaDoPerfil, { bolinhasDosDestaques } from "@/components/mesa/instagram/PreviaDoPerfil";
 import BioENome from "@/components/mesa/instagram/BioENome";
 import GeradorDeDestaques from "@/components/mesa/instagram/GeradorDeDestaques";
@@ -127,14 +128,14 @@ const valorDaMesa = (): MesaValor => ({
   catalogo, catalogoCarregando: false, atualizarCusto: vi.fn(), abrirRecarga: vi.fn(), abrirChaves: vi.fn(), abrirModelos: vi.fn(),
 });
 
-function montar(filho: any) {
+function montar(filho: any, valor = valorDaMesa()) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter>
       <QueryClientProvider client={qc}>
         <TooltipProvider>
           <ConfirmDialogProvider>
-            <MesaProvider valor={valorDaMesa()}>{filho}</MesaProvider>
+            <MesaProvider valor={valor}>{filho}</MesaProvider>
           </ConfirmDialogProvider>
         </TooltipProvider>
       </QueryClientProvider>
@@ -835,6 +836,47 @@ function painelFalso() {
 }
 
 describe("tela: a aba inteira", () => {
+  it("abre o post editorial com a data e a legenda do rascunho na Simulação", async () => {
+    const { default: AbaInstagram } = await import("@/components/mesa/AbaInstagram");
+    const legenda = "Foto de exemplo \u2014 crédito\n\nFonte: https://example.test/foto\nLicença: https://creativecommons.org/licenses/by-sa/3.0/\n\n#postdeteste";
+    const rascunho = projetarRascunho(
+      { titulo: "Foto de exemplo", legenda: "Legenda anterior", data: null, data_confirmada: false },
+      {
+        rascunho_legenda: legenda,
+        rascunho_planejado_em: "2026-12-16T14:00:00Z",
+        rascunho_versao: 1,
+        rascunho_post_versao: 1,
+      },
+      {
+        production_status: "ready",
+        version: 1,
+        arquivo: { visibility: "internal", agency_approval_status: "not_requested", approval_status: "none" },
+        publicacoes: [],
+      },
+    );
+    const item = {
+      ...planejado("rascunho", null, { origem: "agenda", peca: null, estado: "ready" }),
+      ...rascunho,
+    };
+    const painel = painelFalso();
+    painel.grade.itens = [item];
+    mock.invoke.mockImplementation(async (_funcao: string, { body }) =>
+      body.acao === "painel" ? { data: painel, error: null } : { data: { destaques: [] }, error: null },
+    );
+
+    montar(<AbaInstagram />, { ...valorDaMesa(), clientId: "ce8704aa-c54b-4142-8cf5-048a8f714523" });
+    const modo = await screen.findByRole("tablist", { name: "Como ver o perfil" });
+    fireEvent.click(within(modo).getByRole("tab", { name: /^Simulação/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Foto de exemplo" }));
+
+    const modal = screen.getByRole("dialog");
+    expect(within(modal).getByText("Simulação: 16/12 11:00")).toBeTruthy();
+    expect(within(modal).getByText((_, node) => node?.textContent === legenda, { selector: "p" })).toBeTruthy();
+    expect(await within(modal).findAllByRole("img", { name: "Lâmina 1 de Foto de exemplo" })).toHaveLength(1);
+    expect(within(modal).queryByRole("button", { name: "Publicar em" })).toBeNull();
+    expect(semAgendamento({ ...item, peca: { id: "trabalho-interno" } })).toBe("A data deste rascunho é só para a simulação.");
+  });
+
   it("lê o painel uma vez, mostra os blocos e a coluna do cliente, e abre o bloco do caminho (?bloco=)", async () => {
     const { default: AbaInstagram } = await import("@/components/mesa/AbaInstagram");
     mock.invoke.mockImplementation(async (_f: string, { body }: any) => {

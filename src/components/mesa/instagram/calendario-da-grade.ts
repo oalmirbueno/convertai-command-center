@@ -27,6 +27,7 @@ export type ItemDoCalendario = {
   formato: string;
   origem: string;
   data: string | null;
+  rascunho?: { data: boolean } | null;
   estado?: string | null;
   peca?: { entrega_status?: unknown; id?: unknown } | Record<string, unknown> | null;
   publicacao?: { status?: unknown } | Record<string, unknown> | null;
@@ -59,6 +60,7 @@ export function semAgendamento(i: ItemDoCalendario): string | null {
   const trava = travaDoItem(i);
   if (trava) return trava;
   if (i.origem === "simulado") return "Post só da simulação: crie o post na Mesa Foto ou no Estúdio para agendar.";
+  if (i.rascunho?.data) return "A data deste rascunho é só para a simulação.";
   if (!i.peca) return "Post da Agenda sem peça do Estúdio: a data deste muda na Agenda.";
   return null;
 }
