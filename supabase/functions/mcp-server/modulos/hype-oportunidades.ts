@@ -15,7 +15,7 @@
  *
  * Idempotência: do banco, por (client_id, fonte, titulo), em qualquer semana e sob chamadas simultâneas.
  * Repetir devolve a oportunidade que já existe (ja_existia=true) e nada nela muda; por isso não há
- * idempotency_key aqui. As regras de entrada moram em _shared/hype-oportunidades.ts (as mesmas da tela).
+ * idempotency_key aqui. As regras de entrada moram em ./hype-oportunidades-regras.ts (as mesmas da tela).
  */
 
 import { z } from 'https://esm.sh/zod@3.23.8';
@@ -32,7 +32,7 @@ import {
   oportunidadeVencida,
   ROTULO_DO_DESTINO,
   TIPOS_DA_OPORTUNIDADE,
-} from '../../_shared/hype-oportunidades.ts';
+} from './hype-oportunidades-regras.ts';
 import { conferirCliente, rpcComoPessoa } from './mcp-mesas-acoes.ts';
 import { feitoPor, type RpcDaPonte } from './mcp-mesas-ponte.ts';
 import { ehRpcAusente } from './audio-instagram-regras.ts';

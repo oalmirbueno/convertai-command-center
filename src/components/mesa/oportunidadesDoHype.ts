@@ -3,14 +3,14 @@ import {
   lerOportunidade,
   oportunidadesPorSemana,
   type OportunidadeDoHype,
-} from "../../../supabase/functions/_shared/hype-oportunidades";
+} from "../../../supabase/functions/mcp-server/modulos/hype-oportunidades-regras";
 
 /**
  * Oportunidades registradas no Hype do Mês (02/12/2026, pedido do Radar pelo MCP:
  * aceleriq_mesa_hype_registrar_oportunidade). Moram na tabela mesa_hype_oportunidades, à parte da leitura
  * gerada (mesa_hypes), que o "Buscar o que está em alta agora" sobrescreve. A tela só LÊ (RLS da equipe):
  * registrar é pelo MCP. As regras (semana na segunda-feira, validade, destinos) são as de
- * supabase/functions/_shared/hype-oportunidades.ts, as mesmas do servidor.
+ * supabase/functions/mcp-server/modulos/hype-oportunidades-regras.ts, as mesmas do servidor.
  */
 
 export const chaveDasOportunidades = (clientId: string) => ["mesa", "hype-oportunidades", clientId] as const;

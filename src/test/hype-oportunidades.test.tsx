@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement as h } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Hype do Mês: oportunidades registradas (MCP 2.51.0, 02/12/2026, pedido do Radar).
- * Aqui: as regras puras (as mesmas do MCP e da tela), o contrato da SQL proposta (que NÃO é migration), o que
+ * Aqui: as regras puras (as mesmas do MCP e da tela), o contrato da SQL (a migration, igual à proposta de docs), o que
  * a visão "Da semana" mostra (inclusive em semana sem leitura gerada) e que o gerador não foi tocado.
  * O registro pelo MCP, a ACL da credencial e a leitura de legado do MCP estão no teste Deno
  * supabase/functions/mcp-server/modulos/hype-oportunidades_test.ts; o banco de verdade, em docs/mesa/HYPE-OPORTUNIDADES-teste*.sql.
@@ -60,7 +60,7 @@ import {
   ROTULO_DO_DESTINO,
   segundaDaSemanaDe,
   type OportunidadeDoHype,
-} from "../../supabase/functions/_shared/hype-oportunidades";
+} from "../../supabase/functions/mcp-server/modulos/hype-oportunidades-regras";
 
 const raiz = resolve(__dirname, "../..");
 const ler = (rel: string) => readFileSync(resolve(raiz, rel), "utf8");
@@ -128,7 +128,9 @@ describe("regras da oportunidade (as mesmas no MCP e na tela)", () => {
   });
 
   it("o arquivo de regras não importa nada (o MCP, a tela e os testes leem o mesmo)", () => {
-    const fonte = ler("supabase/functions/_shared/hype-oportunidades.ts");
+    // Mora na pasta da função (só o mcp-server usa): em _shared ele pesaria na publicação do Lovable.
+    expect(existsSync(resolve(raiz, "supabase/functions/_shared/hype-oportunidades.ts"))).toBe(false);
+    const fonte = ler("supabase/functions/mcp-server/modulos/hype-oportunidades-regras.ts");
     expect(fonte).not.toMatch(/^import /m);
     expect(fonte).not.toContain("fetch(");
   });
@@ -136,17 +138,25 @@ describe("regras da oportunidade (as mesmas no MCP e na tela)", () => {
 
 // ───────────────────────────────────────────── a SQL proposta
 
-describe("SQL proposta: só acréscimo, fora das migrations", () => {
+describe("SQL do banco: só acréscimo; a migration é a proposta, linha a linha", () => {
+  const MIGRATION = "supabase/migrations/20261202154927_mesa_hype_oportunidades.sql";
   const proposta = ler("docs/mesa/HYPE-OPORTUNIDADES-proposta.sql");
-  const sql = semComentarios(proposta);
+  const migration = ler(MIGRATION);
+  // O contrato abaixo é conferido no SQL que o workflow aplica (a migration), não na cópia de docs.
+  const sql = semComentarios(migration);
   const rollback = semComentarios(ler("docs/mesa/HYPE-OPORTUNIDADES-rollback.sql"));
 
-  it("não é migration e não mexe no histórico declarado do banco remoto", () => {
+  it("uma migration só, igual à proposta do preflight para baixo e declarada nos dois manifestos", () => {
+    expect(readdirSync(resolve(raiz, "supabase/migrations")).filter((f) => /hype_oportunidade/i.test(f))).toEqual([MIGRATION.split("/").pop()]);
+    const doPreflightParaBaixo = (texto: string) => texto.slice(texto.indexOf("-- ─── Preflight"));
+    expect(migration.indexOf("-- ─── Preflight")).toBeGreaterThan(0);
+    expect(doPreflightParaBaixo(migration)).toBe(doPreflightParaBaixo(proposta));
+    // O arquivo de docs segue sendo só a proposta comentada: quem é aplicada é a migration.
     expect(proposta).toContain("ESTE ARQUIVO NÃO É UMA MIGRATION");
-    expect(readdirSync(resolve(raiz, "supabase/migrations")).filter((f) => /hype_oportunidade/i.test(f))).toEqual([]);
-    for (const manifesto of ["supabase/production-migration-baseline.json", "supabase/migration-manifest.sha256"]) {
-      expect(ler(manifesto), manifesto).not.toContain("hype_oportunidade");
-    }
+    // Os hashes são conferidos por migration-integrity e production-migration-view; aqui, só que ela consta.
+    expect(ler("supabase/migration-manifest.sha256")).toMatch(new RegExp(`^[0-9a-f]{64}  ${MIGRATION}$`, "m"));
+    const declaradas = JSON.parse(ler("supabase/production-migration-baseline.json")).forward_migrations as Array<Record<string, string>>;
+    expect(declaradas.filter((m) => m.path === MIGRATION)).toMatchObject([{ version: "20261202154927", remote_name: "mesa_hype_oportunidades", remote_hash_mode: "supabase_cli_split" }]);
   });
 
   it("sem DROP nem TRUNCATE, na proposta e no rollback; e nada muda em mesa_hypes", () => {

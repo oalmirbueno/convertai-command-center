@@ -6,6 +6,11 @@
 -- lote próprio, com o registro nos dois manifestos (hash calculado pelo script do projeto, nunca à mão),
 -- preflight, backup restaurável e autorização explícita (AGENTS.md, "Mudança de schema").
 --
+-- 02/12/2026: esse lote existe. A migration é supabase/migrations/20261202154927_mesa_hype_oportunidades.sql,
+-- com o mesmo SQL daqui do preflight para baixo (src/test/hype-oportunidades.test.tsx trava a igualdade). Este
+-- arquivo segue como a proposta comentada e a base dos testes de banco descartável; mudar um exige mudar o outro
+-- numa migration nova, nunca editando a que já foi registrada.
+--
 -- Não foi rodado em nenhum banco, nem local. O teste que o acompanha é docs/mesa/HYPE-OPORTUNIDADES-teste.sql.
 --
 -- Pedido do Radar: registrar no Hype do Mês uma oportunidade que ele achou (assunto, fonte, validade, para

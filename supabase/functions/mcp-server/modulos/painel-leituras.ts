@@ -25,7 +25,7 @@ import {
   oportunidadeVencida,
   ROTULO_DO_DESTINO,
   type OportunidadeDoHype,
-} from '../../_shared/hype-oportunidades.ts';
+} from './hype-oportunidades-regras.ts';
 
 type Objeto = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any

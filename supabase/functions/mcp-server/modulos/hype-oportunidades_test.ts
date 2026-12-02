@@ -13,7 +13,7 @@ import {
   conferirOportunidade,
   DESTINOS_DA_OPORTUNIDADE,
   segundaDaSemanaDe,
-} from '../../_shared/hype-oportunidades.ts';
+} from './hype-oportunidades-regras.ts';
 import {
   FERRAMENTAS_DO_HYPE,
   NADA_DISPARADO,

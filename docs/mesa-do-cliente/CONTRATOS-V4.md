@@ -36,7 +36,7 @@ Pedido do Radar: registrar pelo MCP uma oportunidade achada para o cliente, vis�
 - Leitura no MCP: `aceleriq_mesa_hype` devolve o que já devolvia e, em cada semana, `oportunidades`, `total_oportunidades` e `gerada`. Semana que só tem oportunidade vem com `gerada: false`, `itens: []` e `total: 0`.
 - Leitura na tela: Mês > Radar do nicho > Da semana, bloco "Oportunidades registradas" (só leitura), também quando a semana não tem leitura gerada. Aparecem as da semana atual em diante e as da semana da leitura que está na tela.
 - O que não faz: não envia mensagem, não gera leitura nem conteúdo, não cria tarefa, não agenda, não publica.
-- Banco: a SQL é uma **proposta** em `docs/mesa/HYPE-OPORTUNIDADES-proposta.sql` (com rollback lógico e testes ao lado). Não está em `supabase/migrations` nem nos manifestos. Enquanto não for aplicada num lote autorizado, a escrita responde `aguardando_migracao` e as leituras seguem como antes.
+- Banco: a SQL é uma **proposta** em `docs/mesa/HYPE-OPORTUNIDADES-proposta.sql` (com rollback lógico e testes ao lado). A migration incremental é `supabase/migrations/20261202154927_mesa_hype_oportunidades.sql` (o mesmo SQL do preflight para baixo, registrada nos manifestos; aplicação só pelo workflow forward-only autorizado). Enquanto não for aplicada, a escrita responde `aguardando_migracao` e as leituras seguem como antes.
 
 ## Referências da campanha
 

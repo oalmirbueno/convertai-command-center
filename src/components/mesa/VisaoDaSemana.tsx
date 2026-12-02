@@ -11,7 +11,7 @@ import { juntadoDaLeitura, podeJuntar, type ItemJuntado } from "./hypeETrending"
 import { chaves, dominioDoLink, linkSeguro, mensagemDoHype, partesDoPedido, pedidoLivre, periodoCurto, ROTULO_DA_JANELA, type Hype, type HypesDaSemana } from "./mesaV4Api";
 import type { ItemDoTrendy } from "./trendy";
 import OportunidadesRegistradas from "./OportunidadesRegistradas";
-import type { OportunidadeDoHype } from "../../../supabase/functions/_shared/hype-oportunidades";
+import type { OportunidadeDoHype } from "../../../supabase/functions/mcp-server/modulos/hype-oportunidades-regras";
 
 /**
  * "Da semana" (21/10/2026, dono: "voltar também como era antes o hype, que era um modelo que funcionava bem"):

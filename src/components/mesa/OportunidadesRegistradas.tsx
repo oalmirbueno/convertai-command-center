@@ -6,7 +6,7 @@ import {
   oportunidadeVencida,
   ROTULO_DO_DESTINO,
   type OportunidadeDoHype,
-} from "../../../supabase/functions/_shared/hype-oportunidades";
+} from "../../../supabase/functions/mcp-server/modulos/hype-oportunidades-regras";
 
 /**
  * "Oportunidades registradas" na visão Da semana do Radar do nicho (02/12/2026): o que os agentes registraram
@@ -74,7 +74,7 @@ export default function OportunidadesRegistradas({
         <Lightbulb className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
         Oportunidades registradas
       </h3>
-      <p className={texto.auxiliar}>Registradas pelos agentes, com a fonte e a validade. Ficam guardadas mesmo quando a leitura da semana é refeita.</p>
+      <p className={texto.auxiliar}>Com fonte e validade. O histórico fica disponível.</p>
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
         {visiveis.map((o) => <CartaoDaOportunidade key={o.id} o={o} semanaAtual={semanaAtual} hoje={hoje} />)}
       </div>
