@@ -101,3 +101,5 @@ automática, envio para cliente. Nenhuma dessas será exposta por MCP.
   `context`.
 - `aceleriq_list_tasks` usa `status` e `only_open`.
 - Toda escrita idempotente usa `idempotency_key`.
+
+A prévia local confirmou a cor da capa armazenada e a recusa de acesso a outro cliente. Para liberar essa leitura no MCP, publique a função `mesa-instagram` antes de `mcp-server`.
