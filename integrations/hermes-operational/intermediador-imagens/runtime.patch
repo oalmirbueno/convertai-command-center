@@ -1,0 +1,183 @@
+--- a/bridge.js
++++ b/bridge.js
+@@ -26,0 +27 @@
++import {criarIntermediadorImagem, ROTA as ROTA_IMAGEM, CAPACIDADE as CAPACIDADE_IMAGEM} from './intermediador-imagem.mjs';
+@@ -828,0 +830,12 @@
++// Imagem autorizada do Intermediador: desligada por padrão (ver intermediador-imagem.mjs).
++const imagens = criarIntermediadorImagem({
++  env: process.env,
++  pilot,
++  getSock: () => sock,
++  conectado: () => connectionState === 'connected',
++  enfileirar: enqueueSend,
++  aoEnviar: (sent) => { trackSentMessageId(sent); messageStore.remember(sent); },
++  timeoutMs: SEND_TIMEOUT_MS,
++});
++if (imagens.ativo) pilot.imagemAutorizada = imagens.corpoAceito;
++
+@@ -838 +851 @@
+-  if (req.method === 'POST' && !['/send','/send-voice','/send-reference','/messages/ack'].includes(req.path)) return res.status(403).json({error:'restricted pilot'});
++  if (req.method === 'POST' && !['/send','/send-voice','/send-reference','/messages/ack',...(imagens.ativo ? [ROTA_IMAGEM] : [])].includes(req.path)) return res.status(403).json({error:'restricted pilot'});
+@@ -973,0 +987,2 @@
++// Uma imagem aprovada, com prova assinada, só a grupo opt-in. /send-media continua bloqueado.
++if (imagens.ativo) app.post(ROTA_IMAGEM, imagens.tratar);
+@@ -1199 +1214 @@
+-    capabilities: { outboundMentions: true },
++    capabilities: { outboundMentions: true, ...(imagens.ativo ? { [CAPACIDADE_IMAGEM]: true } : {}) },
+--- a/pilot_guard.mjs
++++ b/pilot_guard.mjs
+@@ -99 +99 @@
+- middleware(getSocket){return (req,res,next)=>{if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return res.status(403).json({error:'loopback required'});if(!this.authenticate(req.headers.authorization))return res.status(401).json({error:'unauthorized'});if(req.path==='/read')return res.status(403).json({error:'read receipts disabled'});if(req.path.startsWith('/chat/')){try{this.assertDestination(decodeURIComponent(req.path.slice(6)));}catch{return res.status(403).json({error:'owner only'});}}if(req.method==='POST'&&!['/messages/ack'].includes(req.path)){try{this.assertSender(getSocket());const chatId=req.body?.chatId;if(req.path==='/send'&&this.isAllowedGroup(chatId)){if(req.body?.replyTo)throw Error('guard: group accepts plain text only');if((req.body?.mentions||[]).length)assertGroupMentions(req.body.mentions,req.body?.message);}else{this.assertDestination(chatId);for(const id of req.body?.mentions||[])this.assertDestination(id);}}catch(e){return res.status(403).json({error:e.message});}}next();};}
++ middleware(getSocket){return (req,res,next)=>{if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return res.status(403).json({error:'loopback required'});if(!this.authenticate(req.headers.authorization))return res.status(401).json({error:'unauthorized'});if(req.path==='/read')return res.status(403).json({error:'read receipts disabled'});if(req.path.startsWith('/chat/')){try{this.assertDestination(decodeURIComponent(req.path.slice(6)));}catch{return res.status(403).json({error:'owner only'});}}if(req.method==='POST'&&!['/messages/ack'].includes(req.path)){try{this.assertSender(getSocket());const chatId=req.body?.chatId;if(req.path==='/send'&&this.isAllowedGroup(chatId)){if(req.body?.replyTo)throw Error('guard: group accepts plain text only');if((req.body?.mentions||[]).length)assertGroupMentions(req.body.mentions,req.body?.message);}else if(req.path==='/intermediador/send-image'){if(this.imagemAutorizada?.(req.body)!==true)throw Error('guard: image destination denied');}else{this.assertDestination(chatId);for(const id of req.body?.mentions||[])this.assertDestination(id);}}catch(e){return res.status(403).json({error:e.message});}}next();};}
+--- a/intermediador.mjs
++++ b/intermediador.mjs
+@@ -37,0 +38,4 @@
++// Imagem autorizada (imagem_v1): desligada por padrão. Só no modo "grupos", com opt-in aqui e na ponte.
++export const ROTA_IMAGEM = '/intermediador/send-image';
++const IMAGENS_LIGADAS = process.env.INTERMEDIADOR_IMAGENS_ENABLED === '1';
++const IMAGENS_GRUPOS = process.env.INTERMEDIADOR_IMAGENS_GRUPOS; // a mesma lista da ponte
+@@ -89,0 +94,72 @@
++/** O que este processo anuncia ao painel. */
++export function capacidadesDaRodada({ modo, ligado, saude }) {
++  return modo === 'grupos' && ligado === true && saude?.status === 'connected' && saude?.capabilities?.imagem_v1 === true ? ['imagem_v1'] : [];
++}
++/** Passou a folga desde o último envio automático neste grupo? A mesma conta vale para o anúncio e para o plano. */
++export function folgaCumprida(nome, outros, agora) {
++  return agora - (outros.get(nome) || 0) >= FOLGA_DE_OUTRO_ENVIO_MS;
++}
++/** INTERMEDIADOR_IMAGENS_GRUPOS com as mesmas regras da ponte. Um item inválido invalida a lista toda (conjunto vazio). */
++export function gruposLiberados(valor, grupos) {
++  const ids = String(valor || '').split(',').map((s) => s.trim());
++  const ok = new Set(ids).size === ids.length && ids.every((id) => {
++    const g = /^\d{10,30}@g\.us$/.test(id) ? grupos.get(id) : null;
++    return !!g && !!g.nome.trim() && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(g.client_id);
++  });
++  return new Set(ok ? ids : []);
++}
++/** Grupos que podem receber imagem agora: JID de grupo, com cliente, com a folga cumprida e liberado na variável. */
++export function gruposDaImagem({ grupos, outros, agora, liberados }) {
++  const opcao = gruposLiberados(liberados, grupos);
++  return [...grupos].filter(([jid, g]) => /^\d{10,30}@g\.us$/.test(jid) && !!g.client_id.trim() && folgaCumprida(g.nome, outros, agora))
++    .map(([jid]) => jid).filter((jid) => opcao.has(jid));
++}
++/** O pedido da rodada. Sem capacidade ou sem grupo disponível, é igual ao de sempre. */
++export function argumentosDaRodada({ operador, modo, capacidades, disponiveis }) {
++  const base = { operator: operador, modo };
++  return capacidades.includes('imagem_v1') && disponiveis.length
++    ? Object.assign(base, { capacidades, grupos_imagem_disponiveis: disponiveis }) : base;
++}
++/** Endereço da ponte para a via de imagem: só http em loopback, sem usuário, senha, caminho ou busca. Senão null. */
++export function urlDaImagem(base, rota) {
++  try {
++    if (typeof base !== 'string' || /[@?#\\\s]/.test(base)) return null;
++    const u = new URL(base);
++    if (u.protocol !== 'http:' || u.username || u.password || u.pathname !== '/') return null;
++    return ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) ? u.origin + rota : null;
++  } catch { return null; }
++}
++/** Imagem primeiro (a prova vence em menos de 1 minuto); dentro de cada tipo a ordem do painel não muda. */
++export function ordenarEnvios(envios) {
++  const lista = envios || [];
++  return [...lista.filter(temAnexo), ...lista.filter((e) => !temAnexo(e))];
++}
++/** As escritas da reserva desta rodada. Com imagem a enviar, nenhuma: ficam pendentes no painel para a próxima. */
++export function escritasDaRodada(rodada, imagens) {
++  if (imagens === true && (rodada.envios || []).some(temAnexo)) return [];
++  return (rodada.escritas || []).slice(0, ESCRITAS_POR_RODADA);
++}
++export function temAnexo(envio) { return envio.anexo !== undefined && envio.anexo !== null; }
++/** Confere a prova com o envio e o grupo. A assinatura e o arquivo quem confere é a ponte. Devolve os claims ou null. */
++export function claimsDoAnexo(envio, grupos) {
++  try {
++    const { prova } = envio.anexo;
++    if (Object.keys(envio.anexo).join() !== 'prova' || typeof prova !== 'string' || prova.length > 16384) return null;
++    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(prova) || (envio.mencoes || []).length) return null;
++    const c = JSON.parse(Buffer.from(prova.split('.')[0], 'base64url').toString('utf8'));
++    const g = grupos.get(String(envio.chat_id || ''));
++    return c.v === 1 && c.envio_id === envio.envio_id && c.group_id === envio.chat_id && c.grupo_nome === envio.grupo_nome
++      && !!g && !!g.client_id && g.client_id === envio.client_id && c.client_id === envio.client_id && g.nome === c.grupo_nome
++      && Number.isSafeInteger(c.exp) ? c : null;
++  } catch { return null; }
++}
++/** O que vai para a ponte. Com anexo é só {chatId, prova}: nunca a legenda solta, nunca ao dono. */
++export function corposDoEnvio(plano, envio) {
++  if (temAnexo(envio)) {
++    if (plano.acao !== 'grupo' || plano.imagem !== true) throw new Error('anexo fora do plano de grupo');
++    return [{ chatId: envio.chat_id, prova: envio.anexo.prova }];
++  }
++  return plano.acao === 'grupo'
++    ? partesDoEnvio(envio).map((x) => Object.assign({ chatId: envio.chat_id }, x))
++    : [{ chatId: DONO, message: textoDaPrevia(envio) }];
++}
+@@ -91 +167 @@
+-export function planoDoEnvio(envio, { modo: modoGeral, clientesReais, grupos, diario, outros, agora }) {
++export function planoDoEnvio(envio, { modo: modoGeral, clientesReais, grupos, diario, outros, agora, imagens = false }) {
+@@ -97,0 +174,7 @@
++  if (temAnexo(envio)) {
++    if (modoGeral !== 'grupos' || envio.destino !== 'grupo') return { acao: 'pular', motivo: 'anexo_so_no_grupo' };
++    if (imagens !== true) return { acao: 'pular', motivo: 'anexo_sem_suporte' };
++    const c = claimsDoAnexo(envio, grupos);
++    if (!c) return { acao: 'pular', motivo: 'anexo_invalido' };
++    if (c.exp <= agora) return { acao: 'esperar', motivo: 'prova_vencida' };
++  }
+@@ -100,4 +183,3 @@
+-    const outro = outros.get(envio.grupo_nome) || 0;
+-    if (agora - outro < FOLGA_DE_OUTRO_ENVIO_MS) return { acao: 'esperar', motivo: 'outro_envio_recente' };
+-  }
+-  return { acao: 'grupo' };
++    if (!folgaCumprida(envio.grupo_nome, outros, agora)) return { acao: 'esperar', motivo: 'outro_envio_recente' };
++  }
++  return temAnexo(envio) ? { acao: 'grupo', imagem: true } : { acao: 'grupo' };
+@@ -176,2 +258,14 @@
+-async function ponte(token, corpo) {
+-  const r = await fetch(PONTE + '/send', { method: 'POST', signal: AbortSignal.timeout(75000),
++export async function saudeDaPonte(token, base = PONTE, buscar = fetch) {
++  const url = urlDaImagem(base, '/health');
++  if (!url) return null;
++  try {
++    const r = await buscar(url, { redirect: 'error', signal: AbortSignal.timeout(5000), headers: { authorization: 'Bearer ' + token } });
++    return r.ok ? await r.json() : null;
++  } catch { return null; }
++}
++export async function ponte(token, corpo, rota = '/send', base = PONTE, buscar = fetch) {
++  const daImagem = rota === ROTA_IMAGEM;
++  const url = daImagem ? urlDaImagem(base, rota) : base + rota;
++  // Nada foi chamado, então conta como "nada saiu".
++  if (!url) { const e = new Error('ponte da imagem fora do loopback'); e.status = 403; throw e; }
++  const r = await buscar(url, { method: 'POST', signal: AbortSignal.timeout(75000), ...(daImagem ? { redirect: 'error' } : {}),
+@@ -180,0 +275,2 @@
++  // Imagem sem id confirmado é resultado incerto (sem status, então nunca conta como "nada saiu").
++  if (daImagem && (typeof j.messageId !== 'string' || !j.messageId)) throw new Error('ponte sem messageId da imagem');
+@@ -198 +294,9 @@
+-  let rodada = await mcp(chave, 'aceleriq_intermediador_rodada', { operator: OPERADOR, modo: MODO });
++  // A ponte é consultada antes de cada rodada: a reserva pode demorar minutos.
++  const pedidoDaRodada = async () => {
++    const capacidades = MODO === 'grupos' && IMAGENS_LIGADAS
++      ? capacidadesDaRodada({ modo: MODO, ligado: IMAGENS_LIGADAS, saude: await saudeDaPonte(token) }) : [];
++    return argumentosDaRodada({ operador: OPERADOR, modo: MODO, capacidades, disponiveis: gruposDaImagem({ grupos, outros, agora: Date.now(), liberados: IMAGENS_GRUPOS }) });
++  };
++  let pedido = await pedidoDaRodada();
++  let imagens = !!pedido.capacidades;
++  let rodada = await mcp(chave, 'aceleriq_intermediador_rodada', pedido);
+@@ -202 +306 @@
+-  for (const w of (rodada.escritas || []).slice(0, ESCRITAS_POR_RODADA)) {
++  for (const w of escritasDaRodada(rodada, imagens)) {
+@@ -210 +314,3 @@
+-    const segunda = await mcp(chave, 'aceleriq_intermediador_rodada', { operator: OPERADOR, modo: MODO });
++    pedido = await pedidoDaRodada();
++    imagens = !!pedido.capacidades;
++    const segunda = await mcp(chave, 'aceleriq_intermediador_rodada', pedido);
+@@ -215 +321 @@
+-  for (const envio of rodada.envios || []) {
++  for (const envio of ordenarEnvios(rodada.envios)) {
+@@ -217 +323 @@
+-    const plano = planoDoEnvio(envio, { modo: MODO, clientesReais: CLIENTES_REAIS, grupos, diario, outros, agora: Date.now() });
++    const plano = planoDoEnvio(envio, { modo: MODO, clientesReais: CLIENTES_REAIS, grupos, diario, outros, agora: Date.now(), imagens });
+@@ -226,3 +332 @@
+-    const corpos = plano.acao === 'grupo'
+-      ? partesDoEnvio(envio).map((x) => Object.assign({ chatId: envio.chat_id }, x))
+-      : [{ chatId: DONO, message: textoDaPrevia(envio) }];
++    const corpos = corposDoEnvio(plano, envio);
+@@ -235 +339 @@
+-        r = await ponte(token, corpo);
++        r = await ponte(token, corpo, plano.imagem === true ? ROTA_IMAGEM : '/send');

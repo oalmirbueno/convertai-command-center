@@ -16,7 +16,7 @@
 
 import { z } from 'https://esm.sh/zod@3.23.8';
 import type { ToolDefinition } from '../../_shared/mcp-tools.ts';
-import { assertClientAccess, type AuthContext } from '../../_shared/mcp-auth.ts';
+import { assertClientAccess, type AuthContext, canAccessClient } from '../../_shared/mcp-auth.ts';
 import { db } from './aceleriq-read-services.ts';
 import { jevPerguntar, type PerguntaJev, probabilidadeNoul, type ResultadoJev } from '../../_shared/jev.ts';
 import { ErroDaFerramenta } from './robustez.ts';
@@ -54,6 +54,12 @@ import {
   CORTE_DO_FATO, ESPERA_DEPOIS_DA_MARCACAO_MS, intencaoEfetiva, JANELA_DE_ANOTAR_MS, JANELA_DE_RESPOSTA_MS, lerIntencao, lerPlano, MARCAS_DO_ASSISTENTE,
   pedidoAoPlanejador, perguntasDaMencao, perguntasDosFatos, semMarca,
 } from './intermediador-mencoes.ts';
+import {
+  type AnexoDoAssunto, type AprovacaoDaImagem, type ArquivoDaImagem, assinarProva, baixarComTeto, type Conferencia, conferirImagem, configDoAmbiente,
+  ESPERA_DO_ACK_DA_IMAGEM_MS, ESPERA_DO_DESPACHO_DA_IMAGEM_MS, imagemElegivel, ImagemGrandeDemais, imagensConfiguradas, JID_DE_GRUPO, legendaComTruque,
+  MAXIMO_DE_GRUPOS_DISPONIVEIS, type PortaDeImagens,
+  problemaDaAprovacao, VALIDADE_DA_PROVA_MS, VALIDADE_DO_LINK_S,
+} from './intermediador-imagem.ts';
 
 export const SLUG_DO_INTERMEDIADOR = 'intermediador';
 export const ESPERA_O_CLIENTE_TERMINAR_MS = 90_000;
@@ -95,6 +101,9 @@ export interface Assunto {
   resposta: Record<string, unknown> | null; motivo: string | null; devolvido_em: string | null; fechado_em: string | null;
   criado_em: string;
   consulta?: Consulta | null;
+  /** Imagem com legenda (a legenda é a própria pergunta, exata). Nulo em pedido de texto. */
+  anexo?: AnexoDoAssunto | null;
+  anexo_aprovacao_id?: string | null;
 }
 export interface Envio {
   id: string; assunto_id: string | null; tipo: string; destino: 'grupo' | 'dono'; texto: string; texto_previa: string;
@@ -103,6 +112,13 @@ export interface Envio {
   mencao_id?: string | null; client_id?: string | null; group_id?: string | null; grupo_nome?: string | null;
   /** Ids de cada parte de uma mensagem picada. */
   message_ids?: string[];
+  /** Imagem: quando foi entregue ao processo (uma vez só). */
+  despachado_em?: string | null;
+}
+/** O que a rodada entrega ao VPS. `anexo` só existe em envio de imagem já autorizado. */
+export interface EnvioParaOVps {
+  envio_id: string; tipo: string; destino: 'grupo' | 'dono'; client_id: string | null; chat_id: string | null; grupo_nome: string;
+  texto: string; texto_previa: string; mencoes: string[]; criado_em: string; anexo?: { prova: string };
 }
 export interface MsgMencao extends MsgGrupo { client_id: string; group_id: string; rotulo: string }
 export interface Mencao {
@@ -115,9 +131,12 @@ export interface MsgGrupo {
   texto: string | null; transcricao: string | null; transcricao_status: string | null; descricao_midia: string | null;
   resposta_a: string | null; occurred_at: string; received_at: string;
 }
-type NovoAssunto = Pick<Assunto, 'client_id' | 'group_id' | 'grupo_nome' | 'tema' | 'pergunta' | 'para_que' | 'contexto' | 'marcar_numero' | 'marcar_nome' | 'marcar_numeros' | 'marcar_nomes' | 'o_que_conta' | 'pode_perguntar_de_volta' | 'prazo_horas' | 'pedido_por' | 'responder_para' | 'idempotency_key'>;
+type NovoAssunto = Pick<Assunto, 'client_id' | 'group_id' | 'grupo_nome' | 'tema' | 'pergunta' | 'para_que' | 'contexto' | 'marcar_numero' | 'marcar_nome' | 'marcar_numeros' | 'marcar_nomes' | 'o_que_conta' | 'pode_perguntar_de_volta' | 'prazo_horas' | 'pedido_por' | 'responder_para' | 'idempotency_key'>
+  & Partial<Pick<Assunto, 'anexo' | 'anexo_aprovacao_id'>>;
 
 export interface PortaDoIntermediador {
+  /** Imagem com legenda. Sem esta porta, o recurso não existe. */
+  imagens?: PortaDeImagens;
   agora(): number;
   quemChama(ctx: AuthContext, operator?: string): Promise<{ slug: string; grau: string }>;
   operadorExiste(slug: string): Promise<boolean>;
@@ -168,8 +187,9 @@ export interface PortaDoIntermediador {
 
 // ─── A porta para o banco ───────────────────────────────────────
 
-const COL_ASSUNTO = 'id, client_id, group_id, grupo_nome, tema, pergunta, para_que, contexto, marcar_numero, marcar_nome, marcar_numeros, marcar_nomes, o_que_conta, pode_perguntar_de_volta, prazo_horas, pedido_por, responder_para, idempotency_key, estado, pergunta_msg_id, perguntado_em, vence_em, lido_ate, envios_ao_cliente, perguntou_de_volta, itens, ouvidas, resposta, motivo, devolvido_em, fechado_em, criado_em, consulta';
-const COL_ENVIO = 'id, assunto_id, tipo, destino, texto, texto_previa, mencoes, estado, message_id, criado_em, feito_em, mencao_id, client_id, group_id, grupo_nome, message_ids';
+const COL_ASSUNTO = 'id, client_id, group_id, grupo_nome, tema, pergunta, para_que, contexto, marcar_numero, marcar_nome, marcar_numeros, marcar_nomes, o_que_conta, pode_perguntar_de_volta, prazo_horas, pedido_por, responder_para, idempotency_key, estado, pergunta_msg_id, perguntado_em, vence_em, lido_ate, envios_ao_cliente, perguntou_de_volta, itens, ouvidas, resposta, motivo, devolvido_em, fechado_em, criado_em, consulta, anexo, anexo_aprovacao_id';
+const COL_ENVIO = 'id, assunto_id, tipo, destino, texto, texto_previa, mencoes, estado, message_id, criado_em, feito_em, mencao_id, client_id, group_id, grupo_nome, message_ids, despachado_em';
+const COL_ARQUIVO = 'id, client_id, status, archived_at, visibility, sensitivity, agency_approval_status, mime_type, size_bytes, sha256, version, storage_bucket, storage_path';
 
 function falhou(onde: string, error: { code?: string; message?: string } | null): never {
   console.error('[mcp intermediador]', onde, { code: error?.code });
@@ -179,10 +199,67 @@ function falhou(onde: string, error: { code?: string; message?: string } | null)
   throw new ErroDaFerramenta('falha_no_banco', `O Intermediador não respondeu agora (${onde}).`, 'Tente de novo em instantes.', true);
 }
 
+/** Leituras da imagem no banco e no Storage. Toda falha de leitura é lançada (passageira), sem detalhe do Storage. */
+function portaDeImagensDoBanco(b: ReturnType<typeof db>): PortaDeImagens {
+  return {
+    config: configDoAmbiente,
+    async aprovacao(id) {
+      const { data, error } = await b.rpc('intermediador_aprovacao_da_imagem', { p_aprovacao_id: id });
+      if (error) falhou('aprovação da imagem', error);
+      return (data as AprovacaoDaImagem | null) ?? null;
+    },
+    async arquivo(id) {
+      const { data, error } = await b.from('files').select(COL_ARQUIVO).eq('id', id).maybeSingle();
+      if (error) falhou('arquivo da imagem', error);
+      if (!data) return null;
+      const f = data as unknown as Omit<ArquivoDaImagem, 'tem_revisao' | 'donos_do_objeto'>;
+      const [revisao, donos] = await Promise.all([
+        b.from('files').select('id').eq('revision_of_file_id', id).is('archived_at', null).limit(1),
+        b.from('files').select('id, client_id').eq('storage_bucket', f.storage_bucket ?? '').eq('storage_path', f.storage_path ?? '').limit(2),
+      ]);
+      if (revisao.error) falhou('versão da imagem', revisao.error);
+      if (donos.error) falhou('objeto da imagem', donos.error);
+      return {
+        ...f, size_bytes: f.size_bytes === null ? null : Number(f.size_bytes),
+        tem_revisao: (revisao.data ?? []).length > 0, donos_do_objeto: (donos.data ?? []) as { id: string; client_id: string }[],
+      };
+    },
+    async bytes(bucket, caminho) {
+      // Nunca .download(): a leitura tem teto e tempo limite, e o link só vive aqui dentro.
+      const { data, error } = await b.storage.from(bucket).createSignedUrl(caminho, VALIDADE_DO_LINK_S);
+      if (error || !data?.signedUrl) falhou('bytes da imagem', null);
+      try {
+        return await baixarComTeto(data.signedUrl);
+      } catch (err) {
+        if (err instanceof ImagemGrandeDemais) throw err;
+        return falhou('bytes da imagem', null);
+      }
+    },
+    async assinar(bucket, caminho, segundos) {
+      const { data, error } = await b.storage.from(bucket).createSignedUrl(caminho, segundos);
+      if (error || !data?.signedUrl) falhou('link da imagem', null);
+      return data.signedUrl;
+    },
+    async reivindicar(envioId, em) {
+      const { data, error } = await b.from('intermediador_envios').update({ despachado_em: em })
+        .eq('id', envioId).eq('estado', 'pendente').is('despachado_em', null).select('id').maybeSingle();
+      if (error) falhou('despacho da imagem', error);
+      return !!data;
+    },
+    async marcarExecutada(p) {
+      const { error } = await b.rpc('operator_ordem_executada', {
+        _operator_slug: p.operador, _approval_id: p.aprovacaoId, _evidence: `Imagem enviada no grupo do cliente (mensagem ${p.messageId}).`, _run_key: `intermediador:${p.envioId}`,
+      });
+      if (error) falhou('fechar a ordem', error);
+    },
+  };
+}
+
 export function portaDoBanco(): PortaDoIntermediador {
   const b = db();
   const esc = portaDoEscritorio();
   return {
+    imagens: portaDeImagensDoBanco(b),
     agora: () => Date.now(),
     async quemChama(ctx, operator) {
       const eu = await quemChamaNoEscritorio(ctx, operator, esc);
@@ -230,6 +307,8 @@ export function portaDoBanco(): PortaDoIntermediador {
     },
     async criarAssunto(a) {
       const { data, error } = await b.from('intermediador_assuntos').insert(a).select(COL_ASSUNTO).single();
+      // Com imagem, a repetição é a chave do pedido ou a aprovação (índice único): quem chama separa as duas.
+      if (error?.code === '23505' && a.anexo) throw aprovacaoJaUsada();
       if (error) falhou('criar assunto', error);
       return data as Assunto;
     },
@@ -422,6 +501,7 @@ export function portaDoBanco(): PortaDoIntermediador {
 
 const erroDeEntrada = (e: z.ZodError) =>
   new ErroDaFerramenta('entrada_invalida', `Entrada inválida: ${e.issues.map((i) => `${i.path.join('.') || '(raiz)'}: ${i.message}`).join('; ')}`, null, false);
+const aprovacaoJaUsada = () => new ErroDaFerramenta('aprovacao_ja_usada', 'Esta aprovação já abriu um envio de imagem. Cada aprovação vale uma vez.', 'Peça outra aprovação ao dono.', false);
 const iso = (ms: number) => new Date(ms).toISOString();
 const ehAdmin = (ctx: AuthContext) => ctx.scopes.includes('admin');
 const primeiroNome = (n: string | null) => (n ?? '').trim().split(/\s+/)[0] || 'a pessoa marcada';
@@ -460,6 +540,7 @@ async function ultimoResultado(porta: PortaDoIntermediador, clientId: string, me
 export function mostrarAssunto(a: Assunto) {
   return {
     assunto_id: a.id, estado: a.estado, client_id: a.client_id, grupo: a.grupo_nome, tema: a.tema, pergunta: a.pergunta,
+    ...(a.anexo ? { com_imagem: true } : {}),
     marcado: marcadosDe(a).map((p) => primeiroNome(p.nome)).join(', '), o_que_conta: a.o_que_conta, pedido_por: a.pedido_por, responder_para: a.responder_para,
     perguntado_em: a.perguntado_em, vence_em: a.vence_em, mensagens_ao_cliente: a.envios_ao_cliente,
     ouvidas: a.ouvidas.map((o) => ({ como: o.como, tipo: o.tipo, texto: o.texto, em: o.em })),
@@ -487,6 +568,9 @@ function textoDaDevolucao(a: Assunto, r: ReturnType<typeof respostaEstruturada>)
   };
   const linhas = [r.estado === 'previa'
     ? `${a.grupo_nome}: em prévia, a pergunta sobre "${a.tema}" foi só ao WhatsApp do Almir; nada saiu no grupo.`
+    : a.anexo && r.estado === 'cancelado' ? `${a.grupo_nome}: a imagem sobre "${a.tema}" não foi enviada.`
+    : a.anexo && r.estado === 'vencido' && !a.perguntado_em ? `${a.grupo_nome}: a imagem sobre "${a.tema}" venceu na fila e não foi enviada.`
+    : a.anexo && r.estado === 'precisa_do_almir' && !a.perguntado_em ? `${a.grupo_nome}: não deu para confirmar se a imagem sobre "${a.tema}" saiu.`
     : `${a.grupo_nome}: o cliente ${titulo[r.estado] ?? r.estado} sobre "${a.tema}".`];
   if (r.o_que_o_cliente_disse.length) linhas.push('', 'O que disse:', ...r.o_que_o_cliente_disse.map((o) => `- ${o.texto}`));
   if (r.o_que_o_cliente_disse.length) linhas.push('', 'Itens:', ...r.itens.map((i) => `- ${i.item}: ${i.coberto ? 'respondido' : 'faltou'}${i.nota === null ? '' : ` (${virgula(i.nota)})`}`));
@@ -510,7 +594,36 @@ const pedirSchema = z.object({
   prazo_horas: z.number().int().min(2).max(72).optional(),
   responder_para: z.string().max(40).optional(),
   idempotency_key: z.string().min(8).max(128),
+  anexo: z.object({ arquivo_id: z.string().regex(UUID), aprovacao_id: z.string().regex(UUID) }).strict().optional(),
 }).strict();
+
+/** A legenda passa pela mesma conferência do texto (código e Jev), sem ser reescrita. */
+async function conferirLegenda(porta: PortaDoIntermediador, d: z.infer<typeof pedirSchema>, groupId: string) {
+  const recusar = (motivo: string) => new ErroDaFerramenta('legenda_recusada', `A legenda não pode sair assim: ${motivo}.`, 'Ajuste a legenda e peça outra aprovação ao dono.', false);
+  if (legendaComTruque(d.pergunta)) throw recusar('tem menção, marcador ou caractere invisível');
+  const limpo = limparTexto(d.pergunta, 'pergunta');
+  if (limpo.problema) throw recusar(limpo.problema);
+  let problema: string | null;
+  try {
+    const [c, recentes] = await Promise.all([porta.contextoDoCliente(d.client_id), porta.mensagens(groupId, iso(porta.agora() - 3 * 86_400_000))]);
+    const conversa = recentes.slice(-14).map((m) => `${m.papel === 'bot' ? 'Aceleriq' : String(m.papel ?? '').startsWith('agencia') ? 'Almir (agência)' : 'cliente'}: ${conteudoDe(m).slice(0, 280)}`);
+    const q = perguntasDoTexto('pergunta', d.o_que_conta);
+    const r = await porta.jev({
+      mensagem: d.pergunta, mensagens_em_sequencia: [d.pergunta], contexto: c.dossie ?? '', conversa_recente: conversa,
+      pedido: { tema: d.tema, pergunta: d.pergunta, para_que: d.para_que ?? null, contexto_do_agente: d.contexto ?? null, pontos: d.o_que_conta },
+    }, q);
+    problema = problemaDoTexto(Object.fromEntries(Object.keys(q).map((k) => [k, probabilidadeNoul(r.answers[k]) ?? (k === 'promete' ? 1 : 0)])));
+  } catch {
+    throw new ErroDaFerramenta('conferencia_indisponivel', 'Não deu para conferir a legenda agora. Nada foi aberto.', 'Tente de novo em instantes.', true);
+  }
+  if (problema) throw recusar(problema);
+}
+
+/** O que a aprovação precisa dizer para este assunto (usado no despacho). */
+const esperadoDoAssunto = (a: Assunto) => ({
+  aprovacao_id: a.anexo_aprovacao_id ?? '', operador: a.pedido_por, client_id: a.client_id, group_id: a.group_id,
+  arquivo_id: a.anexo?.arquivo_id ?? '', legenda: a.pergunta, idempotency_key: a.idempotency_key, ...(a.anexo ? { anexo: a.anexo } : {}),
+});
 
 export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta: PortaDoIntermediador = portaDoBanco()) {
   const p = pedirSchema.safeParse(input ?? {});
@@ -520,7 +633,14 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
   assertClientAccess(ctx, d.client_id);
 
   const ja = await porta.assuntoPorChave(d.idempotency_key);
-  if (ja) return { ok: true, repetido: true, ...mostrarAssunto(ja), aviso: 'Este pedido já existia com a mesma idempotency_key. Nada novo foi aberto.' };
+  const repetido = (x: Assunto) => ({ ok: true, repetido: true, ...mostrarAssunto(x), aviso: 'Este pedido já existia com a mesma idempotency_key. Nada novo foi aberto.' });
+  const mesmaImagem = (x: Assunto) => x.client_id === d.client_id && x.pergunta === d.pergunta && x.anexo_aprovacao_id === d.anexo?.aprovacao_id && x.anexo?.arquivo_id === d.anexo?.arquivo_id;
+  if (ja && d.anexo && !mesmaImagem(ja)) throw new ErroDaFerramenta('conflito_de_chave', 'Esta idempotency_key já é de outro pedido. Nada foi aberto.', null, false);
+  if (ja) return repetido(ja);
+
+  if (d.anexo && !imagensConfiguradas(porta.imagens)) {
+    throw new ErroDaFerramenta('imagem_desligada', 'O envio de imagem pelo Intermediador está desligado. Nada foi aberto.', 'O pedido só de texto continua funcionando, sem anexo.', false);
+  }
 
   if (d.contexto && pareceTerSegredo(d.contexto)) throw new ErroDaFerramenta('tem_segredo', 'O contexto parece ter senha, token ou chave. Nada foi aberto.', null, false);
   for (const t of [d.tema, d.pergunta, d.para_que ?? '', ...d.o_que_conta].filter(Boolean)) {
@@ -551,6 +671,18 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
       nomes.length ? `Quem fala no grupo: ${nomes.join(', ')}. Use marcar com um desses nomes, ou "dono".` : 'Sem pessoa conhecida não dá para marcar ninguém.', false);
   }
 
+  // Imagem: a aprovação do dono, o arquivo e os bytes são conferidos antes de abrir (e de novo no despacho).
+  let imagem: Extract<Conferencia, { ok: true }> | null = null;
+  if (d.anexo && porta.imagens) {
+    const c = await conferirImagem(porta.imagens, {
+      aprovacao_id: d.anexo.aprovacao_id, operador: eu.slug, client_id: d.client_id, group_id: grupo.group_id,
+      arquivo_id: d.anexo.arquivo_id, legenda: d.pergunta, idempotency_key: d.idempotency_key,
+    }, porta.agora());
+    if (!c.ok) throw new ErroDaFerramenta(c.motivo, `A imagem não pode ser enviada (${c.motivo}). Nada foi aberto.`, 'Confira o arquivo e a aprovação contatar_cliente do dono para este envio exato.', false);
+    await conferirLegenda(porta, d, grupo.group_id);
+    imagem = c;
+  }
+
   // 2.49.1: autoria de peça da agência não se pergunta ao cliente (muitas são feitas com IA ou banco de imagens).
   let pecaDaAgencia = 0;
   try {
@@ -568,12 +700,21 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
   if (daSemana) return daSemana;
   const semanaAnteriorDoCliente = (await resultadosDoCliente(porta, d.client_id))[0] ?? null;
 
-  const a = await porta.criarAssunto({
-    client_id: d.client_id, group_id: grupo.group_id, grupo_nome: grupo.rotulo, tema: d.tema, pergunta: d.pergunta, para_que: d.para_que ?? null, contexto: d.contexto ?? null,
-    marcar_numero: pessoa.numero, marcar_nome: pessoa.nome, marcar_numeros: escolhidas.map((p) => p.numero), marcar_nomes: escolhidas.map((p) => p.nome ?? ''), o_que_conta: d.o_que_conta,
-    pode_perguntar_de_volta: d.pode_perguntar_de_volta ?? true, prazo_horas: d.prazo_horas ?? 24,
-    pedido_por: eu.slug, responder_para: responder, idempotency_key: d.idempotency_key,
-  });
+  let a: Assunto;
+  try {
+    a = await porta.criarAssunto({
+      client_id: d.client_id, group_id: grupo.group_id, grupo_nome: grupo.rotulo, tema: d.tema, pergunta: d.pergunta, para_que: d.para_que ?? null, contexto: d.contexto ?? null,
+      marcar_numero: pessoa.numero, marcar_nome: pessoa.nome, marcar_numeros: escolhidas.map((p) => p.numero), marcar_nomes: escolhidas.map((p) => p.nome ?? ''), o_que_conta: d.o_que_conta,
+      pode_perguntar_de_volta: d.pode_perguntar_de_volta ?? true, prazo_horas: d.prazo_horas ?? 24,
+      pedido_por: eu.slug, responder_para: responder, idempotency_key: d.idempotency_key,
+      ...(imagem ? { anexo: imagem.anexo, anexo_aprovacao_id: imagem.aprovacao.id } : {}),
+    });
+  } catch (err) {
+    // Dois pedidos iguais ao mesmo tempo: o segundo recebe o primeiro. Outra chave com a mesma aprovação é recusada.
+    const igual = imagem && err instanceof ErroDaFerramenta && err.codigo === 'aprovacao_ja_usada' ? await porta.assuntoPorChave(d.idempotency_key) : null;
+    if (igual && mesmaImagem(igual)) return repetido(igual);
+    throw err;
+  }
   await porta.evento(a.id, 'pedido', { por: eu.slug });
   if (ctx.resultRefHolder) ctx.resultRefHolder.value = `intermediador_assuntos:${a.id}`;
   const fila = (await porta.assuntos({ estados: ['na_fila', ...ESTADOS_ABERTOS] })).filter((x) => x.group_id === a.group_id && x.id !== a.id);
@@ -612,6 +753,10 @@ async function mesmoAssuntoDaSemana(porta: PortaDoIntermediador, d: z.infer<type
   await porta.evento(a.id, 'pedido_repetido_na_semana', { por, chave: d.idempotency_key, tema: d.tema });
   if (RESPONDIDOS.includes(a.estado)) {
     return { ok: true, ja_respondido_na_semana: true, ...mostrarAssunto(a), aviso: `O cliente já respondeu isto em ${String(a.fechado_em ?? '').slice(0, 10)}; nada foi perguntado de novo. O que ele disse está em "resposta".` };
+  }
+  // Imagem não se mistura: a legenda aprovada não ganha pontos, e um pedido de imagem não vira texto de outro assunto.
+  if ((d.anexo || a.anexo) && (a.estado === 'na_fila' || (ESTADOS_ABERTOS as readonly string[]).includes(a.estado))) {
+    return { ok: true, ja_pedido_na_semana: true, ...mostrarAssunto(a), aviso: `Já há um pedido igual em andamento (de ${a.pedido_por}). Nada novo foi aberto e nada foi juntado a ele.` };
   }
   if (a.estado === 'na_fila') {
     const pontos = [...new Set([...a.o_que_conta, ...d.o_que_conta])].slice(0, 4);
@@ -665,17 +810,30 @@ export async function intermediadorCancelar(input: unknown, ctx: AuthContext, po
   if (!a) throw new ErroDaFerramenta('nao_encontrado', 'Assunto não encontrado.', null, false);
   if (a.pedido_por !== eu.slug && !ehAdmin(ctx) && eu.grau !== 'orquestrador') throw new ErroDaFerramenta('nao_e_seu', 'Só quem pediu (ou um orquestrador) cancela.', null, false);
   const abertos = ['na_fila', ...ESTADOS_ABERTOS];
-  const jaSaiu = (await porta.envios({ assunto_id: a.id })).some((e) => e.destino === 'grupo' && e.estado === 'enviado');
+  const doAssunto = await porta.envios({ assunto_id: a.id });
+  const jaSaiu = doAssunto.some((e) => e.destino === 'grupo' && e.estado === 'enviado');
   const feito = await porta.atualizarAssunto(a.id, { estado: 'cancelado', motivo: p.data.motivo, fechado_em: iso(porta.agora()) }, abertos);
   if (!feito) return { ok: true, ja_fechado: true, estado: a.estado };
-  for (const e of await porta.envios({ assunto_id: a.id, estado: 'pendente' })) await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente');
+  let entregue = false;
+  for (const e of await porta.envios({ assunto_id: a.id, estado: 'pendente' })) {
+    // Imagem já entregue ao processo pode estar saindo: espera a confirmação (ou vira incerto), nunca "não saiu".
+    if (e.despachado_em) { entregue = true; continue; }
+    await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente');
+  }
   await porta.evento(a.id, 'cancelado', { por: eu.slug });
+  if (entregue && !jaSaiu) return { ok: true, estado: 'cancelado', aviso: 'A imagem já tinha sido entregue ao processo e pode ter saído no grupo; confira lá.' };
   return { ok: true, estado: 'cancelado', aviso: jaSaiu ? 'A pergunta já tinha saído no grupo; o que o cliente responder agora não será ouvido.' : 'Nada tinha saído no grupo.' };
 }
 
 // ─── 4) Rodada (só o processo do VPS) ───────────────────────────
 
-const rodadaSchema = z.object({ operator: z.string().max(40).optional(), modo: z.enum(['previa', 'grupos']) }).strict();
+const rodadaSchema = z.object({
+  operator: z.string().max(40).optional(),
+  modo: z.enum(['previa', 'grupos']),
+  capacidades: z.array(z.string().min(1).max(40)).max(8).optional(),
+  /** Grupos com folga local para imagem agora. Ausente ou vazio: nenhuma imagem abre nem sai. */
+  grupos_imagem_disponiveis: z.array(z.string().regex(JID_DE_GRUPO)).max(MAXIMO_DE_GRUPOS_DISPONIVEIS).optional(),
+}).strict();
 
 async function exigirQuemRoda(ctx: AuthContext, operator: string | undefined, porta: PortaDoIntermediador) {
   const eu = await porta.quemChama(ctx, operator);
@@ -783,6 +941,8 @@ export async function escreverTexto(porta: PortaDoIntermediador, a: Assunto, tip
 }
 
 async function enviarAoGrupo(porta: PortaDoIntermediador, a: Assunto, tipo: TipoDeTexto, falta?: string | null): Promise<{ a: Assunto; ok: boolean }> {
+  // A abertura com imagem nunca vira texto escrito.
+  if (a.anexo && tipo === 'pergunta') return { a, ok: false };
   if (a.envios_ao_cliente >= MAXIMO_AO_CLIENTE) {
     await porta.evento(a.id, 'limite_de_mensagens', { tipo });
     return { a, ok: false };
@@ -800,7 +960,7 @@ async function enviarAoGrupo(porta: PortaDoIntermediador, a: Assunto, tipo: Tipo
 }
 
 async function avisarDono(porta: PortaDoIntermediador, a: Assunto, motivo: string) {
-  const texto = `Intermediador · ${a.grupo_nome}\n${motivo}\n\nTema: ${a.tema}\nPergunta: ${a.pergunta}\nQuem pediu: ${a.pedido_por}`.slice(0, 1500);
+  const texto = `Intermediador · ${a.grupo_nome}\n${motivo}\n\nTema: ${a.tema}\n${a.anexo ? 'Pedido: imagem com legenda aprovada' : `Pergunta: ${a.pergunta}`}\nQuem pediu: ${a.pedido_por}`.slice(0, 1500);
   await porta.criarEnvio({ assunto_id: a.id, tipo: 'aviso_dono', destino: 'dono', texto, texto_previa: texto, mencoes: [] });
 }
 
@@ -814,6 +974,109 @@ async function finalizar(porta: PortaDoIntermediador, a: Assunto, estado: string
   await porta.atualizarAssunto(a.id, { devolvido_em: agora });
   await porta.evento(a.id, 'fechado', { estado, devolvido: msg });
   return fechado;
+}
+
+/** A ponte não confirmou a pergunta: avisa o dono e não repete. */
+async function fecharPerguntaIncerta(porta: PortaDoIntermediador, a: Assunto) {
+  await avisarDono(porta, a, 'A ponte não confirmou se a pergunta saiu no grupo. Não repeti para não duplicar: confira no WhatsApp.');
+  await finalizar(porta, a, 'precisa_do_almir', null, 'envio da pergunta incerto');
+}
+
+// ─── Imagem com legenda ─────────────────────────────────────────
+
+/** Confere de novo o grupo, a aprovação, o arquivo e os bytes. Lança se não deu para ler agora. */
+async function conferirAssuntoComImagem(porta: PortaDoIntermediador, imagens: PortaDeImagens, a: Assunto): Promise<Conferencia> {
+  const grupo = await porta.grupoDoCliente(a.client_id);
+  if (!grupo || grupo.group_id !== a.group_id || grupo.rotulo !== a.grupo_nome) return { ok: false, motivo: 'grupo_mudou' };
+  return await conferirImagem(imagens, esperadoDoAssunto(a), porta.agora());
+}
+
+/** Trava a imagem que deixou de valer. Nada vai ao WhatsApp; só o agente que pediu é avisado na caixa dele. */
+async function travarImagem(porta: PortaDoIntermediador, a: Assunto, motivo: string) {
+  for (const e of await porta.envios({ assunto_id: a.id, estado: 'pendente' })) {
+    if (!e.despachado_em) await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente');
+  }
+  await porta.evento(a.id, 'imagem_travada', { motivo });
+  await finalizar(porta, a, 'cancelado', null, `imagem não enviada (${motivo})`);
+}
+
+/**
+ * Texto gravado no envio de imagem: exatamente dois espaços ASCII. Cumpre o mínimo de 2 caracteres do banco
+ * (intermediador_envios_texto_check, sem mudança) e fica vazio no trim do runner e do guard antigos.
+ */
+export const TEXTO_DO_REGISTRO_DE_IMAGEM = '  ';
+
+async function abrirEnvioDaImagem(porta: PortaDoIntermediador, a: Assunto): Promise<{ a: Assunto; ok: boolean }> {
+  // Sem conteúdo no registro: a legenda vem do assunto e da prova. Um MCP antigo não acha legenda para mandar sozinha.
+  // Mesmo assim, drene as imagens antes de voltar a versão (assunto na fila com anexo viraria pergunta de texto lá).
+  const e = await porta.criarEnvio({ assunto_id: a.id, tipo: 'pergunta', destino: 'grupo', texto: TEXTO_DO_REGISTRO_DE_IMAGEM, texto_previa: TEXTO_DO_REGISTRO_DE_IMAGEM, mencoes: [] });
+  if (!e) return { a, ok: false };
+  return { a: (await porta.atualizarAssunto(a.id, { envios_ao_cliente: a.envios_ao_cliente + 1 })) ?? a, ok: true };
+}
+
+/** O envio pendente de uma imagem: entrega uma vez, espera a confirmação, ou fecha. Nunca devolve só o texto. */
+async function cuidarDoEnvioDaImagem(porta: PortaDoIntermediador, e: Envio, a: Assunto, podeDespachar: boolean): Promise<{ fez: string; envio?: EnvioParaOVps }> {
+  const agora = porta.agora();
+  if (e.despachado_em) {
+    if (agora - Date.parse(e.despachado_em) < ESPERA_DO_ACK_DA_IMAGEM_MS) return { fez: 'imagem_esperando_confirmacao' };
+    if (await porta.atualizarEnvio(e.id, { estado: 'incerto', feito_em: iso(agora) }, 'pendente')) {
+      await porta.evento(a.id, 'envio_incerto', { tipo: e.tipo, message_id: null });
+      await fecharPerguntaIncerta(porta, a);
+    }
+    return { fez: 'imagem_incerta' };
+  }
+  if (a.estado !== 'perguntando') {
+    await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente');
+    return { fez: 'imagem_cancelada' };
+  }
+  if (agora - Date.parse(e.criado_em) >= ESPERA_DO_DESPACHO_DA_IMAGEM_MS) {
+    await travarImagem(porta, a, 'sem_despacho_a_tempo');
+    return { fez: 'imagem_travada' };
+  }
+  const imagens = porta.imagens;
+  if (!podeDespachar || !imagens || !emHorario('pergunta', agora)) return { fez: 'imagem_em_espera' };
+  let motivo: string;
+  try {
+    const c = await conferirAssuntoComImagem(porta, imagens, a);
+    if (c.ok) {
+      const inicio = porta.agora();
+      const url = await imagens.assinar(c.bucket, c.caminho, VALIDADE_DO_LINK_S);
+      if (!url.startsWith('https://')) return { fez: 'imagem_segurada' };
+      // Última leitura da aprovação, depois do download e do link: uma revogação no meio ainda trava.
+      const aprovacao = await imagens.aprovacao(c.aprovacao.id);
+      const mudou = problemaDaAprovacao(aprovacao, esperadoDoAssunto(a), porta.agora());
+      if (!mudou && aprovacao) {
+        const exp = Math.min(inicio + VALIDADE_DA_PROVA_MS, aprovacao.valid_until ? Date.parse(aprovacao.valid_until) : Infinity);
+        const prova = await assinarProva({
+          v: 1, envio_id: e.id, assunto_id: a.id, aprovacao_id: c.aprovacao.id, client_id: a.client_id, group_id: a.group_id, grupo_nome: a.grupo_nome,
+          arquivo_id: c.anexo.arquivo_id, sha256: c.anexo.sha256, mime: c.anexo.mime, tamanho: c.anexo.tamanho, legenda: a.pergunta, url, exp,
+        }, imagens.config().segredo);
+        // Cancelado enquanto conferia: não entrega.
+        if ((await porta.assunto(a.id))?.estado !== 'perguntando') return { fez: 'imagem_cancelada' };
+        if (!(await imagens.reivindicar(e.id, iso(porta.agora())))) return { fez: 'imagem_ja_entregue' };
+        // Cancelado durante a reivindicação: a prova não sai daqui, então o envio fecha como cancelado (não incerto).
+        if ((await porta.assunto(a.id))?.estado !== 'perguntando') {
+          await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente');
+          return { fez: 'imagem_cancelada' };
+        }
+        await porta.evento(a.id, 'imagem_despachada', { envio_id: e.id });
+        return {
+          fez: 'imagem',
+          envio: {
+            envio_id: e.id, tipo: e.tipo, destino: e.destino, client_id: a.client_id, chat_id: a.group_id, grupo_nome: a.grupo_nome,
+            texto: a.pergunta, texto_previa: a.pergunta, mencoes: [], criado_em: e.criado_em, anexo: { prova },
+          },
+        };
+      }
+      motivo = mudou ?? 'aprovacao_nao_encontrada';
+    } else motivo = c.motivo;
+  } catch {
+    // Banco ou Storage fora: segura. Se já tinha sido entregue, despachado_em impede a segunda vez.
+    await porta.evento(a.id, 'imagem_segurada', { motivo: 'conferência indisponível' });
+    return { fez: 'imagem_segurada' };
+  }
+  await travarImagem(porta, a, motivo);
+  return { fez: 'imagem_travada' };
 }
 
 /** Um assunto que está esperando resposta: escuta, julga, decide. Devolve o que fez (para o resumo). */
@@ -1274,6 +1537,12 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
   const hojeSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(agora));
   const doDia = (await porta.assuntos({ estados: ['perguntando', 'esperando', 'lembrado', 'respondido', 'respondido_em_parte', 'vencido', 'precisa_do_almir', 'previa'], limite: 500 }))
     .filter((a) => a.perguntado_em && new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(a.perguntado_em)) === hojeSP);
+  // Imagem: só com a via ligada para esta credencial, e uma por rodada (a prova dura menos de um minuto).
+  const imagens = imagemElegivel(porta.imagens, ctx, p.data) ? porta.imagens : undefined;
+  // Só o grupo exato que o processo listou como livre. Sem lista, a imagem espera.
+  const livres = new Set(p.data.grupos_imagem_disponiveis ?? []);
+  const imagemLiberada = (a: Assunto) => !!imagens && livres.has(a.group_id) && canAccessClient(ctx, a.client_id);
+  let imagemAberta = false;
   for (const a of fila) {
     // Pedido que nunca saiu da fila também vence (fila parada não pode virar promessa eterna).
     if (agora - Date.parse(a.criado_em) > (a.prazo_horas + 48) * 3_600_000) {
@@ -1281,6 +1550,7 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
       conta('vencido_na_fila');
       continue;
     }
+    if (a.anexo && (imagemAberta || !imagemLiberada(a))) { conta('imagem_em_espera'); continue; }
     if (ocupados.has(a.group_id) || !emHorario('pergunta', agora)) continue;
     if (doDia.filter((x) => x.client_id === a.client_id).length >= ASSUNTOS_POR_CLIENTE_POR_DIA) continue;
     const ultimo = await porta.ultimoEnvioNoGrupo(a.group_id);
@@ -1292,9 +1562,22 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
     const previa = await conferirAntesDePerguntar(porta, a);
     if (previa === 'ja_respondido') { conta('ja_estava_na_conversa'); continue; }
     if (previa === 'jev_falhou') continue;
+    if (a.anexo && imagens) {
+      let c: Conferencia;
+      try {
+        c = await conferirAssuntoComImagem(porta, imagens, a);
+      } catch {
+        // Passageiro: continua na fila e tenta em 15 min.
+        await porta.evento(a.id, 'texto_segurado', { tipo: 'imagem', motivo: 'imagem não conferida agora' });
+        conta('imagem_segurada');
+        continue;
+      }
+      if (!c.ok) { await travarImagem(porta, a, c.motivo); conta('imagem_travada'); continue; }
+      imagemAberta = true;
+    }
     const aberto = await porta.atualizarAssunto(a.id, { estado: 'perguntando', itens: previa.itens }, ['na_fila']);
     if (!aberto) continue;
-    const r = await enviarAoGrupo(porta, aberto, 'pergunta');
+    const r = a.anexo ? await abrirEnvioDaImagem(porta, aberto) : await enviarAoGrupo(porta, aberto, 'pergunta');
     if (!r.ok) {
       await porta.atualizarAssunto(a.id, { estado: 'na_fila' }, ['perguntando']);
       conta('pergunta_segurada');
@@ -1321,7 +1604,8 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
   // 3) O que o VPS precisa mandar agora.
   const pendentes = await porta.envios({ estado: 'pendente' });
   const porId = new Map<string, Assunto>();
-  const envios = [];
+  const envios: EnvioParaOVps[] = [];
+  const comImagem: { e: Envio; a: Assunto }[] = [];
   for (const e of pendentes) {
     if (!e.assunto_id) {
       if (e.destino === 'dono') {
@@ -1338,10 +1622,19 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
     const a = porId.get(e.assunto_id) ?? await porta.assunto(e.assunto_id);
     if (!a) continue;
     porId.set(a.id, a);
+    // A abertura com imagem nunca sai por aqui como texto.
+    if (a.anexo && e.tipo === 'pergunta') { comImagem.push({ e, a }); continue; }
     envios.push({
       envio_id: e.id, tipo: e.tipo, destino: e.destino, client_id: a.client_id, chat_id: e.destino === 'grupo' ? a.group_id : null,
       grupo_nome: a.grupo_nome, texto: e.texto, texto_previa: e.texto_previa, mencoes: e.mencoes, criado_em: e.criado_em,
     });
+  }
+  // 3b) Imagens por último (prova fresca) e no começo da lista (o processo manda primeiro). Uma por rodada.
+  let entregue = false;
+  for (const { e, a } of comImagem) {
+    const r = await cuidarDoEnvioDaImagem(porta, e, a, !entregue && imagemLiberada(a));
+    if (r.envio) { envios.unshift(r.envio); entregue = true; }
+    conta(r.fez);
   }
   // 4) O que a reserva do escritor (Codex no VPS) precisa escrever.
   const escritas = await porta.escritasPendentes(3);
@@ -1376,14 +1669,21 @@ export async function intermediadorEnvioFeito(input: unknown, ctx: AuthContext, 
   if (d.resultado === 'enviado') {
     const vence = agora + a.prazo_horas * 3_600_000;
     const b = await porta.atualizarAssunto(a.id, { estado: 'esperando', pergunta_msg_id: d.message_id, perguntado_em: iso(agora), vence_em: iso(vence), lido_ate: iso(agora - 90_000) }, ['perguntando']);
+    if (a.anexo && a.anexo_aprovacao_id && porta.imagens) {
+      try {
+        await porta.imagens.marcarExecutada({ operador: a.pedido_por, aprovacaoId: a.anexo_aprovacao_id, envioId: e.id, messageId: d.message_id as string });
+      } catch {
+        // A imagem saiu. A aprovação continua gasta pelo índice único, mesmo sem esta marca.
+        await porta.evento(a.id, 'aprovacao_nao_marcada', {});
+      }
+    }
     return { ok: true, estado: b?.estado ?? a.estado };
   }
   if (d.resultado === 'previa') {
     await finalizar(porta, a, 'previa', null, 'modo prévia: a pergunta foi só ao WhatsApp do Almir');
     return { ok: true, estado: 'previa' };
   }
-  await avisarDono(porta, a, 'A ponte não confirmou se a pergunta saiu no grupo. Não repeti para não duplicar: confira no WhatsApp.');
-  await finalizar(porta, a, 'precisa_do_almir', null, 'envio da pergunta incerto');
+  await fecharPerguntaIncerta(porta, a);
   return { ok: true, estado: 'precisa_do_almir' };
 }
 
@@ -1464,6 +1764,11 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
         prazo_horas: { type: 'integer', minimum: 2, maximum: 72, description: 'Padrão 24. Lembrete na metade; vencido avisa o Almir.' },
         responder_para: { type: 'string', maxLength: 40, description: 'Slug de quem recebe a resposta (padrão: você).' },
         idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'Ex.: "<slug>:<cliente>:<tema>:<data>".' },
+        anexo: {
+          type: 'object', additionalProperties: false, required: ['arquivo_id', 'aprovacao_id'],
+          description: 'Opcional e desligado por padrão: uma imagem dos arquivos do cliente, com a pergunta como legenda exata (não é reescrita). Exige aprovação contatar_cliente decidida pelo dono para este envio exato, usada uma vez.',
+          properties: { arquivo_id: { type: 'string', format: 'uuid' }, aprovacao_id: { type: 'string', format: 'uuid' } },
+        },
       },
     },
     handler: (input, ctx) => intermediadorPedir(input, ctx),
@@ -1508,7 +1813,7 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
     description: 'Uso exclusivo do processo do Intermediador no servidor: escuta as respostas, julga com o Jev, abre o próximo assunto da fila e devolve os textos a enviar. Outros agentes recebem so_o_processo.',
     scopes: ['aceleriq:write'],
     annotations: ENVIA,
-    inputSchema: { type: 'object', additionalProperties: false, required: ['modo'], properties: { operator: OPERATOR, modo: { type: 'string', enum: ['previa', 'grupos'] } } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['modo'], properties: { operator: OPERATOR, modo: { type: 'string', enum: ['previa', 'grupos'] }, capacidades: { type: 'array', maxItems: 8, items: { type: 'string', minLength: 1, maxLength: 40 }, description: 'Opcional: o que este processo sabe enviar, ex.: ["imagem_v1"].' }, grupos_imagem_disponiveis: { type: 'array', maxItems: MAXIMO_DE_GRUPOS_DISPONIVEIS, items: { type: 'string', pattern: JID_DE_GRUPO.source }, description: 'Opcional: grupos com folga local para receber imagem agora. Sem a lista, a imagem fica na fila.' } } },
     handler: (input, ctx) => intermediadorRodada(input, ctx),
   },
   {

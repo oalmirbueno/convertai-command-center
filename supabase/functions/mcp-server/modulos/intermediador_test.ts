@@ -19,6 +19,8 @@ import {
   type MsgMencao,
   type PortaDoIntermediador,
 } from './intermediador.ts';
+import { type AprovacaoDaImagem, type ArquivoDaImagem, baixarComTeto, type ClaimsDaProva, ImagemGrandeDemais } from './intermediador-imagem.ts';
+import { ErroDaFerramenta } from './robustez.ts';
 
 const CLIENTE = '11111111-1111-4111-8111-111111111111';
 const SEM_GRUPO = '22222222-2222-4222-8222-222222222222';
@@ -1035,4 +1037,486 @@ Deno.test('2.49.1: não pergunta ao cliente se uma peça nossa é dele (caso Sof
   m.setPecaDaAgencia(0.08);
   await intermediadorPedir({ ...PEDIDO, idempotency_key: 'fred:softy:fotos' }, ctx(), m.porta);
   assertEquals(m.assuntos.length, 1);
+});
+
+// ─── Imagem com legenda (dados sintéticos) ──────────────────────
+
+const APROVACAO = '33333333-3333-4333-8333-333333333333';
+const ARQUIVO = '44444444-4444-4444-8444-444444444444';
+const LEGENDA = 'Vocês abrem dia 24 e até que horas, como está na arte?';
+const GRUPO_TESTE = 'Grupo sintético para a prévia';
+const SEGREDO = 'segredo-sintetico-de-teste-0123456789';
+const LINK = 'https://storage.exemplo.test/assinado';
+const COM_IMAGEM = { modo: 'grupos', capacidades: ['imagem_v1'], grupos_imagem_disponiveis: [GRUPO] };
+const PEDIDO_IMAGEM = { ...PEDIDO, pergunta: LEGENDA, idempotency_key: 'sintetico:imagem:1', anexo: { arquivo_id: ARQUIVO, aprovacao_id: APROVACAO } };
+
+async function comImagem() {
+  const m = memoria({ slug: 'intermediador' });
+  m.porta.grupoDoCliente = async (id) => id === CLIENTE ? { group_id: GRUPO, rotulo: GRUPO_TESTE } : null;
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
+  const cfg = { ligado: true, sujeito: 'k1', segredo: SEGREDO };
+  const aprovacao: AprovacaoDaImagem = {
+    id: APROVACAO, action_kind: 'contatar_cliente', origin: 'operator', status: 'aprovado', valid_until: new Date(QUARTA_10H + 86_400_000).toISOString(),
+    executed_at: null, invalidated_at: null, regra_permanente: null, cliente_da_aprovacao: null, operador_slug: 'intermediador', operador_ativo: true,
+    vinculo_confere: true, cliente_do_vinculo: CLIENTE, decisor_e_o_dono: true, decisao_na_trilha: true,
+    payload: { finalidade: 'intermediador_imagem', client_id: CLIENTE, group_id: GRUPO, arquivo_id: ARQUIVO, sha256, legenda: LEGENDA, idempotency_key: PEDIDO_IMAGEM.idempotency_key },
+  };
+  const arquivo: ArquivoDaImagem = {
+    id: ARQUIVO, client_id: CLIENTE, status: 'ready', archived_at: null, visibility: 'client_shared', sensitivity: 'normal', agency_approval_status: 'approved',
+    mime_type: 'image/jpeg', size_bytes: bytes.byteLength, sha256, version: 1, storage_bucket: 'mcp-files', storage_path: `${CLIENTE}/${ARQUIVO}/v1/arte.jpg`,
+    tem_revisao: false, donos_do_objeto: [{ id: ARQUIVO, client_id: CLIENTE }],
+  };
+  const x = { bytes, falhaBytes: false, falhaLink: false, leituras: 0, revogarNaLeitura: 0, executadas: [] as string[] };
+  m.porta.imagens = {
+    config: () => cfg,
+    aprovacao: async () => {
+      x.leituras++;
+      if (x.revogarNaLeitura === x.leituras) aprovacao.invalidated_at = new Date(QUARTA_10H).toISOString();
+      return structuredClone(aprovacao);
+    },
+    arquivo: async () => structuredClone(arquivo),
+    bytes: () => x.falhaBytes ? Promise.reject(new Error('storage fora')) : Promise.resolve(x.bytes),
+    assinar: () => x.falhaLink ? Promise.reject(new Error('storage fora')) : Promise.resolve(LINK),
+    reivindicar: async (id, em) => {
+      const e = m.envios.find((y) => y.id === id);
+      if (!e || e.estado !== 'pendente' || e.despachado_em) return false;
+      e.despachado_em = em;
+      return true;
+    },
+    marcarExecutada: async (p) => { x.executadas.push(p.aprovacaoId); },
+  };
+  // O índice único do banco: uma aprovação, um assunto.
+  const criar = m.porta.criarAssunto;
+  m.porta.criarAssunto = async (n) => {
+    if (n.anexo_aprovacao_id && m.assuntos.some((a) => a.anexo_aprovacao_id === n.anexo_aprovacao_id)) throw new ErroDaFerramenta('aprovacao_ja_usada', 'já usada');
+    return await criar(n);
+  };
+  const pedir = (extra: Record<string, unknown> = {}) => intermediadorPedir({ ...PEDIDO_IMAGEM, ...extra }, ctx(), m.porta);
+  const rodada = (entrada: Record<string, unknown> = COM_IMAGEM, c = ctx()) => intermediadorRodada(entrada, c, m.porta);
+  return { m, x, cfg, aprovacao, arquivo, sha256, pedir, rodada };
+}
+
+async function codigoDe(f: () => Promise<unknown>): Promise<string> {
+  try { await f(); } catch (e) { return e instanceof ErroDaFerramenta ? e.codigo : `outro: ${String(e)}`; }
+  return 'abriu';
+}
+
+function lerProva(prova: string): { corpo: string; assinatura: Uint8Array<ArrayBuffer>; claims: ClaimsDaProva } {
+  const dec = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const [corpo, assinatura] = prova.split('.');
+  return { corpo, assinatura: dec(assinatura), claims: JSON.parse(new TextDecoder().decode(dec(corpo))) };
+}
+
+Deno.test('imagem: pedido só de texto continua igual, mesmo com a via ligada', async () => {
+  const t = await comImagem();
+  await intermediadorPedir(PEDIDO, ctx(), t.m.porta);
+  const r = await t.rodada();
+  assertEquals(Object.keys(r.envios[0]).sort(), ['chat_id', 'client_id', 'criado_em', 'destino', 'envio_id', 'grupo_nome', 'mencoes', 'texto', 'texto_previa', 'tipo']);
+  assert(!('anexo' in t.m.assuntos[0]));
+  assertEquals(t.x.leituras, 0);
+});
+
+Deno.test('imagem: desligada por padrão; configuração incompleta também recusa', async () => {
+  const semPorta = memoria({ slug: 'intermediador' });
+  assertEquals(await codigoDe(() => intermediadorPedir(PEDIDO_IMAGEM, ctx(), semPorta.porta)), 'imagem_desligada');
+  for (const muda of [{ ligado: false }, { sujeito: '' }, { segredo: 'x'.repeat(31) }]) {
+    const t = await comImagem();
+    Object.assign(t.cfg, muda);
+    assertEquals(await codigoDe(() => t.pedir()), 'imagem_desligada');
+    assertEquals(t.m.assuntos.length, 0);
+  }
+});
+
+Deno.test('imagem: só vale a aprovação humana do dono, deste operador e cliente, com o payload exato', async () => {
+  const casos: [string, Partial<AprovacaoDaImagem>][] = [
+    ['aprovacao_de_outro_tipo', { action_kind: 'enviar_mensagem' }],
+    ['aprovacao_de_outro_tipo', { origin: 'central' }],
+    ['aprovacao_nao_aprovada', { status: 'pendente' }],
+    ['aprovacao_automatica', { regra_permanente: 'mensagens_de_rotina' }],
+    ['aprovacao_revogada', { invalidated_at: new Date(QUARTA_10H).toISOString() }],
+    ['aprovacao_ja_executada', { executed_at: new Date(QUARTA_10H).toISOString() }],
+    ['aprovacao_expirada', { valid_until: new Date(QUARTA_10H).toISOString() }],
+    ['aprovacao_expirada', { valid_until: 'data inválida' }],
+    ['aprovacao_sem_decisao_do_dono', { decisor_e_o_dono: false }],
+    ['aprovacao_sem_decisao_do_dono', { decisao_na_trilha: false }],
+    ['aprovacao_de_outro_operador', { operador_slug: 'jori' }],
+    ['aprovacao_de_outro_operador', { operador_ativo: false }],
+    ['aprovacao_de_outro_cliente', { cliente_do_vinculo: SEM_GRUPO }],
+    ['aprovacao_de_outro_cliente', { cliente_do_vinculo: null }],
+    ['aprovacao_de_outro_cliente', { vinculo_confere: false }],
+    ['payload_diferente', { payload: null }],
+  ];
+  for (const [esperado, muda] of casos) {
+    const t = await comImagem();
+    Object.assign(t.aprovacao, muda);
+    assertEquals(await codigoDe(() => t.pedir()), esperado, JSON.stringify(muda));
+    assertEquals(t.m.assuntos.length, 0);
+  }
+  for (const muda of [{ client_id: SEM_GRUPO }, { group_id: 'outro@g.us' }, { arquivo_id: APROVACAO }, { legenda: `${LEGENDA} ` }, { idempotency_key: 'outra-chave' }, { sha256: 'curto' }, { finalidade: 'outra' }, { campo_a_mais: true }]) {
+    const t = await comImagem();
+    Object.assign(t.aprovacao.payload!, muda);
+    assertEquals(await codigoDe(() => t.pedir()), 'payload_diferente', JSON.stringify(muda));
+  }
+  const t = await comImagem();
+  assertEquals(await codigoDe(() => t.pedir({ pergunta: 'Vocês abrem dia 24 e até que horas, pode ser?' })), 'payload_diferente');
+});
+
+Deno.test('imagem: arquivo de outro cliente, interno, sensível, trocado ou que não é imagem é recusado', async () => {
+  const casos: [string, Partial<ArquivoDaImagem>][] = [
+    ['arquivo_de_outro_cliente', { client_id: SEM_GRUPO }],
+    ['arquivo_nao_pronto', { status: 'quarantined' }],
+    ['arquivo_nao_pronto', { archived_at: new Date(QUARTA_10H).toISOString() }],
+    ['arquivo_com_outra_versao', { tem_revisao: true }],
+    ['arquivo_sensivel', { sensitivity: 'restricted' }],
+    ['arquivo_interno', { visibility: 'internal' }],
+    ['arquivo_interno', { visibility: 'approval', agency_approval_status: 'pending' }],
+    ['arquivo_nao_e_imagem', { mime_type: 'image/svg+xml' }],
+    ['arquivo_nao_e_imagem', { mime_type: 'image/png' }],
+    ['arquivo_grande_demais', { size_bytes: 50_000_000 }],
+    ['arquivo_fora_do_cliente', { storage_path: `${SEM_GRUPO}/${ARQUIVO}/v1/arte.jpg` }],
+    ['arquivo_fora_do_cliente', { storage_path: `${CLIENTE}/../${SEM_GRUPO}/arte.jpg` }],
+    ['arquivo_fora_do_cliente', { storage_bucket: 'mesa' }],
+    ['arquivo_fora_do_cliente', { donos_do_objeto: [{ id: ARQUIVO, client_id: CLIENTE }, { id: APROVACAO, client_id: SEM_GRUPO }] }],
+    ['arquivo_com_outro_conteudo', { sha256: 'a'.repeat(64) }],
+    ['arquivo_com_outro_conteudo', { size_bytes: 99 }],
+  ];
+  for (const [esperado, muda] of casos) {
+    const t = await comImagem();
+    Object.assign(t.arquivo, muda);
+    assertEquals(await codigoDe(() => t.pedir()), esperado, JSON.stringify(muda));
+    assertEquals(t.m.assuntos.length, 0);
+  }
+  // Mesmo tamanho e cadastro sem sha: quem decide são os bytes.
+  const t = await comImagem();
+  t.arquivo.sha256 = null;
+  t.x.bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9, 9, 9, 9, 9]);
+  assertEquals(await codigoDe(() => t.pedir()), 'arquivo_com_outro_conteudo');
+  // URL ou caminho do chamador nunca entra.
+  assertEquals(await codigoDe(() => t.pedir({ anexo: { ...PEDIDO_IMAGEM.anexo, url: LINK } })), 'entrada_invalida');
+});
+
+Deno.test('imagem: legenda com menção, invisível, partes ou reprovada pelo Jev é recusada sem reescrever', async () => {
+  for (const legenda of [`${LEGENDA} @5547999990000`, `${LEGENDA}​`, 'Abre dia 24, como na arte?\n///\nE o horário', 'Abre dia 24? Até que horas fica?']) {
+    const t = await comImagem();
+    t.aprovacao.payload!.legenda = legenda;
+    assertEquals(await codigoDe(() => t.pedir({ pergunta: legenda })), 'legenda_recusada', legenda);
+  }
+  const t = await comImagem();
+  t.m.setConferencia(() => ({ promete: 0.9 }));
+  assertEquals(await codigoDe(() => t.pedir()), 'legenda_recusada');
+  assertEquals(t.m.escritas.length, 0);
+  assertEquals(t.m.assuntos.length, 0);
+});
+
+Deno.test('imagem: a aprovação vale uma vez, inclusive com dois pedidos ao mesmo tempo', async () => {
+  const t = await comImagem();
+  const [a, b] = await Promise.all([t.pedir(), t.pedir()]);
+  assertEquals(t.m.assuntos.length, 1);
+  assertEquals([a, b].filter((r) => (r as { repetido?: boolean }).repetido).length, 1);
+  assertEquals((await t.pedir() as { repetido?: boolean }).repetido, true);
+  // Mesma chave com outro arquivo: conflito. Outra chave com a mesma aprovação: já usada.
+  assertEquals(await codigoDe(() => t.pedir({ anexo: { arquivo_id: APROVACAO, aprovacao_id: APROVACAO } })), 'conflito_de_chave');
+  t.aprovacao.payload!.idempotency_key = 'sintetico:imagem:2';
+  assertEquals(await codigoDe(() => t.pedir({ idempotency_key: 'sintetico:imagem:2' })), 'aprovacao_ja_usada');
+  assertEquals(t.m.assuntos.length, 1);
+});
+
+Deno.test('imagem: processo antigo, prévia, outra credencial ou via desligada não recebem imagem nem legenda', async () => {
+  const outra = { ...ctx(), keyId: 'k2' } as AuthContext;
+  const oauth = { ...ctx(), dataScope: { ...ctx().dataScope, source: 'oauth' } } as AuthContext;
+  const foraDoCliente = { ...ctx(), dataScope: { ...ctx().dataScope, unrestricted: false, clientIds: [SEM_GRUPO] } } as AuthContext;
+  const casos: [Record<string, unknown>, AuthContext, Record<string, unknown>][] = [
+    [{ modo: 'grupos' }, ctx(), {}], [{ modo: 'grupos', capacidades: ['outra'] }, ctx(), {}], [{ ...COM_IMAGEM, modo: 'previa' }, ctx(), {}],
+    [COM_IMAGEM, outra, {}], [COM_IMAGEM, oauth, {}], [COM_IMAGEM, foraDoCliente, {}],
+    [COM_IMAGEM, ctx(), { ligado: false }], [COM_IMAGEM, ctx(), { segredo: 'curto' }],
+  ];
+  for (const [entrada, c, muda] of casos) {
+    const t = await comImagem();
+    await t.pedir();
+    Object.assign(t.cfg, muda);
+    const r = await t.rodada(entrada, c);
+    assert(!JSON.stringify(r).includes(LEGENDA));
+    assertEquals(r.envios.length, 0);
+    assertEquals(t.m.envios.length, 0);
+    assertEquals(t.m.assuntos[0].estado, 'na_fila');
+  }
+  // Envio já aberto e ainda não entregue: o processo antigo também não recebe.
+  const t = await comImagem();
+  await t.pedir();
+  t.x.falhaLink = true;
+  await t.rodada();
+  assertEquals(t.m.envios.length, 1);
+  assertEquals((await t.rodada({ modo: 'grupos' })).envios.length, 0);
+});
+
+Deno.test('imagem: horário e um assunto por grupo continuam valendo', async () => {
+  const noite = await comImagem();
+  await noite.pedir();
+  noite.m.avancar(10 * 60); // 20h
+  assertEquals((await noite.rodada()).envios.length, 0);
+  assertEquals(noite.m.assuntos[0].estado, 'na_fila');
+
+  const t = await comImagem();
+  await perguntar(t.m);
+  await t.pedir();
+  assertEquals((await t.rodada()).envios.length, 0);
+  assertEquals(t.m.assuntos.map((a) => a.estado), ['esperando', 'na_fila']);
+});
+
+Deno.test('imagem: despacho com legenda exata e prova assinada; a resposta volta ao agente e nada vaza', async () => {
+  const t = await comImagem();
+  const pedido = await t.pedir();
+  const r = await t.rodada();
+  assertEquals(r.envios.length, 1);
+  const e = r.envios[0];
+  assertEquals([e.texto, e.texto_previa, e.mencoes, e.chat_id], [LEGENDA, LEGENDA, [], GRUPO]);
+  assertEquals(Object.keys(e.anexo!), ['prova']);
+  assertEquals(t.m.escritas.length, 0);
+
+  const { corpo, assinatura, claims } = lerProva(e.anexo!.prova);
+  const enc = new TextEncoder();
+  const chave = await crypto.subtle.importKey('raw', enc.encode(SEGREDO), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  assert(await crypto.subtle.verify('HMAC', chave, assinatura, enc.encode(corpo)));
+  const { exp, ...resto } = claims;
+  assertEquals(resto, {
+    v: 1, envio_id: e.envio_id, assunto_id: t.m.assuntos[0].id, aprovacao_id: APROVACAO, client_id: CLIENTE, group_id: GRUPO, grupo_nome: GRUPO_TESTE,
+    arquivo_id: ARQUIVO, sha256: t.sha256, mime: 'image/jpeg', tamanho: 12, legenda: LEGENDA, url: LINK,
+  });
+  assert(exp > QUARTA_10H && exp <= QUARTA_10H + 60_000);
+
+  await intermediadorEnvioFeito({ envio_id: e.envio_id, resultado: 'enviado', message_id: '3EB0IMAGEM' }, ctx(), t.m.porta);
+  assertEquals([t.m.assuntos[0].estado, t.m.assuntos[0].pergunta_msg_id], ['esperando', '3EB0IMAGEM']);
+  assertEquals(t.x.executadas, [APROVACAO]);
+  // Confirmação repetida não muda nada.
+  assertEquals((await intermediadorEnvioFeito({ envio_id: e.envio_id, resultado: 'enviado', message_id: '3EB0IMAGEM' }, ctx(), t.m.porta)).repetido, true);
+  assertEquals(t.x.executadas.length, 1);
+
+  t.m.avancar(5);
+  t.m.cliente(OUTRA, 'Abre sim, até 12h', { resposta_a: '3EB0IMAGEM' });
+  await t.rodada();
+  assertEquals(t.m.assuntos[0].estado, 'respondido');
+  assertEquals(t.m.devolvidas[0].para, 'fred');
+  const estado = await intermediadorEstado({ assunto_id: t.m.assuntos[0].id }, ctx(), t.m.porta);
+  const visivel = JSON.stringify([pedido, estado, t.m.eventos, t.m.devolvidas, t.m.assuntos, t.m.envios]);
+  for (const segredo of [LINK, e.anexo!.prova, SEGREDO, 'storage_path']) assert(!visivel.includes(segredo));
+});
+
+Deno.test('imagem: a prova não passa da validade da aprovação', async () => {
+  const t = await comImagem();
+  t.aprovacao.valid_until = new Date(QUARTA_10H + 20_000).toISOString();
+  await t.pedir();
+  assertEquals(lerProva((await t.rodada()).envios[0].anexo!.prova).claims.exp, QUARTA_10H + 20_000);
+});
+
+Deno.test('imagem: o que mudou depois do pedido trava sem nada ir ao WhatsApp', async () => {
+  const mudancas: ((t: Awaited<ReturnType<typeof comImagem>>) => void)[] = [
+    (t) => { t.aprovacao.invalidated_at = new Date(QUARTA_10H).toISOString(); },
+    (t) => { t.aprovacao.executed_at = new Date(QUARTA_10H).toISOString(); },
+    (t) => { t.aprovacao.valid_until = new Date(QUARTA_10H - 1).toISOString(); },
+    (t) => { t.arquivo.version = 2; },
+    (t) => { t.arquivo.visibility = 'internal'; },
+    (t) => { t.x.bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9, 9, 9, 9, 9]); },
+    (t) => { t.m.porta.grupoDoCliente = async () => ({ group_id: GRUPO, rotulo: 'Outro nome' }); },
+    // Revogada entre a conferência e a entrega (última leitura).
+    (t) => { t.x.revogarNaLeitura = t.x.leituras + 3; },
+  ];
+  for (const mudar of mudancas) {
+    const t = await comImagem();
+    await t.pedir();
+    mudar(t);
+    const r = await t.rodada();
+    assertEquals(r.envios.length, 0, mudar.toString());
+    assertEquals(t.m.assuntos[0].estado, 'cancelado', mudar.toString());
+    assert(t.m.envios.every((e) => e.estado === 'cancelado'));
+    assert(t.m.devolvidas[0].texto.includes('não foi enviada'));
+    assertEquals((await t.rodada()).envios.length, 0);
+  }
+});
+
+Deno.test('imagem: falha passageira segura, não vira texto, e a imagem sai depois', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  t.x.falhaBytes = true;
+  assertEquals((await t.rodada()).envios.length, 0);
+  assertEquals(t.m.assuntos[0].estado, 'na_fila');
+  t.x.falhaBytes = false;
+  t.m.avancar(16);
+  t.x.falhaLink = true;
+  assertEquals((await t.rodada()).envios.length, 0);
+  assertEquals(t.m.envios[0].estado, 'pendente');
+  t.x.falhaLink = false;
+  t.m.avancar(1);
+  const r = await t.rodada();
+  assertEquals(r.envios.length, 1);
+  assert(r.envios[0].anexo);
+  assertEquals(t.m.escritas.length, 0);
+});
+
+Deno.test('imagem: sem conseguir entregar em 30 min, fecha e libera o grupo', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  t.x.falhaLink = true;
+  await t.rodada();
+  assertEquals(t.m.assuntos[0].estado, 'perguntando');
+  t.m.avancar(31);
+  assertEquals((await t.rodada({ modo: 'grupos' })).envios.length, 0);
+  assertEquals([t.m.assuntos[0].estado, t.m.envios[0].estado], ['cancelado', 'cancelado']);
+});
+
+Deno.test('imagem: duas rodadas juntas entregam uma vez; sem confirmação vira incerto e não é reenviada', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  const rs = await Promise.all([t.rodada(), t.rodada()]);
+  assertEquals(rs.flatMap((r) => r.envios).length, 1);
+  assertEquals((await t.rodada()).envios.length, 0);
+  t.m.avancar(11);
+  await t.rodada({ modo: 'grupos' });
+  assertEquals([t.m.assuntos[0].estado, t.m.envios[0].estado], ['precisa_do_almir', 'incerto']);
+  const depois = await t.rodada();
+  assertEquals(depois.envios.map((e) => e.tipo), ['aviso_dono']);
+  assert(!JSON.stringify(depois.envios).includes(LEGENDA));
+  assertEquals(t.x.executadas.length, 0);
+});
+
+Deno.test('imagem: confirmação incerta não repete; falha ao fechar a ordem não desfaz o envio', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  const e = (await t.rodada()).envios[0];
+  await intermediadorEnvioFeito({ envio_id: e.envio_id, resultado: 'incerto' }, ctx(), t.m.porta);
+  assertEquals(t.m.assuntos[0].estado, 'precisa_do_almir');
+  assertEquals((await t.rodada()).envios.map((y) => y.tipo), ['aviso_dono']);
+
+  const u = await comImagem();
+  u.m.porta.imagens!.marcarExecutada = () => Promise.reject(new Error('banco fora'));
+  await u.pedir();
+  const f = (await u.rodada()).envios[0];
+  await intermediadorEnvioFeito({ envio_id: f.envio_id, resultado: 'enviado', message_id: '3EB0IMAGEM' }, ctx(), u.m.porta);
+  assertEquals(u.m.assuntos[0].estado, 'esperando');
+  assert(u.m.eventos.some((y) => y.tipo === 'aprovacao_nao_marcada'));
+});
+
+Deno.test('imagem: cancelar depois da entrega avisa que pode ter saído e ainda registra a confirmação', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  const e = (await t.rodada()).envios[0];
+  const c = await intermediadorCancelar({ assunto_id: t.m.assuntos[0].id, motivo: 'não precisa mais' }, ctx(), t.m.porta);
+  assert(String((c as { aviso?: string }).aviso).includes('pode ter saído'));
+  await intermediadorEnvioFeito({ envio_id: e.envio_id, resultado: 'enviado', message_id: '3EB0IMAGEM' }, ctx(), t.m.porta);
+  assertEquals([t.m.assuntos[0].estado, t.m.envios[0].estado], ['cancelado', 'enviado']);
+  assertEquals(t.x.executadas, [APROVACAO]);
+});
+
+Deno.test('imagem: grupo sem folga espera na fila; sai quando entra na lista, primeiro da lista de envios', async () => {
+  const semLista = { modo: 'grupos', capacidades: ['imagem_v1'] };
+  const t = await comImagem();
+  await t.pedir();
+  for (const entrada of [semLista, { ...semLista, grupos_imagem_disponiveis: [] }, { ...semLista, grupos_imagem_disponiveis: ['120363000000000002@g.us'] }]) {
+    const r = await t.rodada(entrada);
+    assertEquals(r.envios.length, 0);
+    assertEquals(r.feito.imagem_em_espera, 1);
+    assertEquals([t.m.assuntos[0].estado, t.m.envios.length, t.m.escritas.length], ['na_fila', 0, 0]);
+  }
+  await t.m.porta.criarEnvio({ assunto_id: null, tipo: 'aviso_dono', destino: 'dono', texto: 'aviso sintético', texto_previa: 'aviso sintético', mencoes: [] });
+  const r = await t.rodada();
+  assertEquals(r.envios.map((e) => !!e.anexo), [true, false]);
+
+  // Aberta e ainda não entregue: sem folga também não sai, nem como texto.
+  const u = await comImagem();
+  await u.pedir();
+  u.x.falhaLink = true;
+  await u.rodada();
+  u.x.falhaLink = false;
+  assertEquals((await u.rodada(semLista)).envios.length, 0);
+  assertEquals(u.m.envios[0].estado, 'pendente');
+  assert((await u.rodada()).envios[0].anexo);
+});
+
+Deno.test('imagem: a lista de grupos é limitada e conferida; texto sem campos novos passa', async () => {
+  const t = await comImagem();
+  for (const lista of [['outro@g.us'], [`${GRUPO} `], [MARCADA], Array.from({ length: 101 }, () => GRUPO)]) {
+    assertEquals(await codigoDe(() => t.rodada({ ...COM_IMAGEM, grupos_imagem_disponiveis: lista })), 'entrada_invalida');
+  }
+  await t.rodada({ ...COM_IMAGEM, grupos_imagem_disponiveis: Array.from({ length: 100 }, () => GRUPO) });
+  await intermediadorPedir(PEDIDO, ctx(), t.m.porta);
+  const r = await t.rodada({ modo: 'grupos' });
+  assertEquals(r.envios.map((e) => [e.tipo, e.chat_id, 'anexo' in e]), [['pergunta', GRUPO, false]]);
+  assert(r.envios[0].texto.length > 0);
+});
+
+Deno.test('imagem: o registro pendente não guarda a legenda; ela vem do assunto e da prova', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  t.x.falhaLink = true;
+  await t.rodada();
+  const [pendente] = await t.m.porta.envios({ estado: 'pendente' });
+  // Dois espaços: passa no mínimo de 2 do banco e some no trim do runner e do guard antigos.
+  assertEquals([pendente.tipo, pendente.texto, pendente.texto_previa], ['pergunta', '  ', '  ']);
+  assertEquals([pendente.texto.length, pendente.texto.trim(), pendente.texto_previa.trim()], [2, '', '']);
+  assert(!JSON.stringify(pendente).includes(LEGENDA));
+  t.x.falhaLink = false;
+  const e = (await t.rodada()).envios[0];
+  assertEquals([e.texto, lerProva(e.anexo!.prova).claims.legenda], [LEGENDA, LEGENDA]);
+  const lido = await t.m.porta.envio(e.envio_id);
+  assertEquals([lido!.texto, lido!.texto_previa], ['  ', '  ']);
+  // Confirmado o envio, o registro continua sem a legenda.
+  await intermediadorEnvioFeito({ envio_id: e.envio_id, resultado: 'enviado', message_id: '3EB0IMAGEM' }, ctx(), t.m.porta);
+  const confirmado = await t.m.porta.envio(e.envio_id);
+  assertEquals([confirmado!.estado, confirmado!.texto, confirmado!.texto_previa], ['enviado', '  ', '  ']);
+});
+
+Deno.test('imagem: cancelada durante a reivindicação não emite prova', async () => {
+  const t = await comImagem();
+  await t.pedir();
+  const imagens = t.m.porta.imagens!;
+  const reivindicar = imagens.reivindicar;
+  imagens.reivindicar = async (id, em) => {
+    const ok = await reivindicar(id, em);
+    await intermediadorCancelar({ assunto_id: t.m.assuntos[0].id, motivo: 'não precisa mais' }, ctx(), t.m.porta);
+    return ok;
+  };
+  const r = await t.rodada();
+  assertEquals([r.envios.length, r.feito.imagem_cancelada], [0, 1]);
+  assertEquals([t.m.assuntos[0].estado, t.m.envios[0].estado], ['cancelado', 'cancelado']);
+  assert(!t.m.eventos.some((e) => e.tipo === 'imagem_despachada'));
+});
+
+Deno.test('imagem: download para no teto, no tempo e no erro; acima do teto é recusa definitiva', async () => {
+  let cancelado = false;
+  const infinito = () => new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(4)), cancel: () => { cancelado = true; } });
+  const responder = (r: () => Response) => (_url: string, opcoes: RequestInit) => {
+    assertEquals(opcoes.redirect, 'error');
+    return Promise.resolve(r());
+  };
+  assertEquals(await baixarComTeto(LINK, 4, 1000, responder(() => new Response(new Uint8Array([1, 2, 3, 4])))), new Uint8Array([1, 2, 3, 4]));
+  await assertRejects(() => baixarComTeto(LINK, 10, 1000, responder(() => new Response(infinito()))), ImagemGrandeDemais);
+  assert(cancelado);
+  cancelado = false;
+  await assertRejects(() => baixarComTeto(LINK, 10, 1000, responder(() => new Response(infinito(), { headers: { 'content-length': '11' } }))), ImagemGrandeDemais);
+  assert(cancelado);
+  await assertRejects(() => baixarComTeto(LINK, 10, 1000, responder(() => new Response('não', { status: 404 }))), Error, 'recusado');
+  // Corpo que nunca chega: o tempo limite destrava.
+  await assertRejects(() => baixarComTeto(LINK, 10, 20, responder(() => new Response(new ReadableStream<Uint8Array>({})))), Error, 'tempo');
+
+  const t = await comImagem();
+  t.m.porta.imagens!.bytes = () => Promise.reject(new ImagemGrandeDemais('acima do teto'));
+  assertEquals(await codigoDe(() => t.pedir()), 'arquivo_grande_demais');
+});
+
+Deno.test('imagem: não se junta a outro pedido da semana', async () => {
+  const t = await comImagem();
+  await intermediadorPedir(PEDIDO, ctx(), t.m.porta);
+  t.m.setMesmoAssunto(() => ({ choice: 'a0', confidence: 0.95 }));
+  const r = await t.pedir({ o_que_conta: ['outro ponto'] }) as Record<string, unknown>;
+  assertEquals(r.ja_pedido_na_semana, true);
+  assertEquals(t.m.assuntos.length, 1);
+  assertEquals(t.m.assuntos[0].o_que_conta, PEDIDO.o_que_conta);
+
+  // Ao contrário: pedido de texto não acrescenta pontos à legenda aprovada.
+  const u = await comImagem();
+  await u.pedir();
+  u.m.setMesmoAssunto(() => ({ choice: 'a0', confidence: 0.95 }));
+  const s = await intermediadorPedir({ ...PEDIDO, o_que_conta: ['outro ponto'] }, ctx(), u.m.porta) as Record<string, unknown>;
+  assertEquals(s.ja_pedido_na_semana, true);
+  assertEquals(u.m.assuntos[0].o_que_conta, PEDIDO.o_que_conta);
 });

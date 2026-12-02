@@ -3441,6 +3441,14 @@
       "remote_name": "grupos_para_agentes",
       "remote_statements_sha256": "a3d89edca0fef92861a5ad42d53984bcb8484d02853eda7dab467fedab96cd79",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261202194500",
+      "path": "supabase/migrations/20261202194500_intermediador_imagem.sql",
+      "local_sha256": "4d72dd057af88e25e8abc8889fb6ce0d93fef09b162d79cb758c1307ae857fd5",
+      "remote_name": "intermediador_imagem",
+      "remote_statements_sha256": "a176ef8f07c135aa2458aef14766dfa894d1361b7bab42c360e30e1a9af7c8ef",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
