@@ -165,6 +165,10 @@ export const CLIENT_SCOPED_LEGACY_TOOLS = [
   'aceleriq_reagendar_publicacao',
   // MCP 2.30: confere o cliente do post no próprio handler, antes de qualquer escrita (igual ao reagendar).
   'aceleriq_criar_publicacao_de_aprovado',
+  // MCP 2.51.0: conferem o cliente do post ou da publicação no próprio handler, antes de qualquer escrita.
+  'aceleriq_arquivar_post',
+  'aceleriq_restaurar_post_arquivado',
+  'aceleriq_reabrir_publicacao_cancelada',
   // MCP 2.39.2: confere o cliente do post (escopo e cliente interno) no próprio handler, antes de qualquer escrita.
   'aceleriq_registrar_aprovacao_interna',
   // MCP 2.39.3: conferem o cliente (da conta, da publicação ou do post) no próprio handler, antes de ler a Meta ou escrever.

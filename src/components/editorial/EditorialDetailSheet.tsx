@@ -111,6 +111,7 @@ const eventLabels: Record<string, string> = {
   post_updated: "Conteúdo atualizado",
   production_status_changed: "Etapa de produção alterada",
   post_archived: "Conteúdo arquivado",
+  post_restored: "Conteúdo restaurado",
   publication_created: "Plano de publicação criado",
   publication_updated: "Plano de publicação atualizado",
   publication_scheduled: "Publicação agendada",

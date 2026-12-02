@@ -76,6 +76,7 @@ import { FERRAMENTAS_DOS_GRUPOS } from '../mcp-server/modulos/grupos-leitura.ts'
 import { FERRAMENTAS_DA_AUDITORIA_DE_ASSINATURAS } from '../mcp-server/modulos/auditoria-assinaturas.ts';
 import { FERRAMENTA_DE_REAGENDAR } from '../mcp-server/modulos/reagendar-publicacao.ts';
 import { FERRAMENTA_DE_CRIAR_PUBLICACAO } from '../mcp-server/modulos/criar-publicacao-de-aprovado.ts';
+import { FERRAMENTAS_DAS_ACOES_EDITORIAIS } from '../mcp-server/modulos/acoes-editoriais.ts';
 import { FERRAMENTA_DE_APROVACAO_INTERNA } from '../mcp-server/modulos/registrar-aprovacao-interna.ts';
 import { comAudioEMusica, FERRAMENTAS_DE_AUDIO_INSTAGRAM } from '../mcp-server/modulos/audio-instagram.ts';
 import { FERRAMENTA_DE_AGRUPAR_CARROSSEL } from '../mcp-server/modulos/arquivos-agrupar-carrossel.ts';
@@ -349,6 +350,10 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_reagendar_publicacao: 'editorial:write',
   // MCP 2.30 (18/11/2026): publicação planejada de post já aprovado, para depois o reagendar.
   aceleriq_criar_publicacao_de_aprovado: 'editorial:write',
+  // MCP 2.51.0 (02/12/2026): arquivar e restaurar post, e reabrir publicação cancelada sem data.
+  aceleriq_arquivar_post: 'editorial:write',
+  aceleriq_restaurar_post_arquivado: 'editorial:write',
+  aceleriq_reabrir_publicacao_cancelada: 'editorial:write',
   // MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno AcelerIQ.
   aceleriq_registrar_aprovacao_interna: 'editorial:write',
   // MCP 2.39.3 (26/11/2026): Instagram Audio API (Reels) e música sugerida do post.
@@ -5097,6 +5102,7 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DE_WORKSPACE_E_PERFIS,
   ...FERRAMENTA_DE_REAGENDAR,
   ...FERRAMENTA_DE_CRIAR_PUBLICACAO,
+  ...FERRAMENTAS_DAS_ACOES_EDITORIAIS,
   ...FERRAMENTA_DE_APROVACAO_INTERNA,
   ...FERRAMENTAS_DE_AUDIO_INSTAGRAM,
   ...FERRAMENTAS_DO_EMAIL,

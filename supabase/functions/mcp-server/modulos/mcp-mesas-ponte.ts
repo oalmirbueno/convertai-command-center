@@ -90,6 +90,11 @@ export const RPCS_DA_PONTE = [
   'editorial_reel_audio_remover',
   'editorial_post_musica_definir',
   'editorial_post_musica_remover',
+  // MCP 2.51.0: ações da Agenda (migration 20261202190000). Cada RPC confere auth.uid() e editorial_can_publish_client;
+  // as tools só chamam com a conexão OAuth da própria pessoa. Não agendam, não publicam e não avisam.
+  'arquivar_post_editorial_reversivel',
+  'restaurar_post_editorial_arquivado',
+  'reabrir_publicacao_cancelada_sem_data',
 ] as const;
 export type RpcDaPonte = (typeof RPCS_DA_PONTE)[number];
 
