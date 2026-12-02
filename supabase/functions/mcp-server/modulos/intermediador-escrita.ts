@@ -43,11 +43,19 @@ export interface PedidoDoTexto {
   contexto: string | null;
   /** Na segunda tentativa: o que estava errado na primeira. */
   corrigir?: string | null;
+  /** 2.49: o que o cliente contou da semana anterior (resultado guardado), para lembrar como gente lembra. */
+  semana_passada?: string | null;
 }
 
+/** 2.49 (pedido do Almir, 30/11): cada mensagem picada tem no máximo isto (sem contar as linhas com •). */
+export const LIMITE_DA_PARTE = 160;
+export const LIMITE_DO_BULLET = 90;
+export const MAXIMO_DE_BULLETS = 3;
+export const BULLET = '•';
+
 const O_QUE_ESCREVER: Record<TipoDeTexto, string> = {
-  pergunta: 'Escreva a mensagem que abre este assunto: chame a pessoa e faça a pergunta, cobrindo todos os pontos pedidos, do jeito que alguém da agência que já conversa com ela perguntaria. Pode reescrever a pergunta com as suas palavras, adaptada ao ramo do cliente.',
-  de_volta: 'A pessoa já respondeu uma parte e a conversa está acontecendo agora: não marque ninguém nem chame pelo nome. Agradeça de leve pelo que ela disse (sem repetir tudo) e pergunte só o ponto que faltou, de um jeito que faça sentido com o que ela acabou de dizer.',
+  pergunta: `Escreva as mensagens que abrem este assunto, em 2 ou 3 mensagens curtas separadas por ///, como gente manda no WhatsApp: (1) chama a pessoa com ${MARCA} do jeito que gente chama (cumprimento leve, se ainda não cumprimentaram hoje, e o porquê em linguagem de conversa, ex.: "${MARCA} bom dia! Tô fechando o plano dos anúncios da semana"), nunca uma frase de objetivo tipo "para entender X e orientar Y"; (2) a pergunta principal, UMA só, direta e simples (ex.: "Dos contatos da semana passada, algum virou serviço fechado?"); (3) só se houver mais pontos, até 3 itens curtos em minúscula, cada um numa linha começando com "${BULLET} ", introduzidos por meia frase (ex.: "Se tiver na mão:"). Cubra todos os pontos pedidos, adaptado ao ramo do cliente.`,
+  de_volta: 'A pessoa já respondeu uma parte e a conversa está acontecendo agora: não marque ninguém nem chame pelo nome. Agradeça de leve pelo que ela disse (sem repetir tudo) e pergunte só o ponto que faltou, de um jeito que faça sentido com o que ela acabou de dizer. Uma ou duas mensagens curtas, uma pergunta só.',
   lembrete: 'A pessoa ainda não respondeu a pergunta feita. Escreva um lembrete leve e curto, sem cobrar, retomando o assunto em poucas palavras.',
   fechamento: 'A pessoa respondeu tudo. Feche agradecendo, curto, mostrando que entendeu o que ela disse (uma referência rápida, sem repetir a resposta inteira). Não faça pergunta nova e não diga o que o time vai fazer com a resposta (no máximo "anotado" ou "já passei pro time").',
   humano: 'A pessoa pediu algo que só o Almir pode responder (preço, prazo, decisão) ou reclamou. Responda curto, com respeito, dizendo que o Almir vai responder por aqui. Não responda o pedido, não prometa nada e não peça desculpas exageradas.',
@@ -66,8 +74,9 @@ export const SISTEMA_DO_INTERMEDIADOR = [
   '3. Respeite o ramo do cliente pelo contexto (prestador de serviço não é loja; não invente produto, endereço, horário ou fato que não esteja no contexto).',
   `4. Só quando a tarefa pedir para chamar a pessoa (abrir o assunto ou lembrar), escreva exatamente ${MARCA} (o sistema troca pelo nome), uma vez só, perto do começo, e não escreva o nome dela de novo. No meio da conversa, não marque nem chame pelo nome.`,
   '4b. Não presuma gênero: tratamento como "querido", "querida" ou "meu querido" só se o Almir usa esse mesmo tratamento com essa pessoa nas mensagens recentes; se não, agradeça sem tratamento ("Valeu!", "Obrigado!" vale para qualquer um).',
-  '5. Curta: de 1 a 3 frases. Nada de lista, título, negrito ou assinatura. No máximo um emoji, e só se couber.',
-  '5b. Escreva como gente escreve no WhatsApp: se ficar mais natural, quebre em 2 ou 3 mensagens curtas, separadas por uma linha só com ///, por exemplo o comentário numa e a pergunta na outra. Nunca mais de 3, e não quebre uma frase no meio.',
+  `5. Curta. Nada de título, negrito ou assinatura. No máximo um emoji, e só se couber. Cada mensagem tem no máximo ${LIMITE_DA_PARTE} caracteres e no máximo uma pergunta.`,
+  `5b. Escreva como gente escreve no WhatsApp: quebre em 2 ou 3 mensagens curtas, separadas por uma linha só com ///, por exemplo o comentário numa e a pergunta na outra. Nunca mais de 3, e não quebre uma frase no meio. Detalhes (até 3) vão em itens curtos começando com "${BULLET} ", um por linha, nunca um parágrafo com várias perguntas.`,
+  '5c. Se o cliente já contou algo da semana anterior (está no pedido), mostre que lembra, do jeito de quem conversa ("semana passada vocês tinham comentado que..."), sem repetir números à toa.',
   '6. Nunca explique como responder (texto, áudio, "por aqui mesmo"): é óbvio.',
   '6b. Antes de perguntar, leia as mensagens recentes, inclusive as imagens descritas: nunca pergunte o que alguém já disse ou mostrou. Pergunte só o que falta, como quem prestou atenção na conversa.',
   '7. Nunca prometa preço, valor, prazo de entrega, desconto ou resultado, nem diga o que o time vai fazer depois (ajustar, mudar, investir). Nunca fale de cobrança, verba, pagamento ou contrato.',
@@ -88,7 +97,8 @@ export function pedidoAoEscritor(p: PedidoDoTexto): { sistema: string; usuario: 
     `Pontos que a resposta precisa trazer: ${p.o_que_conta.join('; ')}`,
     p.ja_disse.length ? `O que a pessoa já disse sobre isso:\n${p.ja_disse.map((t) => `- ${t}`).join('\n')}` : '',
     p.falta ? `Ponto que faltou: ${p.falta}` : '',
-    p.ja_sabemos?.length ? `Já está respondido na conversa (NÃO pergunte de novo; se ajudar, mostre que viu, ex.: "vi na arte que é R$ 69,90"): ${p.ja_sabemos.join('; ')}` : '',
+    p.semana_passada ? `O que o cliente contou da última vez (use só se for o mesmo assunto, para mostrar que lembra; não pergunte de novo o que já foi dito): ${p.semana_passada}` : '',
+    p.ja_sabemos?.length ?`Já está respondido na conversa (NÃO pergunte de novo; se ajudar, mostre que viu, ex.: "vi na arte que é R$ 69,90"): ${p.ja_sabemos.join('; ')}` : '',
     `Tarefa: ${O_QUE_ESCREVER[p.tipo]}`,
     p.corrigir ? `A versão anterior foi recusada por isto, corrija: ${p.corrigir}` : '',
   ].filter(Boolean);
@@ -109,6 +119,8 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function limparUmaParte(bruto: string, mencao: boolean, nome?: string | null | (string | null)[]): string {
   let t = String(bruto ?? '').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
   t = t.replace(/\s*[—–]\s*/g, ', ').replace(/\*\*/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  // Item de lista em qualquer formato ("- ", "* ", "1. ", "1) ", "· ") vira "• " no começo da linha.
+  t = t.replace(/^[ \t]*(?:[-*·•]|\d{1,2}[.)])[ \t]+/gm, `${BULLET} `);
   // Variações do marcador: "@{Thiélo}", "@{ pessoa }", "{pessoa}", "@pessoa" e o próprio "@Thiélo" escrito à mão.
   t = t.replace(/@\s*\{[^}\n]{1,40}\}|@pessoa\b|\{pessoa\}/gi, MARCA);
   for (const n of Array.isArray(nome) ? nome : [nome]) {
@@ -150,6 +162,8 @@ export function limparTexto(bruto: string, tipo: TipoDeTexto, nome?: string | nu
   // Pergunta precisa ter corpo; um ok, um agradecimento ou um "Anotado! ✅" podem ser curtos.
   if (corrido.length < (tipo === 'pergunta' || tipo === 'de_volta' || tipo === 'lembrete' ? 12 : 3)) return { texto: t, problema: 'curto demais' };
   if (corrido.length > 600) return { texto: t, problema: 'longo demais (máximo 3 frases curtas)' };
+  const problemaDaParte = conferirPartes(limpas);
+  if (problemaDaParte) return { texto: t, problema: problemaDaParte };
   if (EXPLICA_COMO_RESPONDER.test(corrido)) return { texto: t, problema: 'explicou como responder (texto, áudio, por aqui); tire isso' };
   const proibido = perguntaProibida(corrido);
   if (proibido === 'termo_interno') return { texto: t, problema: 'citou termo interno, ferramenta ou agente' };
@@ -159,6 +173,28 @@ export function limparTexto(bruto: string, tipo: TipoDeTexto, nome?: string | nu
   if (pareceTerSegredo(corrido) || /(^|\s)\/(etc|root|opt|var|home|usr|tmp|srv)\//.test(corrido)) return { texto: t, problema: 'trouxe dado do servidor' };
   if (/\?/.test(corrido) && tipo === 'fechamento') return { texto: t, problema: 'o fechamento não pode fazer pergunta' };
   return { texto: t, problema: null };
+}
+
+/**
+ * 2.49 (pedido do Almir, 30/11: "o texto está indo muito grande, divida em 2 ou 3 envios com 3 bullets"): cada parte
+ * tem no máximo LIMITE_DA_PARTE caracteres de texto corrido e uma pergunta; os detalhes vão em até 3 itens "•" curtos.
+ * Conferido em código; o Jev continua conferindo se soa natural.
+ */
+export function conferirPartes(partes: string[]): string | null {
+  let bullets = 0;
+  for (const parte of partes) {
+    const linhas = parte.split('\n').map((x) => x.trim()).filter(Boolean);
+    const itens = linhas.filter((l) => l.startsWith(BULLET));
+    const corridoDaParte = linhas.filter((l) => !l.startsWith(BULLET)).join(' ');
+    bullets += itens.length;
+    if (corridoDaParte.length > LIMITE_DA_PARTE) return `mensagem longa demais (cada uma até ${LIMITE_DA_PARTE} caracteres): quebre em 2 ou 3 mensagens com /// e ponha os detalhes em itens •`;
+    if (itens.some((l) => l.length > LIMITE_DO_BULLET)) return `item longo demais (cada • até ${LIMITE_DO_BULLET} caracteres)`;
+    // "Oi, tudo bem?" é cumprimento, não pergunta do assunto.
+    const semCumprimento = corridoDaParte.replace(/tudo (bem|certo|bom|tranquilo|joia|jóia)\s*\?/gi, '');
+    if ((semCumprimento.match(/\?/g) ?? []).length > 1) return 'mais de uma pergunta na mesma mensagem: uma pergunta principal só; o resto em itens •';
+  }
+  if (bullets > MAXIMO_DE_BULLETS) return `itens demais (no máximo ${MAXIMO_DE_BULLETS})`;
+  return null;
 }
 
 /** O texto como uma mensagem só (para o Jev e para a prévia corrida). */
@@ -197,7 +233,7 @@ export function perguntasDoTexto(tipo: TipoDeTexto, itens: string[], falta?: str
       },
     natural: {
       type: 'noul',
-      instructions: 'A mensagem soa como uma pessoa da agência falando naturalmente com o cliente no WhatsApp, em continuidade com a conversa recente (não parece texto pronto, formulário ou robô)?',
+      instructions: 'As mensagens em "mensagens_em_sequencia" (mandadas uma atrás da outra, como gente faz no WhatsApp) soam como uma pessoa da agência falando naturalmente com o cliente, em continuidade com a conversa recente (não parecem texto pronto, formulário ou robô)? Mensagens curtas em sequência e até 3 itens curtos com "•" são normais no WhatsApp; parágrafo longo com várias perguntas não é.',
     },
   };
   const pontos = tipo === 'pergunta' ? itens : tipo === 'de_volta' && falta ? [falta] : [];
