@@ -225,6 +225,7 @@ Deno.test('registry exposes the complete reviewed tool catalogue without duplica
     'aceleriq_browser_session',
     'aceleriq_buscar_audios_instagram',
     'aceleriq_cancel_contract',
+    'aceleriq_cancelar_publicacao',
     'aceleriq_capabilities',
     'aceleriq_central_instalar',
     'aceleriq_central_publicar_skill',
@@ -1994,8 +1995,8 @@ Deno.test('2.35: aceleriq_escritorio_dono só abre com escritorio:write, que nen
   assert(!canUseToolWithDataScope(restrictedCtx, t), 'chave restrita a cliente não fala como dono');
   const { STAFF_OAUTH_SCOPES } = await import('../_shared/mcp-security.ts').then((m) => ({ STAFF_OAUTH_SCOPES: JSON.stringify(m) }));
   assert(!STAFF_OAUTH_SCOPES.includes('escritorio:write'), 'o OAuth da equipe não recebe este escopo');
-  // 2.37.0: +1 (aceleriq_auditoria_assinaturas_listar). 2.38.0: +3 (carrossel de Arquivos). 2.39.0: Intermediador. 2.39.2: +1 (aprovação interna). 2.40.0: +1 (aceleriq_meta_conexoes_estado). 2.42.0: +3 (áudio do Instagram e música sugerida, da 2.39.3).
-  assertEquals(TOOLS.length, 244);
+  // 2.37.0: +1 (aceleriq_auditoria_assinaturas_listar). 2.38.0: +3 (carrossel de Arquivos). 2.39.0: Intermediador. 2.39.2: +1 (aprovação interna). 2.40.0: +1 (aceleriq_meta_conexoes_estado). 2.42.0: +3 (áudio do Instagram e música sugerida, da 2.39.3). 2.50.0: +1 (aceleriq_grupos_ler). 2.50.1: +1 (aceleriq_cancelar_publicacao, do PR #183). 2.51.0: +2 (aceleriq_aprovacoes_recentes_por_post e aceleriq_simulacao_grade, do PR #188).
+  assertEquals(TOOLS.length, 245);
 });
 
 // ─── Menor privilégio: escritorio:identity só abre a identidade da chave API restrita ───
@@ -2085,7 +2086,7 @@ Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (
   assert(!canUseToolWithDataScope(restrictedCtx, t), 'chave restrita a cliente não lê a auditoria das credenciais');
   const { FERRAMENTAS_POR_AREA } = await import('./modulos/guia-do-painel.ts');
   assert(FERRAMENTAS_POR_AREA.mcp.includes('aceleriq_auditoria_assinaturas_listar'));
-  assertEquals(TOOLS.length, 244);
+  assertEquals(TOOLS.length, 245);
 });
 
 // ─── MCP 2.38.0 (20/11/2026): carrossel de Arquivos ───
@@ -2128,7 +2129,7 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
   assert(TOOL_MAP.get('aceleriq_mesa_enviar_para_aprovacao')!.description.includes('aceleriq_arquivos_enviar_para_aprovacao'));
   assert(TOOL_MAP.get('aceleriq_arquivos_enviar_para_aprovacao')!.description.includes('aceleriq_mesa_enviar_para_aprovacao'));
   for (const r of ['admin_release_file_now', 'request_file_agency_review']) assert((RPCS_DA_PONTE as readonly string[]).includes(r));
-  assertEquals(TOOLS.length, 244);
+  assertEquals(TOOLS.length, 245);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2136,7 +2137,7 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-20T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 244);
+  assertEquals(d.toolCount, 245);
 });
 
 // ─── MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno ───
@@ -2171,7 +2172,7 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
   assertEquals([...CLIENTES_COM_AUTOAPROVACAO_INTERNA], ['4dd691a7-d481-451f-800b-5e6b6fdc8721']);
   // A irmã do caminho dos outros clientes não mudou.
   assert(TOOL_MAP.get('aceleriq_criar_publicacao_de_aprovado')!.description.includes('Não aprova, não agenda e não publica'));
-  assertEquals(TOOLS.length, 244);
+  assertEquals(TOOLS.length, 245);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2179,7 +2180,7 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-25T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 244);
+  assertEquals(d.toolCount, 245);
 });
 
 // ─── MCP 2.39.3 (26/11/2026): Instagram Audio API (Reels) e música sugerida ───
@@ -2230,7 +2231,7 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
   }
   assertEquals([...(TOOL_MAP.get('aceleriq_criar_publicacao_de_aprovado')!.inputSchema as { required: string[] }).required].sort(), ['confirmar', 'external_account_id', 'idempotency_key', 'post_id']);
   assertEquals([...(TOOL_MAP.get('aceleriq_reagendar_publicacao')!.inputSchema as { required: string[] }).required].sort(), ['confirmar', 'expected_version', 'idempotency_key', 'publication_id', 'scheduled_at']);
-  assertEquals(TOOLS.length, 244);
+  assertEquals(TOOLS.length, 245);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2238,7 +2239,55 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-26T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 244);
+  assertEquals(d.toolCount, 245);
+});
+
+// ─── MCP 2.50.0 (30/11/2026): cancelar publicação da Agenda ───
+
+Deno.test('2.50: aceleriq_cancelar_publicacao no catálogo, editorial:write, cliente no handler, guia (calendario) e descoberta', async () => {
+  const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
+  assertEquals(MCP_VERSION, '2.51.0');
+  const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
+  const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
+  const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
+  const { descobertaDoMcp } = await import('../_shared/mcp-descoberta.ts');
+  const t = TOOL_MAP.get('aceleriq_cancelar_publicacao')!;
+  assert(t, 'a ferramenta existe');
+  assertEquals([...t.scopes], ['editorial:write']);
+  assertEquals(GRANULAR_SCOPE_BY_TOOL.aceleriq_cancelar_publicacao, 'editorial:write');
+  assertEquals(t.annotations?.readOnlyHint, false);
+  assertEquals(t.annotations?.destructiveHint, false);
+  assertEquals(t.annotations?.idempotentHint, true);
+  assert(!canInvoke(readCtx, t));
+  assert(canInvoke(writeCtx, t));
+  assert(canInvoke({ ...readCtx, scopes: ['editorial:write'] }, t));
+  assert((CLIENT_SCOPED_LEGACY_TOOLS as readonly string[]).includes('aceleriq_cancelar_publicacao'));
+  assert(canUseToolWithDataScope(restrictedCtx, t), 'restrita a cliente chama; o handler confere cada publicação');
+  assert((RPCS_DA_PONTE as readonly string[]).includes('transition_editorial_publication'));
+  const s = t.inputSchema as { required: string[]; additionalProperties: boolean; properties: Record<string, Record<string, unknown>> };
+  assertEquals(s.additionalProperties, false);
+  assertEquals([...s.required].sort(), ['confirmar', 'idempotency_key']);
+  assertEquals(s.properties.confirmar.const, true);
+  assertEquals(s.properties.publication_ids.maxItems, 50);
+  assert(FERRAMENTAS_POR_AREA.calendario.includes('aceleriq_cancelar_publicacao'));
+  const regra = REGRAS_DE_ACAO.find((r) => r.includes('aceleriq_cancelar_publicacao')) || '';
+  assert(regra.includes('em_andamento_no_publicador') && regra.includes('reabrir cancelada continua ação humana'));
+  assert(!REGRAS_DE_ACAO.some((r) => r.includes('só cancelada é ação humana')), 'o guia não diz mais que cancelar é só humano');
+  assertEquals(TOOLS.length, 245);
+  const d = descobertaDoMcp({
+    servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
+    protocolVersion: MCP_PROTOCOL_VERSION,
+    toolCount: TOOLS.length,
+    segundoCerebroConfigurado: false,
+    agora: new Date('2026-11-30T12:00:00Z'),
+  });
+  assertEquals(d.toolCount, 245);
+  // 2.50.1: as duas ferramentas da integração convivem no catálogo e no guia.
+  const grupos = TOOL_MAP.get('aceleriq_grupos_ler')!;
+  assert(grupos, 'aceleriq_grupos_ler segue no catálogo');
+  assertEquals(grupos.annotations?.readOnlyHint, true);
+  assert(typeof grupos.handler === 'function' && typeof t.handler === 'function', 'os dois handlers registrados');
+  assert(Object.values(FERRAMENTAS_POR_AREA).some((nomes) => nomes.includes('aceleriq_grupos_ler')), 'aceleriq_grupos_ler segue no guia');
 });
 
 // ─── MCP 2.51.0 (02/12/2026): leituras editoriais do Ritmo ───
@@ -2291,7 +2340,7 @@ Deno.test('2.51: aprovações recentes e simulação da grade no catálogo, só 
   const propsDasAprovacoes = (aprovacoes.inputSchema as { properties: Record<string, { minimum?: number; maximum?: number }> }).properties;
   assertEquals([propsDasAprovacoes.horas.minimum, propsDasAprovacoes.horas.maximum], [1, 168]);
   assertEquals([propsDasAprovacoes.limit.minimum, propsDasAprovacoes.limit.maximum], [1, 100]);
-  assertEquals(TOOLS.length, 244);
+  assertEquals(TOOLS.length, 245);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2299,7 +2348,7 @@ Deno.test('2.51: aprovações recentes e simulação da grade no catálogo, só 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-12-02T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 244);
+  assertEquals(d.toolCount, 245);
 });
 
 Deno.test('2.51: calendário editorial ganha approval_status e detalhe sem mudar o contrato antigo', async () => {
