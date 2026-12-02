@@ -3441,6 +3441,14 @@
       "remote_name": "grupos_para_agentes",
       "remote_statements_sha256": "a3d89edca0fef92861a5ad42d53984bcb8484d02853eda7dab467fedab96cd79",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261202190000",
+      "path": "supabase/migrations/20261202190000_acoes_editoriais_arquivar_restaurar_reabrir.sql",
+      "local_sha256": "056347a9a497d35746af36bccad78161dd6cffc80df7aceb0c7bf32b53dee627",
+      "remote_name": "acoes_editoriais_arquivar_restaurar_reabrir",
+      "remote_statements_sha256": "79520b8bdf61476b97daafb9692e863e9775b9a28fa49ffdb2d7a8239f937f69",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
