@@ -15,20 +15,24 @@
   --card-foreground: 145 15% 10%;
   --popover: 0 0% 100%;
   --popover-foreground: 145 15% 10%;
-  /* v4: um tom mais escuro para o verde passar de 4,5:1 também sobre fundo verde-claro. */
-  --primary: 120 100% 22%;
-  --primary-foreground: 0 0% 100%;
+  /* v4: um tom mais escuro para o verde passar de 4,5:1 também sobre fundo verde-claro.
+     Paleta 2027 (02/12/2026, preview): no claro o destaque é ônix com texto lima, como no painel. */
+  --primary: 0 0% 6.7%;
+  --primary-foreground: 78.6 100% 62.7%;
+  /* Destaque como TEXTO (text-primary): ônix, 18,88:1 no cartão branco e 18,1:1 no fundo.
+     Fixo aqui porque o painel escuro deixaria a lima (1,18:1 no branco). */
+  --primary-text: 0 0% 6.7%;
   --secondary: 120 9% 94%;
   --secondary-foreground: 140 7% 36%;
   --muted: 120 9% 94%;
   --muted-foreground: 140 5% 40%;
-  --accent: 120 30% 94%;
-  --accent-foreground: 120 100% 24%;
+  --accent: 82.9 72.4% 94.3%;
+  --accent-foreground: 0 0% 6.7%;
   --border: 120 6% 88%;
   --input: 120 6% 82%;
-  --ring: 120 100% 28%;
+  --ring: 0 0% 6.7%;
   --destructive: 0 74% 43%;
-  --success: 120 100% 25%;
+  --success: 80 90% 20%;
   --membros-sombra: 0 12px 36px #14321b07;
 }
 :root[data-membros-tema="escuro"] {
@@ -39,19 +43,21 @@
   --card-foreground: 90 12% 96%;
   --popover: 144 10% 11%;
   --popover-foreground: 90 12% 96%;
-  --primary: 120 66% 58%;
-  --primary-foreground: 140 30% 7%;
+  --primary: 78.6 100% 62.7%;
+  --primary-foreground: 0 0% 6.7%;
+  /* Destaque como TEXTO: lima sobre o cartão/fundo escuro do portal. */
+  --primary-text: 78.6 100% 62.7%;
   --secondary: 144 9% 14%;
   --secondary-foreground: 130 6% 74%;
   --muted: 144 9% 14%;
   --muted-foreground: 130 5% 66%;
-  --accent: 140 20% 17%;
-  --accent-foreground: 120 66% 72%;
+  --accent: 108 32.6% 17.5%;
+  --accent-foreground: 78.6 100% 62.7%;
   --border: 140 8% 19%;
   --input: 140 8% 28%;
-  --ring: 120 66% 58%;
+  --ring: 78.6 100% 62.7%;
   --destructive: 0 80% 68%;
-  --success: 120 66% 58%;
+  --success: 78.6 100% 62.7%;
   --membros-sombra: 0 12px 36px #0002;
 }
 :root[data-membros-tema] {
@@ -344,14 +350,14 @@
   line-height: 1.7;
 }
 .membros-destaque .membros-acao.bg-primary {
-  background: #00a500;
-  color: #071407;
+  background: #c4ff41;
+  color: #111111;
   font-weight: 650;
   border: 1px solid #ffffff20;
 }
 .membros-destaque .membros-acao.bg-primary:not(:disabled):hover {
-  background: #38c73c;
-  color: #071407;
+  background: #e2f69a;
+  color: #111111;
 }
 .membros-destaque-selo {
   display: inline-flex;

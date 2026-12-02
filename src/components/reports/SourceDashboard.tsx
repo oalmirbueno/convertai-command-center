@@ -15,7 +15,7 @@ import { Painel, Secao, botao, etiqueta, juntar, texto } from "@/components/sist
 import { StatCard, StatGrid } from "@/components/ds";
 
 const PALETTE = [
-  "hsl(145, 100%, 50%)", "hsl(200, 100%, 50%)", "hsl(263, 70%, 66%)",
+  "hsl(var(--chart-1))", "hsl(200, 100%, 50%)", "hsl(263, 70%, 66%)",
   "hsl(38, 92%, 50%)",  "hsl(346, 87%, 60%)", "hsl(188, 94%, 43%)",
   "hsl(221, 83%, 53%)", "hsl(280, 70%, 60%)",
 ];
