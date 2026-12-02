@@ -29,7 +29,9 @@ ficam ocultas e falham fechadas até receberem o mesmo recorte por
 | `aceleriq_list_projects` | Filtros por cliente/status. |
 | `aceleriq_get_project` | Marcos + tarefas + arquivos + relatórios. |
 | `aceleriq_list_tasks` | Filtros por projeto/cliente/status/assignee. |
-| `aceleriq_list_editorial_calendar` | Calendário deduplicado por cliente, projeto, período, formato e status; inclui posts standalone, planos, contas e carrossel seguro. |
+| `aceleriq_list_editorial_calendar` | Calendário deduplicado por cliente, projeto, período, formato e status; inclui posts standalone, planos, contas e carrossel seguro. Opcionais: `approval_status` (aprovação do cliente no arquivo raiz) e `detalhe="enxuto"`. |
+| `aceleriq_aprovacoes_recentes_por_post` | Posts que o cliente aprovou nas últimas N horas e que ainda esperam agenda (escopo `editorial:read`). Só leitura. |
+| `aceleriq_simulacao_grade` | Próximos 12 posts de Mesa > Redes > Instagram > Simulação, com a cor de fundo medida na capa (escopo `editorial:read`). Só leitura. |
 | `aceleriq_list_reports` | Metadados de relatórios. |
 | `aceleriq_get_report` | Métricas, highlights, próximos passos. |
 | `aceleriq_list_briefings` | Briefings existentes. |
@@ -72,6 +74,28 @@ automática, envio para cliente. Nenhuma dessas será exposta por MCP.
   `publication_status`, `include_unscheduled`, `limit` e `offset`.
 - `delivery_type` é alias temporário de `format` na listagem. Valores
   conflitantes são rejeitados.
+- Opcionais da listagem (MCP 2.51; sem eles a resposta é a de sempre):
+  `approval_status` (`pending`, `approved` ou `rejected`) filtra pela aprovação
+  do cliente no arquivo raiz do post (`files.approval_status`), antes da
+  paginação, e tira as tarefas ainda sem post. Raiz arquivada ou ausente não
+  tem status e nunca conta como `pending`. `detalhe="enxuto"` devolve por item
+  só `post_id`, `title`, `approval_status` e `publications` (`id`, `status`,
+  `scheduled_at`, `published_at`), sem ler mídia, lâminas, conta nem tarefa.
+- `aceleriq_aprovacoes_recentes_por_post` exige `client_id`; aceita `horas`
+  (1 a 168, padrão 24), `project_id`, `incluir_registradas_pela_equipe`,
+  `limit` (até 100, padrão 25) e `offset`. Entra o post ativo cujo arquivo raiz
+  está aprovado pelo cliente e cuja última decisão na janela é `client_approved`;
+  fica de fora quem tem publicação agendada, publicada, com falha ou só
+  cancelada, e quem está na fila de agendamento. Ordem fixa: aprovação mais
+  nova primeiro, depois `post_id`. A janela volta em UTC e em Brasília. Não
+  devolve arquivo, anexo, link, legenda, feedback nem nota interna.
+- `aceleriq_simulacao_grade` exige `client_id`; aceita `conta_id`, `marca_id`
+  e `medir_cor`. Devolve `posicao`, `id`, `titulo`, `data`, `data_confirmada`,
+  `formato` e `cor_de_fundo` (`#RRGGBB` medido nos pixels da capa, ou `null`
+  com `cor_de_fundo_motivo`). Roda com a sessão de uma pessoa (OAuth, ou chave
+  de dono admin ou gestor). Não mostra o que está só no navegador de quem
+  mexeu (rascunho de datas, post tirado da simulação, arte do acervo) nem a
+  grade já publicada. Sem imagem, link, caminho de arquivo ou token.
 - `aceleriq_create_editorial_item` exige `client_id`, `project_id`, `title`,
   `format`, `due_date`, `idempotency_key` e ao menos `description` ou
   `context`.

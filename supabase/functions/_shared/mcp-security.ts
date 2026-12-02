@@ -181,6 +181,11 @@ export const CLIENT_SCOPED_LEGACY_TOOLS = [
   'aceleriq_revisar_trabalho_interno',
   'aceleriq_listar_precisa_de_voce',
   'aceleriq_marcar_precisa_de_voce',
+  // MCP 2.51: leituras editoriais. As duas conferem o client_id contra o escopo da credencial no próprio handler,
+  // antes de qualquer leitura (aprovações: assertClientAccess e client_id em toda consulta; simulação: conferirCliente
+  // e, depois, a mesa confere de novo com a sessão da pessoa).
+  'aceleriq_aprovacoes_recentes_por_post',
+  'aceleriq_simulacao_grade',
 ] as const;
 
 const CLIENT_SCOPED_LEGACY_TOOL_SET = new Set<string>(CLIENT_SCOPED_LEGACY_TOOLS);

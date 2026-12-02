@@ -203,6 +203,7 @@ Deno.test('registry exposes the complete reviewed tool catalogue without duplica
     'aceleriq_agent_conversations',
     'aceleriq_agent_handoff',
     'aceleriq_ajustar_formato_publicacao',
+    'aceleriq_aprovacoes_recentes_por_post',
     'aceleriq_archive_file',
     'aceleriq_archive_opportunity',
     'aceleriq_archive_project',
@@ -409,6 +410,7 @@ Deno.test('registry exposes the complete reviewed tool catalogue without duplica
     'aceleriq_ritual_redigir',
     'aceleriq_search',
     'aceleriq_search_file_content',
+    'aceleriq_simulacao_grade',
     'aceleriq_studio_draft',
     'aceleriq_studio_read',
     'aceleriq_update_client',
@@ -1980,7 +1982,7 @@ Deno.test('2.34: versão, as oito ferramentas do Escritório no catálogo e no g
 
 Deno.test('2.35: aceleriq_escritorio_dono só abre com escritorio:write, que nenhum outro escopo concede', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.50.0');
+  assertEquals(MCP_VERSION, '2.51.0');
   const t = TOOL_MAP.get('aceleriq_escritorio_dono')!;
   assertEquals([...t.scopes], ['escritorio:write']);
   assert(ALL_SCOPES.includes('escritorio:write') && SCOPE_DESCRIPTIONS['escritorio:write'].sensitive);
@@ -1993,7 +1995,7 @@ Deno.test('2.35: aceleriq_escritorio_dono só abre com escritorio:write, que nen
   const { STAFF_OAUTH_SCOPES } = await import('../_shared/mcp-security.ts').then((m) => ({ STAFF_OAUTH_SCOPES: JSON.stringify(m) }));
   assert(!STAFF_OAUTH_SCOPES.includes('escritorio:write'), 'o OAuth da equipe não recebe este escopo');
   // 2.37.0: +1 (aceleriq_auditoria_assinaturas_listar). 2.38.0: +3 (carrossel de Arquivos). 2.39.0: Intermediador. 2.39.2: +1 (aprovação interna). 2.40.0: +1 (aceleriq_meta_conexoes_estado). 2.42.0: +3 (áudio do Instagram e música sugerida, da 2.39.3).
-  assertEquals(TOOLS.length, 242);
+  assertEquals(TOOLS.length, 244);
 });
 
 // ─── Menor privilégio: escritorio:identity só abre a identidade da chave API restrita ───
@@ -2073,7 +2075,7 @@ Deno.test('2.36: automações lê com aceleriq:read; ligar e desligar só com au
 
 Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (área mcp) e fechada para chave restrita a cliente', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.50.0');
+  assertEquals(MCP_VERSION, '2.51.0');
   const t = TOOL_MAP.get('aceleriq_auditoria_assinaturas_listar')!;
   assert(t, 'a ferramenta existe');
   assertEquals([...t.scopes], ['aceleriq:read']);
@@ -2083,14 +2085,14 @@ Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (
   assert(!canUseToolWithDataScope(restrictedCtx, t), 'chave restrita a cliente não lê a auditoria das credenciais');
   const { FERRAMENTAS_POR_AREA } = await import('./modulos/guia-do-painel.ts');
   assert(FERRAMENTAS_POR_AREA.mcp.includes('aceleriq_auditoria_assinaturas_listar'));
-  assertEquals(TOOLS.length, 242);
+  assertEquals(TOOLS.length, 244);
 });
 
 // ─── MCP 2.38.0 (20/11/2026): carrossel de Arquivos ───
 
 Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catálogo, nos escopos, no guia e na descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.50.0');
+  assertEquals(MCP_VERSION, '2.51.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2126,7 +2128,7 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
   assert(TOOL_MAP.get('aceleriq_mesa_enviar_para_aprovacao')!.description.includes('aceleriq_arquivos_enviar_para_aprovacao'));
   assert(TOOL_MAP.get('aceleriq_arquivos_enviar_para_aprovacao')!.description.includes('aceleriq_mesa_enviar_para_aprovacao'));
   for (const r of ['admin_release_file_now', 'request_file_agency_review']) assert((RPCS_DA_PONTE as readonly string[]).includes(r));
-  assertEquals(TOOLS.length, 242);
+  assertEquals(TOOLS.length, 244);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2134,14 +2136,14 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-20T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 242);
+  assertEquals(d.toolCount, 244);
 });
 
 // ─── MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno ───
 
 Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, área calendario, guia, ponte e descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.50.0');
+  assertEquals(MCP_VERSION, '2.51.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2169,7 +2171,7 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
   assertEquals([...CLIENTES_COM_AUTOAPROVACAO_INTERNA], ['4dd691a7-d481-451f-800b-5e6b6fdc8721']);
   // A irmã do caminho dos outros clientes não mudou.
   assert(TOOL_MAP.get('aceleriq_criar_publicacao_de_aprovado')!.description.includes('Não aprova, não agenda e não publica'));
-  assertEquals(TOOLS.length, 242);
+  assertEquals(TOOLS.length, 244);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2177,14 +2179,14 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-25T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 242);
+  assertEquals(d.toolCount, 244);
 });
 
 // ─── MCP 2.39.3 (26/11/2026): Instagram Audio API (Reels) e música sugerida ───
 
 Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no catálogo, escopos, guia, ponte e descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.50.0');
+  assertEquals(MCP_VERSION, '2.51.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2228,7 +2230,7 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
   }
   assertEquals([...(TOOL_MAP.get('aceleriq_criar_publicacao_de_aprovado')!.inputSchema as { required: string[] }).required].sort(), ['confirmar', 'external_account_id', 'idempotency_key', 'post_id']);
   assertEquals([...(TOOL_MAP.get('aceleriq_reagendar_publicacao')!.inputSchema as { required: string[] }).required].sort(), ['confirmar', 'expected_version', 'idempotency_key', 'publication_id', 'scheduled_at']);
-  assertEquals(TOOLS.length, 242);
+  assertEquals(TOOLS.length, 244);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2236,5 +2238,111 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-26T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 242);
+  assertEquals(d.toolCount, 244);
+});
+
+// ─── MCP 2.51.0 (02/12/2026): leituras editoriais do Ritmo ───
+
+Deno.test('2.51: aprovações recentes e simulação da grade no catálogo, só leitura, em editorial:read, no guia e na ponte', async () => {
+  const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
+  assertEquals(MCP_VERSION, '2.51.0');
+  const { FERRAMENTAS_POR_AREA } = await import('./modulos/guia-do-painel.ts');
+  const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
+  const { ACOES_DA_PONTE, ACOES_LONGAS_DA_PONTE, acaoPermitida } = await import('./modulos/mcp-mesas-ponte.ts');
+  const { descobertaDoMcp } = await import('../_shared/mcp-descoberta.ts');
+  const outroCliente = '00000000-0000-0000-0000-0000000000bb';
+  for (const nome of ['aceleriq_aprovacoes_recentes_por_post', 'aceleriq_simulacao_grade']) {
+    const t = TOOL_MAP.get(nome)!;
+    assert(t, `${nome} no catálogo`);
+    assertEquals([...t.scopes], ['editorial:read']);
+    assertEquals(GRANULAR_SCOPE_BY_TOOL[nome], 'editorial:read');
+    assertEquals(t.annotations?.readOnlyHint, true);
+    assertEquals(t.annotations?.destructiveHint, false);
+    assertEquals(t.annotations?.openWorldHint, false, `${nome} não consulta rede externa`);
+    assert(canInvoke(readCtx, t), `${nome} abre com a leitura ampla`);
+    assert(canInvoke({ ...readCtx, scopes: ['editorial:read'] }, t), `${nome} abre com editorial:read`);
+    assert(!canInvoke({ ...readCtx, scopes: ['tasks:read', 'files:read', 'clients:read'] }, t), `${nome} não abre sem editorial:read`);
+    assert((CLIENT_SCOPED_LEGACY_TOOLS as readonly string[]).includes(nome), `${nome} confere o cliente no handler`);
+    assert(canUseToolWithDataScope(restrictedCtx, t));
+    const schema = t.inputSchema as { additionalProperties: boolean; required: string[]; properties: Record<string, unknown> };
+    assertEquals(schema.additionalProperties, false);
+    assertEquals(schema.required, ['client_id']);
+    for (const proibido of ['confirmar', 'idempotency_key', 'scheduled_at', 'external_account_id', 'ordem', 'status']) {
+      assert(!(proibido in schema.properties), `${nome} é leitura: não aceita ${proibido}`);
+    }
+    // Cliente fora do escopo da credencial é recusado no handler, antes de qualquer leitura.
+    await assertRejects(() => t.handler({ client_id: outroCliente }, restrictedCtx));
+    await assertRejects(() => t.handler({ client_id: 'nao-e-uuid' }, readCtx));
+    assert(/n[ãa]o agenda/i.test(t.description) && /n[ãa]o publica|não notifica/i.test(t.description), `${nome} diz que não agenda nem publica`);
+  }
+  assert(FERRAMENTAS_POR_AREA.calendario.includes('aceleriq_aprovacoes_recentes_por_post'));
+  assert(FERRAMENTAS_POR_AREA.aprovacoes.includes('aceleriq_aprovacoes_recentes_por_post'));
+  assert(FERRAMENTAS_POR_AREA.mesa.includes('aceleriq_simulacao_grade'));
+  // A ponte só abre a ação de leitura da mesa-instagram; nenhuma ação que grava ou gasta.
+  assertEquals([...ACOES_DA_PONTE['mesa-instagram']], ['simulacao_grade']);
+  assert(acaoPermitida('mesa-instagram', 'simulacao_grade'));
+  for (const fora of ['painel', 'salvar_ordem', 'gerar_capa', 'bio', 'conversar', 'foto_do_perfil']) {
+    assert(!acaoPermitida('mesa-instagram', fora), `${fora} continua fora da ponte`);
+  }
+  assert(!ACOES_LONGAS_DA_PONTE.has('mesa-instagram:simulacao_grade'));
+  const simulacao = TOOL_MAP.get('aceleriq_simulacao_grade')!;
+  assertEquals(Object.keys((simulacao.inputSchema as { properties: Record<string, unknown> }).properties).sort(), ['client_id', 'conta_id', 'marca_id', 'medir_cor']);
+  const aprovacoes = TOOL_MAP.get('aceleriq_aprovacoes_recentes_por_post')!;
+  const propsDasAprovacoes = (aprovacoes.inputSchema as { properties: Record<string, { minimum?: number; maximum?: number }> }).properties;
+  assertEquals([propsDasAprovacoes.horas.minimum, propsDasAprovacoes.horas.maximum], [1, 168]);
+  assertEquals([propsDasAprovacoes.limit.minimum, propsDasAprovacoes.limit.maximum], [1, 100]);
+  assertEquals(TOOLS.length, 244);
+  const d = descobertaDoMcp({
+    servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
+    protocolVersion: MCP_PROTOCOL_VERSION,
+    toolCount: TOOLS.length,
+    segundoCerebroConfigurado: false,
+    agora: new Date('2026-12-02T12:00:00Z'),
+  });
+  assertEquals(d.toolCount, 244);
+});
+
+Deno.test('2.51: calendário editorial ganha approval_status e detalhe sem mudar o contrato antigo', async () => {
+  const { compactPublication, ROOT_APPROVAL_STATUSES, rootFileApprovalStatus } = await import('./modulos/aceleriq-read-services.ts');
+  const list = TOOL_MAP.get('aceleriq_list_editorial_calendar')!;
+  const schema = list.inputSchema as { required: string[]; additionalProperties: boolean; properties: Record<string, { enum?: string[] }> };
+  // O que já existia continua igual: client_id obrigatório, mesmos filtros, escopo editorial:read.
+  assertEquals(schema.required, ['client_id']);
+  assertEquals(schema.additionalProperties, false);
+  for (const antigo of ['client_id', 'project_id', 'date_from', 'date_to', 'format', 'delivery_type', 'status', 'production_status', 'publication_status', 'include_unscheduled', 'limit', 'offset']) {
+    assert(antigo in schema.properties, `${antigo} continua no contrato`);
+  }
+  assert(list.scopes.includes('editorial:read' as any));
+  // Os dois opcionais novos.
+  assertEquals([...ROOT_APPROVAL_STATUSES], ['pending', 'approved', 'rejected']);
+  assertEquals(schema.properties.approval_status.enum, ['pending', 'approved', 'rejected']);
+  assertEquals(schema.properties.detalhe.enum, ['enxuto', 'completo']);
+
+  // Aprovação do arquivo raiz, como está na tabela.
+  const raiz = { parent_file_id: null, archived_at: null };
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: 'pending' }), 'pending');
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: 'approved' }), 'approved');
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: 'rejected' }), 'rejected');
+  // Arquivado ou ausente nunca é pendente; fora do fluxo de aprovação ('none') também não.
+  assertEquals(rootFileApprovalStatus(null), null);
+  assertEquals(rootFileApprovalStatus(undefined), null);
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: 'pending', archived_at: '2026-12-01T10:00:00Z' }), null);
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: 'approved', archived_at: '2026-12-01T10:00:00Z' }), null);
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: 'none' }), null);
+  assertEquals(rootFileApprovalStatus({ ...raiz, approval_status: null }), null);
+  // Lâmina de carrossel não é raiz.
+  assertEquals(rootFileApprovalStatus({ parent_file_id: '00000000-0000-0000-0000-000000000009', archived_at: null, approval_status: 'pending' }), null);
+
+  // A publicação enxuta: id, status e datas, e mais nada.
+  assertEquals(
+    compactPublication({ id: 'p1', status: 'scheduled', scheduled_at: '2026-12-05T14:30:00+00:00', published_at: null, caption: 'legenda', permalink: 'https://example.test/p', external_account_id: 'x' } as any),
+    { id: 'p1', status: 'scheduled', scheduled_at: '2026-12-05T14:30:00+00:00', published_at: null },
+  );
+  assertEquals(compactPublication({ id: 'p2', status: 'planned' }), { id: 'p2', status: 'planned', scheduled_at: null, published_at: null });
+
+  // Valor fora da tabela é recusado na entrada, antes de qualquer consulta.
+  const cliente = '00000000-0000-0000-0000-000000000001';
+  await assertRejects(() => list.handler({ client_id: cliente, approval_status: 'none' }, readCtx), Error, 'Invalid input');
+  await assertRejects(() => list.handler({ client_id: cliente, approval_status: 'not_required' }, readCtx), Error, 'Invalid input');
+  await assertRejects(() => list.handler({ client_id: cliente, detalhe: 'resumido' }, readCtx), Error, 'Invalid input');
 });
