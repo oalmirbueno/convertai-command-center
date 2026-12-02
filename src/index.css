@@ -15,7 +15,7 @@
    * Cor 60-30-10 (19/11/2026, docs/design/SISTEMA.md seção 0.1):
    *   60% base: --background, --sidebar-background.
    *   30% superfícies: --card, --popover, --secondary, --muted.
-   *   10% destaque, UM só (o verde): --primary, --accent, --accent-solid, --ring.
+   *   10% destaque, UM só (o verde): --primary, --accent-solid, --ring (--accent é hover sutil desde 02/12).
    *   Texto neutro (--foreground, --muted-foreground) não conta como cor.
    * WCAG 2.2 AA medido por `npm run design:contraste` (a CI barra regressão em
    * src/test/contraste-tokens.test.ts): texto 4,5:1; botão e anel 3:1 contra
@@ -59,8 +59,11 @@
     --muted: 158 68% 13.5%;
     --muted-foreground: 158 10% 68%;
 
-    --accent: 78.6 100% 62.7%;
-    --accent-foreground: 0 0% 6.7%;
+    /* Correção de 02/12 (faixa lima): --accent é hover/foco/seleção de item de menu, lista,
+       command e calendário; lima ali pintava a linha inteira. Agora é um degrau verde-profundo
+       acima do popover (#164B38), texto branco 98% em cima. A lima segue em --primary e --ring. */
+    --accent: 158 55% 19%;
+    --accent-foreground: 0 0% 98%;
 
     /* Lava #FF4F2A: só alerta e erro. Texto em cima ônix (5,76:1). */
     --destructive: 10.4 100% 58.2%;
@@ -157,8 +160,9 @@
     /* #585858 (text.muted do DS): 6,02:1 sobre o gelo. */
     --muted-foreground: 0 0% 34.5%;
 
-    /* Menta-viva #E2F69A com texto ônix. */
-    --accent: 73 83.6% 78.4%;
+    /* Correção de 02/12 (faixa lima): hover/foco de item de menu e lista em menta suave
+       #F3FBE6 (era menta-viva #E2F69A, forte demais para a linha inteira), texto ônix. */
+    --accent: 82.9 72.4% 94.3%;
     --accent-foreground: 0 0% 6.7%;
 
     /* Tom de texto da lava (matiz 10,4, mais fundo): 6,02:1 no branco, texto branco em cima. */

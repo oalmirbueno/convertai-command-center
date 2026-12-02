@@ -229,6 +229,40 @@ lava no erro; ônix em cima da lima; o texto fraco subiu de 3,9:1 para 6,72:1), 
 verde-profundo 15,67:1, nunca lima; cobrança com tom de texto por estado), e-mail da proposta e o verde padrão do
 editor de vídeo e do quadro animado (`#00ff66` → `#c4ff41`). Pares medidos no mapa.
 
+### Correção de 02/12 (faixa lima)
+
+Bug visto em produção (INF-13, print do Almir, tema escuro, admin): no quadro "Conteúdos" da Agenda editorial
+(`/calendario`, aba Conteúdos), entre a barra ("Todos os clientes", "Filtros") e as colunas, uma faixa **lima na
+largura toda** com um bloco ônix arredondado dentro. Era o aviso "N conteúdos aprovados pelo cliente prontos para
+agendar" (`src/pages/EditorialCalendar.tsx`): ele usava `.ds-accent` (o cartão sólido na cor da marca) como faixa e o
+botão "Agendar aprovados" era `bg-foreground text-background`. Dentro do `.ds-accent` o `--foreground` vira ônix e o
+`--background` não muda, então no escuro o botão ficava ônix com texto verde-profundo (texto invisível). Com o verde
+antigo era o mesmo desenho, mas a lima 2027 deixou a faixa gritando.
+
+Regra que sai daqui: **lima é detalhe ativo (botão, item ativo, ponto, borda, ícone), nunca faixa, aviso largo nem
+fundo de linha de lista.** Aviso e faixa usam a superfície (`bg-card` com borda; `bg-muted` no poço). O `.ds-accent`
+continua só para o cartão de destaque, no máximo um por fileira.
+
+| Onde | Antes | Depois | Motivo |
+|---|---|---|---|
+| `EditorialCalendar.tsx` faixa "aprovados prontos para agendar" | `.ds-accent`; ícone `bg-foreground/10`; botão `bg-foreground text-background` | `border border-border bg-card`; ícone `bg-accent-soft text-primary`; botão `botao.primario` (lima com ônix no escuro, ônix com lima no claro) | A faixa enorme e o texto invisível do botão |
+| `--accent` escuro (`index.css`) | `78.6 100% 62.7%` (lima) / texto ônix | `158 55% 19%` (#164B38) / texto `0 0% 98%` | É hover/foco/seleção de item de command, menubar, context-menu, navigation-menu, toggle e do calendário: lima pintava a linha inteira |
+| `--accent` claro | `73 83.6% 78.4%` (menta-viva) / texto ônix | `82.9 72.4% 94.3%` (menta suave #F3FBE6) / texto ônix | Mesmo motivo |
+| `CartaoDoDiaPrioritario.tsx` (fora do dia) | `bg-accent-soft` (menta larga no claro) | `border border-border bg-card` | Aviso largo; a lima fica no ícone. No próprio dia segue o `.ds-accent` |
+| `email-landing.css` `.el-nota-boa` | `#eaf8b0` (menta) | `#f3fbe6` (menta suave) | Aviso na largura da carta |
+| `Clients.tsx` ponto "standby" | `bg-accent` | `bg-accent-solid` | O ponto sumiria com o accent sutil; mantém a lima |
+| `TimelinePage.tsx` selo "review" | `bg-accent/10 text-accent` | `bg-accent-soft text-primary` | No claro o texto menta-viva no branco não lia |
+
+Contraste (`npm run design:contraste`): `accent-foreground / accent` 9,91 (escuro) e 17,76 (claro); pares novos
+`popover-foreground / accent` (9,91; 17,76) e `muted-foreground / accent` (4,88; 6,69). **232 pares, 0 reprovados,
+0 exceções.** `src/test/contraste-tokens.test.ts` agora trava o `--accent` sutil (não pode voltar a ser a lima).
+
+Ficaram de propósito (a varredura acusa, mas é destaque): cartões `.ds-accent` e `bg-accent-solid` únicos por fileira
+(Dashboard, Clientes, Financeiro, Mesas, Vendas, Escritório, "Aprovações pendentes" e "Próximo passo" do cliente),
+barra de progresso 100% (Equipe), o pastel de etapa dos cartões "Publicado" do quadro (`bg-success-soft`, menta no
+claro, como âmbar e azul nas outras etapas), a mensagem nova do mockup do E-mail (`#f3fbe6`). A cor da empresa do
+produto (`variaveisDaCor`, `aparencia.ts`) ainda põe o tom forte no `--accent`; fica para um lote do produto.
+
 ## 1. Tokens
 
 | Token | Valor | Uso |
