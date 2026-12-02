@@ -37,24 +37,26 @@
 }
 :root[data-membros-tema="escuro"] {
   color-scheme: dark;
-  --background: 144 12% 6%;
+  /* Rodada 2 da paleta 2027 (02/12/2026): superfícies do painel escuro (fundo #031911, cartão verde-profundo
+     #05291C, poço #0b3a29), mais verde-escuro como pediu o Almir. */
+  --background: 158 78% 5.5%;
   --foreground: 90 12% 96%;
-  --card: 144 10% 9%;
+  --card: 158 78% 9%;
   --card-foreground: 90 12% 96%;
-  --popover: 144 10% 11%;
+  --popover: 158 74% 12%;
   --popover-foreground: 90 12% 96%;
   --primary: 78.6 100% 62.7%;
   --primary-foreground: 0 0% 6.7%;
   /* Destaque como TEXTO: lima sobre o cartão/fundo escuro do portal. */
   --primary-text: 78.6 100% 62.7%;
-  --secondary: 144 9% 14%;
-  --secondary-foreground: 130 6% 74%;
-  --muted: 144 9% 14%;
-  --muted-foreground: 130 5% 66%;
-  --accent: 108 32.6% 17.5%;
+  --secondary: 158 68% 13.5%;
+  --secondary-foreground: 158 10% 78%;
+  --muted: 158 68% 13.5%;
+  --muted-foreground: 158 10% 68%;
+  --accent: 126.2 41.1% 18.6%;
   --accent-foreground: 78.6 100% 62.7%;
-  --border: 140 8% 19%;
-  --input: 140 8% 28%;
+  --border: 158 60% 19.5%;
+  --input: 158 50% 27%;
   --ring: 78.6 100% 62.7%;
   --destructive: 0 80% 68%;
   --success: 78.6 100% 62.7%;

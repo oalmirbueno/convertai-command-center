@@ -24,7 +24,7 @@ describe("contraste: a conta da WCAG", () => {
 
   it("lê os dois temas do index.css e o claro herda do escuro", () => {
     const { escuro, claro } = lerTokensDoCss(css);
-    expect(escuro["--background"]).toBe("158 22% 6.5%");
+    expect(escuro["--background"]).toBe("158 78% 5.5%");
     expect(claro["--card"]).toBe("0 0% 100%");
     expect(claro["--radius"]).toBe(escuro["--radius"]);
   });
@@ -38,7 +38,7 @@ describe("contraste dos tokens (60-30-10, WCAG 2.2 AA)", () => {
 
   it("botão e anel passam 3:1 contra o fundo e o cartão nos dois temas", () => {
     const graficos = linhas.filter((l) => l.grupo === "grafico");
-    expect(graficos.length).toBe(16);
+    expect(graficos.length).toBe(24);
     expect(graficos.filter((l) => !l.passa).map(fmt)).toEqual([]);
   });
 

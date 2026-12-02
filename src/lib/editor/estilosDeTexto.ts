@@ -78,7 +78,7 @@ export function letraDaMarcaParaVideo(fontes: { nome?: string | null; papel?: st
 export const presetDaLegendaValido = (v: unknown) => PRESETS_DE_LEGENDA.some((p) => p.valor === v);
 export const presetDoTextoValido = (v: unknown) => PRESETS_DE_TEXTO.some((p) => p.valor === v);
 
-export const VERDE_DA_CASA = "#00FF66";
+export const VERDE_DA_CASA = "#C4FF41";
 
 /** Cor legível sobre um fundo (preto ou branco), pela luminância. */
 export function corSobre(fundo: string): string {

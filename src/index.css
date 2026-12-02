@@ -24,8 +24,8 @@
    * fundo e 2,91:1 no cartão, EXCEÇÃO registrada em verificacoes.ts (EXCECOES_DO_DONO).
    *
    * Paleta Aceleriq 2027 (02/12/2026, preview na branch rebrand/cores-2027; mapa em
-   * docs/design/PALETA-2027-MAPA.md): o destaque passa a ser a lima #C4FF41. Escuro: ônix
-   * esverdeado + verde-profundo, botão lima com texto ônix (lima 15,75:1 no fundo). Claro:
+   * docs/design/PALETA-2027-MAPA.md): o destaque passa a ser a lima #C4FF41. Escuro:
+   * verde-profundo (rodada 2: fundo #031911, cartão #05291C), botão lima com texto ônix (15,40:1 no fundo). Claro:
    * fundo gelo, cartão branco, botão ônix com texto lima e anel ônix (sem exceção). Lava
    * #FF4F2A só em erro/alerta. O musgo #3F8E0B é só do símbolo da logo, não entra na UI.
    */
@@ -34,27 +34,30 @@
     /*
      * Paleta Aceleriq 2027 (02/12/2026, preview, branch rebrand/cores-2027): área escura = ônix
      * levemente esverdeado + verde-profundo (#05291C), matiz 158. Página #0d1412, cartão #0e2019.
+     * Rodada 2 (02/12/2026, Almir: "mais verde-escuro"): o verde-profundo aparece de verdade.
+     * Cartão = o próprio #05291C; página = verde-profundo escurecido #031911; popover, poço,
+     * borda e campo sobem de degrau no mesmo matiz (#083525, #0b3a29, #14503a, #1b5a43).
      */
-    --background: 158 22% 6.5%;
+    --background: 158 78% 5.5%;
     --foreground: 0 0% 98%;
 
-    --card: 158 40% 9%;
+    --card: 158 78% 9%;
     --card-foreground: 0 0% 98%;
 
-    --popover: 158 34% 11%;
+    --popover: 158 74% 12%;
     --popover-foreground: 0 0% 98%;
 
     /* Lima #C4FF41, a cor da marca; texto em cima sempre ônix #111111 (15,94:1). */
     --primary: 78.6 100% 62.7%;
     --primary-foreground: 0 0% 6.7%;
-    /* Lima usado como TEXTO (text-primary): no escuro é a própria lima (14,30:1 no cartão). */
+    /* Lima usado como TEXTO (text-primary): no escuro é a própria lima (13,23:1 no cartão). */
     --primary-text: 78.6 100% 62.7%;
 
-    --secondary: 158 30% 12%;
-    --secondary-foreground: 158 6% 84%;
+    --secondary: 158 68% 13.5%;
+    --secondary-foreground: 158 10% 84%;
 
-    --muted: 158 30% 12%;
-    --muted-foreground: 158 6% 66%;
+    --muted: 158 68% 13.5%;
+    --muted-foreground: 158 10% 68%;
 
     --accent: 78.6 100% 62.7%;
     --accent-foreground: 0 0% 6.7%;
@@ -67,16 +70,17 @@
     --warning: 43 100% 56%;
     --info: 205 100% 62%;
 
-    /* Tons suaves de estado (fundo de etiqueta, de aviso, de célula). Lima a 12% sobre o cartão. */
-    --accent-soft: 108 32.6% 17.5%;
-    --success-soft: 108 32.6% 17.5%;
+    /* Tons suaves de estado (fundo de etiqueta, de aviso, de célula). Lima a 12% sobre o cartão
+       verde-profundo (#1c4320; lima em cima 9,46:1). */
+    --accent-soft: 126.2 41.1% 18.6%;
+    --success-soft: 126.2 41.1% 18.6%;
     --warning-soft: 43 75% 12%;
     --danger-soft: 10 45% 12%;
     --info-soft: 205 65% 14%;
 
     /* Borda e campo: um degrau acima do cartão, no mesmo matiz. */
-    --border: 158 22% 16%;
-    --input: 158 18% 21%;
+    --border: 158 60% 19.5%;
+    --input: 158 54% 23%;
     --ring: 78.6 100% 62.7%;
 
     /* Destaque sólido (cartão lima) e o texto ônix que vai em cima; poço em líquen #C4E328. */
@@ -100,6 +104,12 @@
     --chart-4: 28 100% 64%;
     --chart-5: 205 100% 62%;
 
+    /* Donut "Conteúdos do ciclo" (rodada 2, 02/12/2026): no mês = lima, programados = verde médio,
+       publicados antes = gelo a meia-luz. Cada um 3:1 no cartão; lima × verde médio 3,14:1; verde médio × trilho 3,09:1 (revisão do Codex). */
+    --donut-ciclo-1: 78.6 100% 62.7%;
+    --donut-ciclo-2: 158 45% 40%;
+    --donut-ciclo-3: 220 8% 69%;
+
     /* Cantos (v4, como nas referências): cartão 28 px (lg), bloco interno e controle 16 px (md), etiqueta 10 px (sm). */
     --radius: 1.75rem;
     --radius-control: 1rem;
@@ -109,13 +119,13 @@
     --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.035);
     --shadow-pop: 0 24px 56px -16px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.4);
 
-    --sidebar-background: 158 22% 6.5%;
-    --sidebar-foreground: 158 6% 66%;
+    --sidebar-background: 158 78% 5.5%;
+    --sidebar-foreground: 158 10% 68%;
     --sidebar-primary: 78.6 100% 62.7%;
     --sidebar-primary-foreground: 0 0% 6.7%;
-    --sidebar-accent: 158 30% 12%;
+    --sidebar-accent: 158 68% 13.5%;
     --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 158 22% 16%;
+    --sidebar-border: 158 60% 19.5%;
     --sidebar-ring: 78.6 100% 62.7%;
   }
 
@@ -192,6 +202,12 @@
     --chart-3: 240 6% 10%;
     --chart-4: 24 95% 53%;
     --chart-5: 212 90% 46%;
+
+    /* Donut "Conteúdos do ciclo" (rodada 2): lima e menta somem no branco (1,18:1); no claro é ônix,
+       verde médio (3,12:1 com o ônix) e cinza do gelo mais escuro, cada um 3:1 no cartão branco. */
+    --donut-ciclo-1: 0 0% 6.7%;
+    --donut-ciclo-2: 158 44% 30%;
+    --donut-ciclo-3: 220 6% 57%;
 
     --shadow-card: 0 1px 2px rgba(16, 18, 20, 0.03), 0 14px 32px -22px rgba(16, 18, 20, 0.16);
     --shadow-pop: 0 24px 56px -18px rgba(16, 18, 20, 0.3), 0 2px 8px rgba(16, 18, 20, 0.06);
@@ -462,6 +478,12 @@
 /* Gráficos do sistema (ds/charts.tsx): a cor vem do token e segue o cartão. */
 [data-ds-chart] {
   color: hsl(var(--chart-1));
+}
+/* Donut e legenda de "Conteúdos do ciclo" (ClientJourneyDashboard): tons próprios, sem mexer nos outros gráficos. */
+.donut-ciclo {
+  --chart-1: var(--donut-ciclo-1);
+  --chart-2: var(--donut-ciclo-2);
+  --chart-3: var(--donut-ciclo-3);
 }
 
 /*

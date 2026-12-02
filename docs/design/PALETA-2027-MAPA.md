@@ -186,8 +186,136 @@ Azul, roxo, laranja, rosa e ciano: sem mudança (continuam passando em tudo com 
   (`VERDE_DA_CASA`, `VERDE_ACELERIQ`, valor inicial do seletor de cor no Inspector e no painel de texto):
   são conteúdo de peça, e o padrão do servidor (`supabase/functions/mesa-foto/modulos/quadro-animado.ts`,
   fora do escopo) segue `#00ff66`.
+  **Rodada 2 (02/12):** editor de vídeo e quadro animado passaram para a lima (ver abaixo); o canvas da Mesa Foto e o Laboratório seguem.
 - Cores que são dado do cliente (paleta da marca, gráfico de redes sociais, status editorial).
 - Paletas de categoria das finanças (`CashFlow.tsx`, `InvestorCapital.tsx`): revertidas na revisão do Codex (02/12).
-- `src/pages/email-landing.css` (página de venda pública do E-mail, identidade própria com o neon).
+- ~~`src/pages/email-landing.css` (página de venda pública do E-mail, identidade própria com o neon).~~ Trocada na rodada 2 (02/12).
 - `hsl(142, 71%, 45%)` de "Mensagens" nos relatórios (verde de estado/WhatsApp, não o da marca).
-- E-mails transacionais em `supabase/functions/_shared/**` (fora do escopo).
+- ~~E-mails transacionais em `supabase/functions/_shared/**` (fora do escopo).~~ Trocados na rodada 2 (02/12).
+
+## Rodada 2 (02/12/2026, aprovada pelo Almir às 16h41)
+
+Três pedidos: escuro com mais verde-escuro, donut "Conteúdos do ciclo" sem roxo, e "troca tudo" na página do
+E-mail, nos e-mails e no editor de vídeo. Continua só cor; logo igual. Contraste conferido por
+`npm run design:contraste` (228 pares, 0 reprovados, 0 exceções) e, fora dos tokens, pela mesma conta WCAG 2.2.
+
+### 1. Tema escuro: o verde-profundo aparece de verdade
+
+| Token (escuro) | Rodada 1 | Rodada 2 | Par medido (razão) |
+|---|---|---|---|
+| `--background`, `--sidebar-background` | `158 22% 6.5%` (#0d1412) | `158 78% 5.5%` (#031911, verde-profundo escurecido) | foreground 17,47; muted-foreground 8,61; lima 15,40 |
+| `--card` | `158 40% 9%` (#0e2019) | `158 78% 9%` (#05291c, **o verde-profundo**) | foreground 15,01; muted-foreground 7,39; lima 13,22; lava 4,77; info 6,48; warning 9,49 |
+| `--popover` | `158 34% 11%` (#13261f) | `158 74% 12%` (#083525) | popover-foreground 13,01; muted-foreground 6,41 |
+| `--muted`, `--secondary`, `--sidebar-accent` | `158 30% 12%` (#152821) | `158 68% 13.5%` (#0b3a29) | foreground 12,18; muted-foreground 6,00; lima 10,73; secondary-foreground 8,93 |
+| `--border`, `--sidebar-border` | `158 22% 16%` (#20322b) | `158 60% 19.5%` (#14503a) | (superfície) |
+| `--input` | `158 18% 21%` (#2c3f38) | `158 54% 23%` (#1b5a43) | (superfície) |
+| `--muted-foreground`, `--sidebar-foreground` | `158 6% 66%` (#a3aeaa) | `158 10% 68%` (#a5b6b0) | 6,00 no poço (pior caso) |
+| `--secondary-foreground` | `158 6% 84%` | `158 10% 84%` | 8,93 no secondary |
+| `--accent-soft`, `--success-soft` | `108 32.6% 17.5%` (#243b1e) | `126.2 41.1% 18.6%` (#1c4320, lima a 12% no cartão novo) | lima em cima 9,46 |
+| `--warning-soft`, `--danger-soft`, `--info-soft` | iguais | iguais | warning 8,61; lava 5,23; info 6,29 |
+
+Hierarquia: fundo (#031911) < cartão (#05291c) < popover (#083525) < poço (#0b3a29) < borda (#14503a) < campo (#1b5a43).
+Card de tinta (`--card-ink*`, gelo no escuro) e os overrides `.ds-ink` não mudaram: são superfície clara e não dependem do fundo.
+
+Junto com o escuro:
+
+| Onde | Antes | Depois |
+|---|---|---|
+| `src/lib/produto/aparencia.ts` `SUPERFICIES_DO_TEMA.dark` | `158 22% 6.5%` / `158 40% 9%` | `158 78% 5.5%` / `158 78% 9%` |
+| Cor da empresa "roxo", escuro | `262 92% 70%` (4,48:1 no cartão verde, reprovava) | `262 92% 72%` (4,91:1; texto quase preto em cima 6,09:1) |
+| `index.html`: `meta theme-color`, tela de carregamento, tela de erro, `<noscript>` | `#0D0D0D` | `#031911` (texto `#F5F5F5` 17,5:1) |
+| `public/manifest.webmanifest`, `public/ciclo.webmanifest` (`theme_color`, `background_color`) | `#0D0D0D` | `#031911` |
+| `src/components/correio/correio-tema.css` (escuro) | fundo `160 40% 6%`, cartão `160 30% 10%`, poço `160 24% 15%`, borda `160 20% 19%`, campo `160 20% 24%`, menta `152 40% 18%`/`152 35% 28%`, pastas `160 45% 9%`→`160 38% 12%` | as superfícies do painel (`158 78% 5.5%`, `158 78% 9%`, `158 68% 13.5%`, `158 60% 19.5%`, `158 54% 23%`), menta `158 56% 17%`/`158 46% 27%`, pastas `158 78% 9%`→`158 72% 12%`, brilhos no matiz 158 |
+| `src/components/correio/TemaDoCorreio.tsx` (theme-color do Correio escuro) | `#0A1A14` | `#031911` |
+| `src/components/membros/membros-experiencia.css` (portal, escuro) | fundo `144 12% 6%`, cartão `144 10% 9%`, popover `144 10% 11%`, poço `144 9% 14%`, borda `140 8% 19%`, campo `140 8% 28%`, accent `108 32.6% 17.5%` | fundo, cartão, popover e poço do painel; borda `158 60% 19.5%`; campo `158 50% 27%`; accent `126.2 41.1% 18.6%`; textos `158 10% 68%` / `158 10% 78%` |
+
+Portal escuro medido: lima como texto 13,22 no cartão, 15,40 no fundo, 11,46 no popover, 9,46 no accent;
+apagado 6,00 no poço; erro `0 80% 68%` 5,25 no cartão. A impressão (`@media print`) força branco e não depende do fundo.
+
+Pares novos no `design:contraste`: `popover-foreground / popover`, `foreground / muted`, `muted-foreground / popover`,
+`muted-foreground / secondary`, `primary-text / muted`, `sidebar-foreground / sidebar-accent`,
+`sidebar-accent-foreground / sidebar-accent` (4,5:1) e os quatro do donut (3:1), nos dois temas.
+
+### 2. Donut "Conteúdos do ciclo" (`ClientJourneyDashboard.tsx`)
+
+Saiu o violeta (`--chart-2`) e o cinza de texto (`muted`). Tokens próprios em `src/index.css`
+(`--donut-ciclo-1/2/3`), aplicados por `.donut-ciclo` no bloco do donut e da legenda; os outros gráficos não mudam.
+A parte "Publicados antes" passou de `tone: "muted"` para `tone: 3` (o `--chart-3` do bloco). Textos e tamanhos iguais.
+
+| Parte | Escuro (cartão #05291c) | Claro (cartão branco) |
+|---|---|---|
+| Publicados no mês | lima `#C4FF41`: 13,22 | ônix `#111111`: 18,88 |
+| Programados | verde médio `158 45% 40%` (#389472): 4,22 | verde médio `158 44% 30%` (#2b6e55): 6,06 |
+| Publicados antes | gelo a meia-luz `220 8% 69%` (#aaaeb6): 7,04 | cinza do gelo `220 6% 57%` (#8b8f98): 3,24 |
+| No mês × Programados | 3,14 | 3,11 |
+| Programados × Antes | 2,01 | 1,87 |
+| Antes × No mês | 1,88 | 5,53 |
+
+As três partes não cabem a 3:1 entre si e com o cartão ao mesmo tempo (a conta de luminância não fecha para três
+cores numa rosca); o respiro entre as partes mostra o cartão e separa cada par. Lima e menta no branco dão 1,18:1,
+por isso no claro ficaram ônix + verde médio + cinza. A bolinha da legenda segue a mesma cor.
+
+O número "Aguardando" em âmbar (`text-warning`) **não é do donut**: é o estado real de arquivos aguardando aprovação
+(`pendingFiles`), sem bolinha. Ficou como está.
+
+### 3a. Página de venda do E-mail (`src/pages/email-landing.css`, `EmailLanding.tsx`)
+
+| Antes | Depois | Papel |
+|---|---|---|
+| `#00ff6a`, `#2bff84`, `#00c853`, `rgba(0,255,106,·)` | lima `#c4ff41` / `rgba(196,255,65,·)` | marca, botão, número, trilho, brilho |
+| `#00e25c`; `#9dffbf`, `#86f9ab`, `#8cf9af`, `#7dffa8`, `#a8ffc6`; `#dcffe7`, `#d6ffe3`, `#eafff1`, `#f0fbf4`; `#e3f6ea` | líquen `#c4e328`; menta-viva `#e2f69a`; suave `#f3fbe6`; menta `#eaf8b0` | degradês do botão e dos selos, realces claros |
+| `#03130a`, `#06301a`, `#0a2415`, `#0a120d`, `#18211b`, `#0e1711` | ônix `#111111` | texto sobre lima/menta/branco |
+| `#040906`, `#020403`, `rgba(4,9,6,·)`, `rgba(10,18,13,·)` | ônix `#111111` / `rgba(17,17,17,·)` | fundo da página, barra, véus |
+| `#0f1913`, `#0d1510`, `#0c130f`, `#0b1a11`, `#173a25`, `#0b2a17`, `#0c2f1a`, `#0e2f1c` → `#08100b`, `#070d09`, `#050a07`, `#050d08`, `#0a1f13` | verde-profundo `#05291c` → `#031911` | blocos escuros (moldura, passos, dúvidas, final, total) |
+| `#2c5e3d`, `#1d6b3a`, `#1f7a43`, `#1a5c36`, `#1f4a2f`, `#17502e`, `#123a22` | degraus do verde-profundo `#14503a`, `#0b3a29`, `#083525` | vidro, retrato, objeção acesa, oferta |
+| `#00933f`, `#00823a`, `#00742f`, `#0a5c2c`, `#00b84c` | verde-profundo `#05291c` | verde como texto/filete no claro (lima não lê no branco) |
+| `#f1f8f3`, `rgba(241,248,243,·)`; `#eef1ee`, `#fafbfa`, `#f3f5f3`, `#e9ede9`, `#e6eae6`, `#e3e8e3`, `#e1e6e1`, `#d3d8d3` | `#f5f6f7`; gelo e degraus (`#ebecee`, `#fafafb`, `#f3f4f5`, `#e6e7ea`, `#e3e4e7`, `#e0e1e4`, `#dee0e3`, `#d1d3d7`) | texto no escuro; telas claras dos aparelhos |
+| `#8a948d`, `#6b766e`, `#56615a`, `#3c4740`, `#5d6860` | `#6e7278`, `#5f6369`, `#53575d`, `#3a3c40`, `#5a5e64` | cinzas de texto no claro |
+| `#b3261e`, `#8c1d18`, `#fde7e5`, `#ffb4ad`, `rgba(255,90/120,…)` | lava: `#b83114`, `#9a2a11`, `#ffeae5`, `#ff9a82`, `rgba(255,79,42,·)` | erro |
+| `--el-fraco` `rgba(…,0.42)` | `rgba(245,246,247,0.6)` | dica, rodapé, nota (3,9:1 → 6,72:1 no ônix) |
+| `EmailLanding.tsx` "Tentar de novo" `#00ff6a` | `#c4ff41` | link sobre a caixa escura do total |
+
+Ficaram: branco, preto e sombras pretas, âmbar `#ffc857` do aviso do campo (estado; 12,28 no ônix) e o bege `#f4f1ef`
+do lado "antes" da comparação (contraste proposital com o "depois").
+
+Pares medidos: ônix no botão (menta-viva 16,08 / lima 15,94 / líquen 12,92); lima no ônix 15,94 e no verde-profundo 13,23;
+texto `--el-suave` (0,68) 8,39 no ônix e 7,33 no verde-profundo; `--el-fraco` (0,6) 6,72 e 6,03; avatar lima com
+texto ônix 15,94; verde-profundo como texto no branco 15,67 e no suave 14,74; nota boa verde-profundo na menta 13,84;
+nota ruim `#9a2a11` em `#ffeae5` 6,69; erro `#ff9a82` no fundo do erro 8,50; cinzas no branco 4,84 (`#6e7278`),
+6,04, 7,27, 11,05 e 6,52.
+
+### 3b. E-mails transacionais (HEX sólido)
+
+Corpo claro (`_layout.tsx`, `client-welcome.tsx`, `migration-notice.tsx`, `billing-reminder.tsx`, `send-contract-email/index.ts`):
+cabeçalho ônix `#111111` com filete lima `#C4FF41`; corpo do layout e do contrato `#F4F4F4` → gelo `#EBECEE`; botão
+lima com texto ônix (15,94:1; no layout e no contrato era ônix com texto neon); caixa de credenciais/fatura `#0D0D0D` →
+verde-profundo `#05291C` (rótulo `#A5B6B0` 7,40; senha lima 13,23; divisória `#14503A`; nota `#D1D3D7` 10,45);
+eyebrow, bolinha e "IQ" do rodapé `#00B84A` → verde-profundo `#05291C` (15,67 no branco, 13,25 no gelo);
+títulos e links ônix; cinzas `#3a3a3a` → `#3A3C40` (11,05), `#6b6b6b`/`#8a8a8a`/`#9a9a9a` → `#5F6369`
+(6,04 no branco, 5,11 no gelo; o `#9a9a9a` dava 2,8:1); bordas `#ECECEC`/`#E5E5E5` → `#E3E4E7`/`#DEE0E3`.
+
+Cobrança (`billing-reminder.tsx`): cada estado ganhou `texto` (o tom que lê no branco) além do `accent` (que vai no
+escuro). Em dia: accent lima, texto `#05291C`. Vence hoje: accent âmbar `#E8A400` (igual), texto `#9A4F04` (6,01; o
+âmbar no branco dava 2,16). Atrasado: accent `#E5484D` → lava `#FF4F2A` (4,78 na caixa verde-profunda, ônix em cima
+5,76), texto `#B83114` (6,02).
+
+Corpo escuro (`aprovacao-pendente.tsx`, `produto-convite.tsx`, `aviso-do-painel.tsx`): corpo `#0D0D0D` → ônix;
+cartão `#161616` → verde-profundo `#05291C`; eyebrow, botão e link `#00B84A` → lima (13,23; botão com texto ônix 15,94);
+cinzas `#8A8A8A` → `#A5B6B0` (7,40) e `#6E6E6E` → `#9AABA5` (6,52); `#E6E6E6` 12,55 e `#BDBDBD` 8,34 ficaram; linha `#2A2A2A` → `#14503A`.
+
+`mesa-proposta/index.ts` (e-mail da proposta): botão `#00A600` com texto branco → lima com texto ônix.
+Lógica de envio igual em todos.
+
+### 3c. Editor de vídeo e quadro animado
+
+| Onde | Antes | Depois |
+|---|---|---|
+| `src/lib/editor/estilosDeTexto.ts` `VERDE_DA_CASA` | `#00FF66` | `#C4FF41` (`corSobre` continua dando ônix em cima) |
+| `src/components/mesa-edicao/editor/motion/Pecas.tsx` `VERDE_ACELERIQ` | `#00FF66` | `#C4FF41` |
+| `Inspector.tsx`, `PaineisDeTextoESom.tsx` (valor inicial do seletor de cor) | `#00ff66` | `#c4ff41` |
+| `supabase/functions/mesa-foto/modulos/quadro-animado.ts` (forma, pílula de exemplo, primária sem paleta) | `#00ff66` | `#c4ff41` |
+| `src/test/cnv-quadro-animado.test.ts` | espera `#00ff66` | espera `#c4ff41` |
+
+Ficaram: `workers/supervisor/bandeja/bandeja.ps1` (o "verde" é o ponto de estado do semáforo verde/amarelo/vermelho
+da bandeja, não a marca), finanças (`CashFlow`, `InvestorCapital`, categoria de dado) e as bases de referência de UX
+(`src/lib/uiux/dados`, `supabase/functions/_shared/uiux/dados`).

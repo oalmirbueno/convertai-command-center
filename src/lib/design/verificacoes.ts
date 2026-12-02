@@ -67,6 +67,14 @@ export const PARES_DE_TEXTO: Array<[string, string]> = [
   ["sidebar-foreground", "sidebar-background"],
   // Paleta 2027 (02/12/2026): texto em cima do destaque do menu lateral (lima/ônix no escuro, ônix/lima no claro).
   ["sidebar-primary-foreground", "sidebar-primary"],
+  // Rodada 2 (02/12/2026, escuro mais verde): texto nas superfícies que subiram de degrau no verde-profundo.
+  ["popover-foreground", "popover"],
+  ["foreground", "muted"],
+  ["muted-foreground", "popover"],
+  ["muted-foreground", "secondary"],
+  ["primary-text", "muted"],
+  ["sidebar-foreground", "sidebar-accent"],
+  ["sidebar-accent-foreground", "sidebar-accent"],
 ];
 
 /** Elementos gráficos (botão, anel, ícone) contra o que fica em volta: 3:1. */
@@ -80,6 +88,12 @@ export const PARES_GRAFICOS: Array<[string, string]> = [
   ["destructive", "card"],
   ["sidebar-primary", "sidebar-background"],
   ["sidebar-ring", "sidebar-background"],
+  // Rodada 2 (02/12/2026): donut "Conteúdos do ciclo". Cada parte contra o cartão e as duas da legenda entre si.
+  // (As três partes entre si não cabem juntas a 3:1 com o cartão: o respiro entre elas mostra o cartão.)
+  ["donut-ciclo-1", "card"],
+  ["donut-ciclo-2", "card"],
+  ["donut-ciclo-3", "card"],
+  ["donut-ciclo-1", "donut-ciclo-2"],
 ];
 
 function linha(grupo: Verificacao["grupo"], tema: Tema, par: string, razao: number, minimo: number): Verificacao {

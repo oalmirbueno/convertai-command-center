@@ -108,28 +108,30 @@
 /*
  * Modo escuro do Correio (19/11/2026): verde floresta bem fundo no lugar do preto, cartões um tom acima e o
  * neon só no que importa. A mensagem aberta continua num cartão claro: e-mail é desenhado para fundo branco.
+ * Rodada 2 da paleta 2027 (02/12/2026): as superfícies são as do painel escuro (fundo #031911, cartão
+ * verde-profundo #05291C, poço #0b3a29, borda #14503a), para o Correio casar com o resto.
  */
 .dark .correio-tema {
-  --background: 160 40% 6%;
-  --card: 160 30% 10%;
-  --muted: 160 24% 15%;
-  --muted-foreground: 150 12% 66%;
+  --background: 158 78% 5.5%;
+  --card: 158 78% 9%;
+  --muted: 158 68% 13.5%;
+  --muted-foreground: 158 10% 68%;
   --foreground: 140 20% 94%;
-  --border: 160 20% 19%;
-  --input: 160 20% 24%;
+  --border: 158 60% 19.5%;
+  --input: 158 54% 23%;
   --ring: 78.6 100% 62.7%;
   --primary: 78.6 100% 62.7%;
   --primary-foreground: 0 0% 6.7%;
-  --accent-soft: 108 32.6% 17.5%;
-  --correio-menta: 152 40% 18%;
-  --correio-menta-forte: 152 35% 28%;
+  --accent-soft: 126.2 41.1% 18.6%;
+  --correio-menta: 158 56% 17%;
+  --correio-menta-forte: 158 46% 27%;
   background:
-    radial-gradient(1200px 500px at 0% -10%, hsl(150 70% 22% / 0.35), transparent 60%),
-    radial-gradient(900px 420px at 100% 0%, hsl(170 60% 20% / 0.3), transparent 60%),
+    radial-gradient(1200px 500px at 0% -10%, hsl(158 78% 16% / 0.35), transparent 60%),
+    radial-gradient(900px 420px at 100% 0%, hsl(160 70% 14% / 0.3), transparent 60%),
     hsl(var(--background));
 }
 .dark .correio-tema .correio-pastas {
-  background: linear-gradient(180deg, hsl(160 45% 9%), hsl(160 38% 12%));
+  background: linear-gradient(180deg, hsl(158 78% 9%), hsl(158 72% 12%));
   box-shadow: inset 0 0 0 1px hsl(var(--border));
 }
 .dark .correio-tema .correio-botao-forte {

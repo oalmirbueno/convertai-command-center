@@ -184,6 +184,51 @@ deixam de ser iguais ao `--primary` (ônix), conforme o DS 2027; no escuro conti
 5. `--on-accent-muted` passou do oliva `#334110` para ônix `#111111` nos dois temas: texto sobre lima é sempre ônix.
 6. `index.html`: borda da dica da tela de erro `rgba(0,255,102,0.35)` → `rgba(196,255,65,0.35)` (lima).
 
+### Rodada 2 (02/12/2026, aprovada pelo Almir)
+
+Aprovada às 16h41 ("Sim, mais verde-escuro"; "Sim, troca tudo"). Só cor. Detalhe completo, com cada HEX trocado:
+`docs/design/PALETA-2027-MAPA.md`, seção "Rodada 2".
+
+**1. Escuro mais verde.** O cartão passa a ser o próprio verde-profundo `#05291C` e a página, o verde-profundo
+escurecido `#031911`; as outras superfícies sobem de degrau no matiz 158 com saturação alta.
+
+| Token (escuro) | Antes (rodada 1) | Depois | Par medido | Razão |
+|---|---|---|---|---|
+| `--background`, `--sidebar-background` | `158 22% 6.5%` | `158 78% 5.5%` (#031911) | foreground / background; lima / background | 17,47; 15,40 |
+| `--card` | `158 40% 9%` | `158 78% 9%` (#05291c) | foreground / card; muted-foreground / card; destructive / card | 15,01; 7,39; 4,77 |
+| `--popover` | `158 34% 11%` | `158 74% 12%` (#083525) | popover-foreground / popover; muted-foreground / popover | 13,01; 6,41 |
+| `--muted`, `--secondary`, `--sidebar-accent` | `158 30% 12%` | `158 68% 13.5%` (#0b3a29) | muted-foreground / muted; foreground / muted; primary-text / muted | 6,00; 12,18; 10,73 |
+| `--border` / `--input` | `158 22% 16%` / `158 18% 21%` | `158 60% 19.5%` / `158 54% 23%` | (superfície) | — |
+| `--muted-foreground`, `--sidebar-foreground` | `158 6% 66%` | `158 10% 68%` | sidebar-foreground / sidebar-accent | 6,00 |
+| `--secondary-foreground` | `158 6% 84%` | `158 10% 84%` | secondary-foreground / secondary | 8,93 |
+| `--accent-soft`, `--success-soft` | `108 32.6% 17.5%` | `126.2 41.1% 18.6%` (lima a 12% no cartão novo) | primary-text / accent-soft; success / success-soft | 9,46; 9,46 |
+| Estados sobre o cartão | iguais | iguais | success; warning; info; destructive | 13,22; 9,49; 6,48; 4,77 |
+| Estados sobre o suave | iguais | iguais | warning / warning-soft; info / info-soft; destructive / danger-soft | 8,61; 6,29; 5,23 |
+| Cor da empresa "roxo" (escuro) | `262 92% 70%` | `262 92% 72%` | roxo: texto / card (reprovava 4,48) | 4,91 |
+
+Acompanham o fundo novo: `SUPERFICIES_DO_TEMA.dark` (`aparencia.ts`), `theme-color`, tela de carregamento/erro e
+`<noscript>` do `index.html` e os dois manifestos (`#0D0D0D` → `#031911`), o modo escuro do Correio
+(`correio-tema.css`, theme-color `#0A1A14` → `#031911`) e o do portal de membros (`membros-experiencia.css`).
+Cartão de tinta (gelo), `.ds-ink` e impressão não dependem do fundo e ficaram.
+
+Pares novos no `npm run design:contraste`: `popover-foreground / popover`, `foreground / muted`,
+`muted-foreground / popover`, `muted-foreground / secondary`, `primary-text / muted`,
+`sidebar-foreground / sidebar-accent`, `sidebar-accent-foreground / sidebar-accent` (4,5:1) e
+`donut-ciclo-1|2|3 / card`, `donut-ciclo-1 / donut-ciclo-2` (3:1). Resultado: **228 pares, 0 reprovados, 0 exceções.**
+
+**2. Donut "Conteúdos do ciclo".** Sem violeta nem cinza de texto: tokens `--donut-ciclo-1/2/3` aplicados por
+`.donut-ciclo`; os outros gráficos não mudam. Escuro: lima (13,22 no cartão), verde médio `158 45% 40%` (4,22 no cartão; 3,09 contra o trilho; revisão do Codex) e
+gelo a meia-luz `220 8% 69%` (7,04); lima × verde médio 3,14. Claro: ônix (18,88), verde médio `158 44% 30%` (6,06)
+e cinza do gelo `220 6% 57%` (3,24); ônix × verde médio 3,11. Três partes não cabem a 3:1 entre todas e com o cartão
+ao mesmo tempo; o respiro entre as partes (mostra o cartão) separa cada par. O "Aguardando" em âmbar é o estado real
+de arquivos pendentes de aprovação, não o donut: ficou.
+
+**3. "Troca tudo".** Página de venda do E-mail (neon → lima; fundo ônix; blocos em verde-profundo; neutros do gelo;
+lava no erro; ônix em cima da lima; o texto fraco subiu de 3,9:1 para 6,72:1), e-mails transacionais em HEX sólido
+(cabeçalho ônix com filete lima, botão lima com texto ônix 15,94:1, caixa escura verde-profunda, destaque no branco em
+verde-profundo 15,67:1, nunca lima; cobrança com tom de texto por estado), e-mail da proposta e o verde padrão do
+editor de vídeo e do quadro animado (`#00ff66` → `#c4ff41`). Pares medidos no mapa.
+
 ## 1. Tokens
 
 | Token | Valor | Uso |

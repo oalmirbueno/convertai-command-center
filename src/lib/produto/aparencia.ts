@@ -42,7 +42,7 @@ export const CORES_DA_EMPRESA: CorDaPaleta[] = [
   // com texto ônix; no claro, botão ônix com texto lima e o ônix também como texto. O id segue "verde" (o banco valida).
   { id: "verde", nome: "Verde", escuro: "78.6 100% 62.7%", claro: "0 0% 6.7%", textoNoEscuro: "0 0% 6.7%", textoNoClaro: "78.6 100% 62.7%", tomDoTextoNoClaro: "0 0% 6.7%" },
   { id: "azul", nome: "Azul", escuro: "212 100% 62%", claro: "216 88% 48%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO, tomDoTextoNoClaro: "216 88% 44%" },
-  { id: "roxo", nome: "Roxo", escuro: "262 92% 70%", claro: "262 70% 52%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO },
+  { id: "roxo", nome: "Roxo", escuro: "262 92% 72%", claro: "262 70% 52%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO },
   { id: "laranja", nome: "Laranja", escuro: "26 100% 56%", claro: "22 92% 46%", textoNoEscuro: QUASE_PRETO, textoNoClaro: QUASE_PRETO, tomDoTextoNoClaro: "22 92% 36%" },
   { id: "rosa", nome: "Rosa", escuro: "336 92% 64%", claro: "336 78% 48%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO, tomDoTextoNoClaro: "336 78% 40%" },
   { id: "ciano", nome: "Ciano", escuro: "188 92% 48%", claro: "190 90% 34%", textoNoEscuro: QUASE_PRETO, textoNoClaro: QUASE_PRETO, tomDoTextoNoClaro: "190 90% 28%" },
@@ -50,7 +50,7 @@ export const CORES_DA_EMPRESA: CorDaPaleta[] = [
 
 /** Fundo (60%) e cartão (30%) de cada tema, iguais aos de src/index.css (o teste confere). */
 export const SUPERFICIES_DO_TEMA: Record<"dark" | "light", { fundo: string; cartao: string }> = {
-  dark: { fundo: "158 22% 6.5%", cartao: "158 40% 9%" },
+  dark: { fundo: "158 78% 5.5%", cartao: "158 78% 9%" },
   light: { fundo: "220 8.1% 92.7%", cartao: "0 0% 100%" },
 };
 
