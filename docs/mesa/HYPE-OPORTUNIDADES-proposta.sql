@@ -11,7 +11,8 @@
 -- arquivo segue como a proposta comentada e a base dos testes de banco descartável; mudar um exige mudar o outro
 -- numa migration nova, nunca editando a que já foi registrada.
 --
--- Não foi rodado em nenhum banco, nem local. O teste que o acompanha é docs/mesa/HYPE-OPORTUNIDADES-teste.sql.
+-- Ensaiado em PostgreSQL descartável com registros de teste. Em produção, a aplicação aguarda a restauração
+-- verificada do backup. A checagem do banco está em docs/mesa/HYPE-OPORTUNIDADES-teste.sql.
 --
 -- Pedido do Radar: registrar no Hype do Mês uma oportunidade que ele achou (assunto, fonte, validade, para
 -- quem vai e o gancho), visível no painel (Mês > Radar do nicho > Da semana) e na leitura do MCP
