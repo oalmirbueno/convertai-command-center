@@ -24,6 +24,20 @@ A tela sobe cada imagem no bucket `mesa` em `<client_id>/pedidos/<uuid>.<ext>` (
 - `mesa_hypes`: `client_id, semana, itens, resumo, custo_usd, criado_em`.
 - `calendario_propostas.parametros.campanha_id` e `itens[].campanha_id` ligam os conteúdos à campanha; `estudio_trabalhos.direcao.campanha_id` idem no Estúdio (para agrupar "Conteúdos da campanha X" na lista do Estúdio e mostrar o selo).
 
+## Oportunidades registradas no Hype (02/12/2026, proposta: nada aplicado nem publicado)
+
+Pedido do Radar: registrar pelo MCP uma oportunidade achada para o cliente, visível na tela e na leitura do MCP.
+
+- Ferramenta: `aceleriq_mesa_hype_registrar_oportunidade { client_id, semana, titulo, tipo: 'hype'|'nicho', nota?: 0..10, fonte, data_fonte, validade, destino: 'Orion'|'Vega'|'Corte'|'Gancho'|'Trafe'|'Prisma', gancho }` → `{ criada, ja_existia, oportunidade, campos_diferentes? }`. Escopo `mesas:write`, como as outras ações da Mesa. Roda como a pessoa da credencial (OAuth ou chave de dono admin/gestor): a função do banco confere equipe e acesso ao cliente e grava `criado_por`. Não há campo de operador nem de slug.
+- Semana: `semana` é a **segunda-feira** da semana (segunda a domingo, fuso `America/Sao_Paulo`), a mesma regra de `mesa_hypes.semana`. Outro dia é recusado, com a segunda certa na mensagem. Datas em `AAAA-MM-DD`.
+- Validação: `fonte` só URL `https` pública (sem usuário e senha; o `#trecho` é descartado); `data_fonte` não pode estar no futuro; `validade` não pode ser antes da data da fonte, da semana nem de hoje; `destino` e `tipo` são listas fechadas (o banco guarda o destino em minúsculas).
+- Idempotência: do banco, por `(client_id, fonte, titulo)`, **sem a semana**. Repetir, na mesma semana ou em outra, e também em chamadas simultâneas, devolve a oportunidade que já existe (`ja_existia: true`) e nada nela muda; `campos_diferentes` diz o que veio diferente e não entrou. Não leva `idempotency_key`.
+- Guarda: tabela `mesa_hype_oportunidades`, à parte de `mesa_hypes`. `buscar_hypes` continua fazendo o mesmo upsert por cliente e semana em `mesa_hypes` e não toca nas oportunidades; registrar oportunidade não toca em `mesa_hypes`.
+- Leitura no MCP: `aceleriq_mesa_hype` devolve o que já devolvia e, em cada semana, `oportunidades`, `total_oportunidades` e `gerada`. Semana que só tem oportunidade vem com `gerada: false`, `itens: []` e `total: 0`.
+- Leitura na tela: Mês > Radar do nicho > Da semana, bloco "Oportunidades registradas" (só leitura), também quando a semana não tem leitura gerada. Aparecem as da semana atual em diante e as da semana da leitura que está na tela.
+- O que não faz: não envia mensagem, não gera leitura nem conteúdo, não cria tarefa, não agenda, não publica.
+- Banco: a SQL é uma **proposta** em `docs/mesa/HYPE-OPORTUNIDADES-proposta.sql` (com rollback lógico e testes ao lado). Não está em `supabase/migrations` nem nos manifestos. Enquanto não for aplicada num lote autorizado, a escrita responde `aguardando_migracao` e as leituras seguem como antes.
+
 ## Referências da campanha
 
 A área de campanha reaproveita a galeria de referências do Estúdio (cliente + banco global da agência com busca, 1.386 pins do Pinterest do dono) para escolher `referencias_ids` da campanha (update direto em `mesa_campanhas.referencias_ids`). Os conteúdos da campanha herdam essas referências no Estúdio.

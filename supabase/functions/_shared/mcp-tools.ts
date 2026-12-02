@@ -73,6 +73,7 @@ import { FERRAMENTAS_DAS_AUTOMACOES } from '../mcp-server/modulos/automacoes.ts'
 import { FERRAMENTA_DO_DONO_NO_ESCRITORIO } from '../mcp-server/modulos/escritorio-dono.ts';
 import { FERRAMENTAS_DO_INTERMEDIADOR } from '../mcp-server/modulos/intermediador.ts';
 import { FERRAMENTAS_DOS_GRUPOS } from '../mcp-server/modulos/grupos-leitura.ts';
+import { FERRAMENTAS_DO_HYPE } from '../mcp-server/modulos/hype-oportunidades.ts';
 import { FERRAMENTAS_DA_AUDITORIA_DE_ASSINATURAS } from '../mcp-server/modulos/auditoria-assinaturas.ts';
 import { FERRAMENTA_DE_REAGENDAR } from '../mcp-server/modulos/reagendar-publicacao.ts';
 import { FERRAMENTA_DE_CRIAR_PUBLICACAO } from '../mcp-server/modulos/criar-publicacao-de-aprovado.ts';
@@ -371,6 +372,8 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_revisar_trabalho_interno: 'mesas:write',
   aceleriq_marcar_precisa_de_voce: 'mesas:write',
   aceleriq_listar_precisa_de_voce: 'clients:read',
+  // MCP 2.51 (02/12/2026): oportunidade registrada no Hype do Mês (o mesmo escopo das outras ações da Mesa).
+  aceleriq_mesa_hype_registrar_oportunidade: 'mesas:write',
   aceleriq_perfis_instagram_gravar: 'clients:write',
   // MCP 2.29 (17/11/2026): listar e arquivar Referências e Concorrentes.
   aceleriq_perfis_instagram_listar: 'clients:read',
@@ -5122,6 +5125,8 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DO_INTERMEDIADOR,
   // MCP 2.50: os grupos de WhatsApp dos clientes para qualquer agente ler (conversa, áudio, imagem, situação).
   ...FERRAMENTAS_DOS_GRUPOS,
+  // MCP 2.51: oportunidade registrada no Hype do Mês (só acréscimo; a leitura é aceleriq_mesa_hype).
+  ...FERRAMENTAS_DO_HYPE,
   // MCP 2.40: inventário orgânico da Meta (só leitura, só admin irrestrito, debug_token pela credencial exata).
   ...FERRAMENTA_META_CONEXOES_ESTADO,
 ];

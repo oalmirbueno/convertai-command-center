@@ -10,6 +10,8 @@ import { AcoesDeCriar } from "./LinhaDoHypeETrending";
 import { juntadoDaLeitura, podeJuntar, type ItemJuntado } from "./hypeETrending";
 import { chaves, dominioDoLink, linkSeguro, mensagemDoHype, partesDoPedido, pedidoLivre, periodoCurto, ROTULO_DA_JANELA, type Hype, type HypesDaSemana } from "./mesaV4Api";
 import type { ItemDoTrendy } from "./trendy";
+import OportunidadesRegistradas from "./OportunidadesRegistradas";
+import type { OportunidadeDoHype } from "../../../supabase/functions/_shared/hype-oportunidades";
 
 /**
  * "Da semana" (21/10/2026, dono: "voltar também como era antes o hype, que era um modelo que funcionava bem"):
@@ -18,6 +20,10 @@ import type { ItemDoTrendy } from "./trendy";
  * "Ver todos". Da limpeza desta rodada só mudou a ação: um "Criar" com menu (Conteúdo ou "Usar a pauta", com o
  * custo ali dentro, e Campanha), e a caixinha "juntar" no modo juntar. A leitura mora só aqui (não se repete
  * nas visões Datas e Em alta).
+ *
+ * 02/12/2026: abaixo da leitura entram as "Oportunidades registradas" (o que os agentes registraram pelo MCP,
+ * OportunidadesRegistradas.tsx). São guardadas à parte da leitura gerada e aparecem também quando a semana
+ * ainda não tem leitura. Sem oportunidade, a visão é exatamente a de antes.
  */
 
 const VISIVEIS = 3;
@@ -139,6 +145,9 @@ export default function VisaoDaSemana({
   onCriarCampanha,
   onPedidoInicio,
   onPedidoFim,
+  oportunidades = [],
+  semanaAtual = "",
+  hoje = "",
 }: {
   dados: HypesDaSemana | null;
   daSemana: boolean;
@@ -151,15 +160,29 @@ export default function VisaoDaSemana({
   onCriarCampanha: (item: ItemJuntado) => void;
   onPedidoInicio?: (p: PedidoEmAndamento) => void;
   onPedidoFim?: () => void;
+  /** Oportunidades registradas pelo MCP que cabem nesta visão (já filtradas e em ordem). */
+  oportunidades?: OportunidadeDoHype[];
+  /** Segunda-feira da semana de hoje e o dia de hoje (AAAA-MM-DD), para o rótulo de semana e de validade. */
+  semanaAtual?: string;
+  hoje?: string;
 }) {
   const [todos, setTodos] = useState(false);
   const doMomento = itens.filter((x) => x.h.tipo !== "nicho");
   const doNicho = itens.filter((x) => x.h.tipo === "nicho");
   const pesquisadoEm = dados && dados.criado_em ? dados.criado_em.slice(0, 10) : null;
+  const registradas = <OportunidadesRegistradas itens={oportunidades} semanaAtual={semanaAtual} hoje={hoje} />;
 
   if (carregando) return <div className="h-24 animate-pulse rounded-lg bg-muted" />;
   if (!dados) {
-    return <EstadoVazio compacto titulo="Nenhuma leitura da semana ainda." descricao="Use “Buscar o que está em alta agora” no topo." />;
+    const vazio = <EstadoVazio compacto titulo="Nenhuma leitura da semana ainda." descricao="Use “Buscar o que está em alta agora” no topo." />;
+    // Semana sem leitura gerada: as oportunidades registradas aparecem do mesmo jeito.
+    if (!oportunidades.length) return vazio;
+    return (
+      <div className="min-w-0 space-y-3" data-area="semana">
+        {registradas}
+        {vazio}
+      </div>
+    );
   }
   return (
     <div className="min-w-0 space-y-3" data-area="semana">
@@ -206,6 +229,7 @@ export default function VisaoDaSemana({
           {todos ? "Mostrar menos" : `Ver todos (${itens.length})`}
         </button>
       )}
+      {registradas}
     </div>
   );
 }

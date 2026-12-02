@@ -90,6 +90,10 @@ export const RPCS_DA_PONTE = [
   'editorial_reel_audio_remover',
   'editorial_post_musica_definir',
   'editorial_post_musica_remover',
+  // MCP 2.51.0: oportunidade registrada no Hype do Mês (proposta em docs/mesa/HYPE-OPORTUNIDADES-proposta.sql, ainda
+  // não aplicada). A RPC confere equipe e acesso ao cliente e grava criado_por = a pessoa. Só insere, e uma vez só
+  // por (client_id, fonte, titulo). Não manda mensagem, não gera, não agenda e não publica.
+  'mesa_hype_registrar_oportunidade',
 ] as const;
 export type RpcDaPonte = (typeof RPCS_DA_PONTE)[number];
 
