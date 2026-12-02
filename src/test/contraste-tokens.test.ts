@@ -76,12 +76,19 @@ describe("contraste dos tokens (60-30-10, WCAG 2.2 AA)", () => {
     expect(SUPERFICIES_DO_TEMA.light).toEqual({ fundo: claro["--background"], cartao: claro["--card"] });
   });
 
-  it("um destaque só: o preenchimento é o mesmo em botão, anel e menu (no escuro também no accent e no gráfico)", () => {
+  it("um destaque só: o preenchimento é o mesmo em botão, anel e menu (no escuro também no gráfico e no cartão sólido)", () => {
     const { escuro, claro } = lerTokensDoCss(css);
     for (const t of ["--ring", "--sidebar-primary", "--sidebar-ring"]) expect(claro[t]).toBe(claro["--primary"]);
-    for (const t of ["--accent", "--ring", "--sidebar-primary", "--sidebar-ring", "--chart-1", "--accent-solid"]) expect(escuro[t]).toBe(escuro["--primary"]);
-    // Paleta 2027 no claro: accent menta-viva #E2F69A, gráfico verde-profundo #05291C (a lima some no branco), cartão sólido lima.
-    expect(claro["--accent"]).toBe("73 83.6% 78.4%");
+    for (const t of ["--ring", "--sidebar-primary", "--sidebar-ring", "--chart-1", "--accent-solid"]) expect(escuro[t]).toBe(escuro["--primary"]);
+    // Correção de 02/12 (faixa lima): --accent é hover/foco/seleção de item de menu, lista e command,
+    // então é superfície sutil e NÃO a lima: verde-profundo #164B38 no escuro, menta suave #F3FBE6 no claro.
+    expect(escuro["--accent"]).toBe("158 55% 19%");
+    expect(escuro["--accent"]).not.toBe(escuro["--primary"]);
+    expect(claro["--accent"]).toBe("82.9 72.4% 94.3%");
+    for (const tokens of [escuro, claro]) {
+      expect(razaoDeContraste(tokens["--accent-foreground"], tokens["--accent"])).toBeGreaterThanOrEqual(4.5);
+    }
+    // Paleta 2027 no claro: gráfico verde-profundo #05291C (a lima some no branco), cartão sólido lima.
     expect(claro["--chart-1"]).toBe("158 78% 9%");
     expect(claro["--accent-solid"]).toBe(escuro["--primary"]);
   });

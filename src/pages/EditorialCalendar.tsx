@@ -1833,8 +1833,10 @@ export default function EditorialCalendar() {
         />
 
         {approvedReadyToSchedule.length > 0 && (
-          <div className="ds-accent mb-3 flex min-w-0 items-center rounded-lg px-4 py-3 sm:px-5">
-            <span className="mr-3 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-foreground max-sm:hidden"><Send className="h-4 w-4" aria-hidden="true" /></span>
+          // Correção de 02/12 (faixa lima): era .ds-accent na largura toda (faixa lima enorme e, no escuro, o
+          // botão ônix com texto invisível). Agora é superfície de cartão; a lima fica só no ponto do ícone e no botão.
+          <div className="mb-3 flex min-w-0 items-center rounded-lg ring-1 ring-inset ring-border bg-card px-4 py-3 text-card-foreground sm:px-5">
+            <span className="mr-3 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-primary max-sm:hidden"><Send className="h-4 w-4" aria-hidden="true" /></span>
             <p className={juntar(texto.corpo, "mr-1.5 min-w-0 truncate font-semibold sm:text-[15px]")}>
               {/* 16/10/2026: frase curta no celular para caber numa linha. */}
               {celular
@@ -1850,7 +1852,7 @@ export default function EditorialCalendar() {
               type="button"
               onClick={() => void scheduleApprovedNow()}
               disabled={batchScheduling}
-              className={juntar(botao.primario, "ml-auto bg-foreground text-background hover:bg-foreground/90", celular ? "h-11 shrink-0" : "h-9")}
+              className={juntar(botao.primario, "ml-auto", celular ? "h-11 shrink-0" : "h-9")}
             >
               {batchScheduling ? "Agendando…" : celular ? "Agendar" : "Agendar aprovados"}
             </button>

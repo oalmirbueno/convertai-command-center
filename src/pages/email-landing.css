@@ -1172,7 +1172,8 @@
   color: #9a2a11;
 }
 .el-nota-boa {
-  background: #eaf8b0;
+  /* Correção de 02/12 (faixa lima): aviso largo em menta suave (era a menta #eaf8b0, forte para a faixa toda). */
+  background: #f3fbe6;
   color: #05291c;
 }
 .el-lado-depois .el-msg-avatar {

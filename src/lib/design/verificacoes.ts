@@ -46,6 +46,9 @@ export const PARES_DE_TEXTO: Array<[string, string]> = [
   ["primary-text", "accent-soft"],
   ["primary-foreground", "primary"],
   ["accent-foreground", "accent"],
+  // Correção de 02/12 (faixa lima): item de menu/lista com hover:bg-accent sem trocar a cor do texto.
+  ["popover-foreground", "accent"],
+  ["muted-foreground", "accent"],
   ["on-accent", "accent-solid"],
   ["on-accent-muted", "accent-solid"],
   ["on-accent", "accent-solid-deep"],

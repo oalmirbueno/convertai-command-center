@@ -9,9 +9,9 @@ Regra e razões de contraste: `docs/design/SISTEMA.md`, seção 0.1, "Paleta Ace
 | Primitiva | HEX | HSL do token | Onde |
 |---|---|---|---|
 | lima | `#C4FF41` | `78.6 100% 62.7%` | Cor da marca: botão, anel, ativo e gráfico no escuro; texto do botão e cartão `.ds-accent` no claro |
-| menta-viva | `#E2F69A` | `73 83.6% 78.4%` | `--accent` do claro (hover de menu/ghost) |
+| menta-viva | `#E2F69A` | `73 83.6% 78.4%` | Saiu do `--accent` do claro na correção de 02/12 (faixa lima) |
 | menta | `#EAF8B0` | `71 83% 83%` | `--accent-soft` e `--success-soft` do claro |
-| suave | `#F3FBE6` | `82.9 72.4% 94.3%` | `--accent` do portal de membros (claro) |
+| suave | `#F3FBE6` | `82.9 72.4% 94.3%` | `--accent` do claro (painel, desde a correção de 02/12) e do portal de membros |
 | líquen | `#C4E328` | `69.9 77% 52.4%` | `--accent-solid-deep` (poço do cartão lima) nos dois temas |
 | verde-profundo | `#05291C` | `158 78% 9%` | Matiz das superfícies escuras; `--chart-1` do claro; fundo forte do correio e da proposta |
 | branco | `#FFFFFF` | `0 0% 100%` | Cartão do claro |
@@ -50,8 +50,8 @@ Tons derivados (não são primitivas; criados para passar contraste):
 | `--secondary-foreground` | escuro | `240 5% 84%` (#d4d4d8) | `158 6% 84%` (#d4d9d7) | Texto na superfície secundária |
 | `--muted` | escuro | `240 5% 11.6%` (#1c1c1f) | `158 30% 12%` (#152821) | Poço, faixa, esqueleto |
 | `--muted-foreground` | escuro | `240 5% 65%` (#a1a1aa) | `158 6% 66%` (#a3aeaa) | Texto apagado |
-| `--accent` | escuro | `145 100% 50%` (#00ff6a) | `78.6 100% 62.7%` (#c4ff41, lima) | Hover de menu/ghost, destaque |
-| `--accent-foreground` | escuro | `150 30% 4%` (#070d0a) | `0 0% 6.7%` (#111111, ônix) | Texto no accent |
+| `--accent` | escuro | `145 100% 50%` (#00ff6a) | `158 55% 19%` (#164B38; era a lima até a correção de 02/12) | Hover/foco/seleção de item de menu, lista, command e calendário |
+| `--accent-foreground` | escuro | `150 30% 4%` (#070d0a) | `0 0% 98%` (#fafafa; era ônix até a correção de 02/12) | Texto no accent |
 | `--destructive` | escuro | `0 92% 66%` (#f85959) | `10.4 100% 58.2%` (#ff4f2a, lava) | Erro/alerta (lava) |
 | `--destructive-foreground` | escuro | `0 60% 5%` (#140505) | `0 0% 6.7%` (#111111, ônix) | Texto no botão de erro |
 | `--success` | escuro | `145 100% 50%` (#00ff6a) | `78.6 100% 62.7%` (#c4ff41, lima) | Estado ok |
@@ -101,7 +101,7 @@ Tons derivados (não são primitivas; criados para passar contraste):
 | `--secondary-foreground` | claro | `240 5% 24%` (#3a3a40) | `220 5% 24%` (#3a3c40) | Texto na superfície secundária |
 | `--muted` | claro | `140 8% 94.5%` (#f0f2f1) | `220 8.1% 92.7%` (#ebecee, gelo) | Poço, faixa, esqueleto |
 | `--muted-foreground` | claro | `240 4% 40%` (#62626a) | `0 0% 34.5%` (#585858) | Texto apagado |
-| `--accent` | claro | `145 80% 38%` (#13ae54) | `73 83.6% 78.4%` (#e2f69a, menta-viva) | Hover de menu/ghost, destaque |
+| `--accent` | claro | `145 80% 38%` (#13ae54) | `82.9 72.4% 94.3%` (#f3fbe6, suave; era a menta-viva até a correção de 02/12) | Hover/foco/seleção de item de menu, lista, command e calendário |
 | `--accent-foreground` | claro | `150 30% 4%` (#070d0a) | `0 0% 6.7%` (#111111, ônix) | Texto no accent |
 | `--destructive` | claro | `0 74% 45%` (#c81e1e) | `10.4 80% 40%` (#b83114) | Erro/alerta (lava) |
 | `--destructive-foreground` | claro | `0 0% 100%` (#ffffff, branco) | igual | Texto no botão de erro |
@@ -319,3 +319,24 @@ Lógica de envio igual em todos.
 Ficaram: `workers/supervisor/bandeja/bandeja.ps1` (o "verde" é o ponto de estado do semáforo verde/amarelo/vermelho
 da bandeja, não a marca), finanças (`CashFlow`, `InvestorCapital`, categoria de dado) e as bases de referência de UX
 (`src/lib/uiux/dados`, `supabase/functions/_shared/uiux/dados`).
+
+## Correção de 02/12 (faixa lima)
+
+Bug de produção (INF-13): faixa lima na largura toda, com um bloco ônix dentro, no quadro "Conteúdos" da Agenda
+editorial (admin, escuro). Causa: o aviso "aprovados prontos para agendar" (`src/pages/EditorialCalendar.tsx`) era um
+`.ds-accent` usado como faixa, com o botão `bg-foreground text-background` (no escuro, texto invisível dentro do
+`.ds-accent`). Regra, tabela completa (arquivo, antes → depois, motivo) e contraste: `docs/design/SISTEMA.md`, seção
+"Correção de 02/12 (faixa lima)".
+
+| Token / ponto | Tema | Antes (rodada 2) | Depois |
+|---|---|---|---|
+| `--accent` | escuro | `78.6 100% 62.7%` (lima) | `158 55% 19%` (#164B38) |
+| `--accent-foreground` | escuro | `0 0% 6.7%` (ônix) | `0 0% 98%` |
+| `--accent` | claro | `73 83.6% 78.4%` (menta-viva) | `82.9 72.4% 94.3%` (suave #F3FBE6) |
+| Faixa "aprovados prontos para agendar" | os dois | `.ds-accent` + botão `bg-foreground` | `bg-card` com borda + `botao.primario` |
+| Dia Prioritário fora do dia | os dois | `bg-accent-soft` | `bg-card` com borda |
+| `.el-nota-boa` (E-mail) | claro (mockup) | `#eaf8b0` | `#f3fbe6` |
+| Ponto "standby" (Clientes) | os dois | `bg-accent` | `bg-accent-solid` |
+| Selo "review" (Timeline) | os dois | `bg-accent/10 text-accent` | `bg-accent-soft text-primary` |
+
+Pares novos: `popover-foreground / accent`, `muted-foreground / accent`. Resultado: 232 pares, 0 reprovados, 0 exceções.
