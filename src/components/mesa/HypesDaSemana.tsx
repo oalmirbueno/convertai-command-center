@@ -21,13 +21,15 @@ import { datasDasProximasSemanas } from "./datasDoHype";
 import { alternarJuntado, CUSTO_DO_JEV_NAS_NOTICIAS_USD, sementeDaSelecao, type ItemJuntado, type Recencia } from "./hypeETrending";
 import { guardarSementeDaCampanha } from "./sementeDaCampanha";
 import { buscarHypes, chaves, hojeIso, lerHypes, partesDosHypes, periodoCurto, segundaDaSemanaIso } from "./mesaV4Api";
+import { chaveDasOportunidades, lerOportunidadesDoHype, oportunidadesDaVisao } from "./oportunidadesDoHype";
 import { botao, juntar } from "@/components/sistema/estilos";
 
 /**
  * Radar do nicho no Mês (21/10/2026, antes "Hype e Trending"). Quatro visões em abas de ícone e rótulo:
  * - "Da semana" (abre primeiro): o modelo de antes, em cartões (VisaoDaSemana.tsx), com a leitura semanal
  *   (buscar_hypes): hypes do momento e "em alta no nicho", pauta pronta, Criar conteúdo/Usar a pauta e campanha.
- *   A leitura mora só aqui.
+ *   A leitura mora só aqui. 02/12/2026: também as oportunidades registradas pelos agentes no MCP
+ *   (mesa_hype_oportunidades, só leitura na tela), inclusive em semana sem leitura gerada.
  * - "Datas": o calendário fixo do que vem por aí (AreaDoHype.tsx), agrupado por período, com selo de urgência.
  * - "Em alta": manchetes reais de agora (AreaDoTrending.tsx, buscar_trending).
  * - "Trendy": a busca e os filtros do Codex sobre a leitura gravada (VisaoTrendy.tsx), sem nova pesquisa.
@@ -121,6 +123,11 @@ export default function HypesDaSemana({
   // A leitura já vem do agente com o nicho; aqui a ordem é a da relevância ao cliente (nota do Jev), estável.
   const leitura = ordenarPelaNota(itensDoTrendy(dados ? dados.itens : [], naAgenda.data || []));
   const pesquisadoEm = dados && dados.criado_em ? dados.criado_em.slice(0, 10) : null;
+  // 02/12/2026: oportunidades registradas pelo MCP, guardadas à parte da leitura (o "Buscar" não as apaga).
+  // Falha na leitura delas nunca derruba a aba: a visão segue só com a leitura gerada.
+  const semanaAtual = segundaDaSemanaIso(hoje);
+  const oportunidades = useQuery({ queryKey: chaveDasOportunidades(clientId), queryFn: () => lerOportunidadesDoHype(clientId), staleTime: 30_000, retry: false });
+  const registradas = oportunidadesDaVisao(oportunidades.data, clientId, semanaAtual, dados ? dados.semana : null, hoje);
   const proximas = useMemo(() => datasDasProximasSemanas(hoje, 8).filter((d) => d.tipo === "varejo" || d.tipo === "cultural").slice(0, 3).map((d) => d.titulo), [hoje]);
 
   const alternar = (item: ItemJuntado) => setSelecao({ clientId, itens: alternarJuntado(juntados, item), pedido });
@@ -159,6 +166,7 @@ export default function HypesDaSemana({
   const linhaDeEstado = [
     juntados.length ? `${juntados.length} para juntar` : "",
     dados ? (daSemana ? `leitura de ${pesquisadoEm ? `${pesquisadoEm.slice(8, 10)}/${pesquisadoEm.slice(5, 7)}` : "esta semana"}` : `leitura da semana de ${periodoCurto(dados.semana)}`) : "",
+    registradas.length ? `${registradas.length} ${registradas.length === 1 ? "oportunidade registrada" : "oportunidades registradas"}` : "",
   ].filter(Boolean).join(" · ");
 
   const props = {
@@ -210,13 +218,13 @@ export default function HypesDaSemana({
             valor={aba}
             onEscolher={(v) => setAba(v as VisaoDoHype)}
             itens={[
-              { valor: "semana", rotulo: "Da semana", dica: "A leitura semanal da web, em cartões", icone: <Flame className="h-4 w-4" />, contador: leitura.length || null },
+              { valor: "semana", rotulo: "Da semana", dica: "A leitura semanal da web, em cartões", icone: <Flame className="h-4 w-4" />, contador: (leitura.length + registradas.length) || null },
               { valor: "datas", rotulo: "Datas", dica: "Datas e eventos que vêm por aí", icone: <CalendarDays className="h-4 w-4" /> },
               { valor: "em-alta", rotulo: "Em alta", dica: "Notícias em alta agora", icone: <Newspaper className="h-4 w-4" /> },
               { valor: "trendy", rotulo: "Trendy", dica: "Buscar e filtrar a leitura da semana (sem nova pesquisa)", icone: <Sparkles className="h-4 w-4" /> },
             ]}
           />
-          {aba === "semana" && <VisaoDaSemana {...props} dados={dados} daSemana={daSemana} carregando={hypes.isLoading} itens={leitura} jaNaAgenda={jaNaAgenda} />}
+          {aba === "semana" && <VisaoDaSemana {...props} dados={dados} daSemana={daSemana} carregando={hypes.isLoading} itens={leitura} jaNaAgenda={jaNaAgenda} oportunidades={registradas} semanaAtual={semanaAtual} hoje={hoje} />}
           {aba === "datas" && <AreaDoHype {...props} hoje={hoje} />}
           {aba === "em-alta" && <AreaDoTrending {...props} consulta={consulta} onConsulta={consultar} assuntosExtras={proximas} />}
           {aba === "trendy" && <VisaoTrendy {...props} dados={dados} itens={leitura} />}

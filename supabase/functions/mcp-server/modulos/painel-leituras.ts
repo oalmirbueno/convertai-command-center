@@ -18,6 +18,14 @@ import { exigirClienteExistente } from '../../_shared/mcp-client-id-guard.ts';
 import { comNovaTentativa, comPrazo, ErroDaFerramenta, explicarErro } from './robustez.ts';
 import { cortar, detalheDe, escolher, lerCursor, lerLinhas, pagina, tamanhoDaPagina, type Detalhe } from './leitura-enxuta.ts';
 import { lerErrosDoEstudio } from './estudio-erros-regras.ts';
+import {
+  DIA_INICIAL_DA_SEMANA,
+  lerOportunidade,
+  oportunidadesPorSemana,
+  oportunidadeVencida,
+  ROTULO_DO_DESTINO,
+  type OportunidadeDoHype,
+} from './hype-oportunidades-regras.ts';
 
 type Objeto = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -424,29 +432,102 @@ export async function storiesDaMesa(input: EntradaDeLista & { client_id: string;
   };
 }
 
-/** Hype da semana guardado no Mês (Trending ao vivo é da tela, pelo Google Notícias). */
+const COLUNAS_DA_OPORTUNIDADE = ['id', 'client_id', 'semana', 'titulo', 'tipo', 'nota', 'fonte', 'data_fonte', 'validade', 'destino', 'gancho', 'criado_por', 'criado_em'] as const;
+/** Teto de linhas lidas de mesa_hype_oportunidades por chamada (a leitura é um resumo, não um relatório). */
+const TETO_DE_OPORTUNIDADES = 200;
+
+/**
+ * 2.51.0: oportunidades registradas no Hype (aceleriq_mesa_hype_registrar_oportunidade), que moram à parte da
+ * leitura gerada. Esta leitura nunca derruba a outra: tabela ausente (migração não aplicada), sem permissão ou
+ * erro do banco viram lista vazia com aviso próprio, e o que foi gerado chega inteiro, como antes.
+ */
+async function oportunidadesDoHype(clientId: string, desde: string | null): Promise<{ lista: OportunidadeDoHype[]; aviso: string | null }> {
+  try {
+    const { linhas, aviso } = await lerLinhas(banco(), 'mesa_hype_oportunidades', COLUNAS_DA_OPORTUNIDADE, (q) => {
+      const x = q.eq('client_id', clientId);
+      return (desde ? x.gte('semana', desde) : x).order('semana', { ascending: false }).order('criado_em', { ascending: false }).limit(TETO_DE_OPORTUNIDADES);
+    });
+    return {
+      lista: linhas.map(lerOportunidade).filter((o): o is OportunidadeDoHype => o !== null),
+      aviso: aviso ? 'As oportunidades registradas ainda não existem neste banco (migração pendente): veio só a leitura gerada.' : null,
+    };
+  } catch (_e) {
+    return { lista: [], aviso: 'Não deu para ler as oportunidades registradas agora: veio só a leitura gerada.' };
+  }
+}
+
+function oportunidadeNaLeitura(o: OportunidadeDoHype, completo: boolean, hoje: string): Objeto {
+  const base: Objeto = {
+    id: o.id,
+    titulo: o.titulo,
+    tipo: o.tipo,
+    nota: o.nota,
+    fonte: o.fonte,
+    data_fonte: o.data_fonte,
+    validade: o.validade,
+    vencida: oportunidadeVencida(o, hoje),
+    destino: o.destino,
+    gancho: completo ? o.gancho : cortar(o.gancho, 160),
+    registrada_em: o.criado_em,
+  };
+  return completo ? { ...base, destino_rotulo: ROTULO_DO_DESTINO[o.destino], registrada_por: o.criado_por ?? null } : base;
+}
+
+/**
+ * Hype da semana guardado no Mês (Trending ao vivo é da tela, pelo Google Notícias).
+ *
+ * 2.51.0: cada semana ganha `oportunidades` (as registradas pelo MCP) e `gerada`. O que já vinha (semana,
+ * resumo, itens, total, e as N semanas geradas mais recentes) é lido e devolvido exatamente como antes. Semana
+ * que só tem oportunidade registrada entra na lista com gerada=false, itens vazio e total 0: no máximo N delas,
+ * e só as que não são mais antigas que a leitura gerada mais antiga devolvida.
+ */
 export async function hypeDoMes(input: { client_id: string; semanas?: number; detalhe?: string }, ctx: AuthContext) {
   const clientId = await conferirClienteDoPainel(input.client_id, ctx);
   const detalhe = detalheDe(input.detalhe);
+  const completo = detalhe === 'completo';
   const semanas = Math.min(Math.max(Math.floor(Number(input.semanas) || 2), 1), 8);
   const { linhas, aviso } = await lerLinhas(banco(), 'mesa_hypes', ['id', 'semana', 'itens', 'resumo', 'criado_em'], (q) =>
     q.eq('client_id', clientId).order('semana', { ascending: false }).limit(semanas));
   const campos = ['titulo', 'assunto', 'tipo', 'quando', 'data', 'nota', 'por_que', 'ideia', 'fonte'];
+
+  const hoje = hojeSP();
+  const semanaDe = (h: Objeto) => String(h.semana ?? '').slice(0, 10);
+  const maisAntigaGerada = linhas.length ? semanaDe(linhas[linhas.length - 1]) : null;
+  const registradas = await oportunidadesDoHype(clientId, maisAntigaGerada);
+  const porSemana = oportunidadesPorSemana(registradas.lista, hoje);
+  const daSemana = (semana: string) => {
+    const todas = porSemana.get(semana) ?? [];
+    return {
+      oportunidades: (completo ? todas : todas.slice(0, 8)).map((o) => oportunidadeNaLeitura(o, completo, hoje)),
+      total_oportunidades: todas.length,
+    };
+  };
+
+  const geradas = linhas.map((h) => ({
+    semana: h.semana,
+    resumo: completo ? h.resumo : cortar(h.resumo, 300),
+    itens: completo ? h.itens : lista(h.itens).slice(0, 8).map((i) => {
+      const e = escolher(i, campos);
+      for (const k of ['por_que', 'ideia']) if (typeof e[k] === 'string') e[k] = cortar(e[k], 160);
+      return e;
+    }),
+    total: lista(h.itens).length,
+    gerada: true,
+    ...daSemana(semanaDe(h)),
+  }));
+  const comGeracao = new Set(linhas.map(semanaDe));
+  const soRegistradas = [...porSemana.keys()].filter((s) => !comGeracao.has(s)).sort().reverse().slice(0, semanas)
+    .map((semana) => ({ semana, resumo: null, itens: [], total: 0, gerada: false, ...daSemana(semana) }));
+
   return {
     client_id: clientId,
     detalhe,
-    semanas: linhas.map((h) => ({
-      semana: h.semana,
-      resumo: detalhe === 'completo' ? h.resumo : cortar(h.resumo, 300),
-      itens: detalhe === 'completo' ? h.itens : lista(h.itens).slice(0, 8).map((i) => {
-        const e = escolher(i, campos);
-        for (const k of ['por_que', 'ideia']) if (typeof e[k] === 'string') e[k] = cortar(e[k], 160);
-        return e;
-      }),
-      total: lista(h.itens).length,
-    })),
+    semanas: [...geradas, ...soRegistradas].sort((a, b) => (String(a.semana) < String(b.semana) ? 1 : String(a.semana) > String(b.semana) ? -1 : 0)),
     trending: 'Manchetes em alta (Google Notícias) saem ao vivo na tela do Mês, aba Hype > Trending.',
     aviso,
+    semana_comeca_em: DIA_INICIAL_DA_SEMANA,
+    oportunidades_como: 'Em cada semana, `oportunidades` são as registradas com aceleriq_mesa_hype_registrar_oportunidade (à parte de `itens`, que é a leitura gerada). gerada=false: semana só com oportunidade registrada. vencida=true: a validade já passou.',
+    aviso_das_oportunidades: registradas.aviso,
   };
 }
 

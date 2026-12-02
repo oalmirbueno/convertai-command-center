@@ -3441,6 +3441,14 @@
       "remote_name": "grupos_para_agentes",
       "remote_statements_sha256": "a3d89edca0fef92861a5ad42d53984bcb8484d02853eda7dab467fedab96cd79",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261202154927",
+      "path": "supabase/migrations/20261202154927_mesa_hype_oportunidades.sql",
+      "local_sha256": "60c1d40e7ea65df9eccc26242528cc19a48878dae1b85facbb80e08f2130599f",
+      "remote_name": "mesa_hype_oportunidades",
+      "remote_statements_sha256": "5a1e1f8e9b75e15243cf0fb853c95a1bb5e2b1301103c78d829741546bbb07a3",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [

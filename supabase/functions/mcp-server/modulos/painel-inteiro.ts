@@ -171,7 +171,7 @@ const hypeTool = leitura(
   {
     name: 'aceleriq_mesa_hype',
     title: 'Mês: Hype da semana',
-    description: 'O Hype guardado no Mês (assuntos e datas da semana que servem ao nicho do cliente), das últimas semanas. Enxuto: 8 itens por semana. Trending ao vivo (Google Notícias) é da tela.',
+    description: 'O Hype guardado no Mês (assuntos e datas da semana que servem ao nicho do cliente), das últimas semanas. Enxuto: 8 itens por semana. Cada semana (começa na segunda-feira, fuso de São Paulo) traz também `oportunidades`: as registradas com aceleriq_mesa_hype_registrar_oportunidade, inclusive em semana sem leitura gerada (gerada=false). Trending ao vivo (Google Notícias) é da tela.',
     scopes: LEITURA_EDITORIAL,
     cacheSeg: 60,
   },
