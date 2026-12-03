@@ -3449,6 +3449,14 @@
       "remote_name": "aviso_so_peca_nova",
       "remote_statements_sha256": "3d794d6a680ec0aa19df769c0bf619f555ad49ee64f27b015948bcc3a3572db9",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203160000",
+      "path": "supabase/migrations/20261203160000_intermediador_completo.sql",
+      "local_sha256": "9f00cdebd68455aca4a2f3d99de8c8af39c6cd73c83c9a37e71787d2a10095c5",
+      "remote_name": "intermediador_completo",
+      "remote_statements_sha256": "096a310f8cdef136a6fc304ff3855d976b34c277786ab1887c2e0e33953b518c",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
