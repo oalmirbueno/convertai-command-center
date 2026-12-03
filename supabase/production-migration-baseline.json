@@ -3453,9 +3453,9 @@
     {
       "version": "20261203132531",
       "path": "supabase/migrations/20261203132531_ads_exclusao_e_frescor_leitura.sql",
-      "local_sha256": "29e71b186647cfbbf84ee89d2a0275f5e5e598f43032678318e6055b30c01a2b",
+      "local_sha256": "10691d279fd8a5c8a3d33ce0d8d94005183fe99d8782b5004015d372061c6e66",
       "remote_name": "ads_exclusao_e_frescor_leitura",
-      "remote_statements_sha256": "b421280e9ec0131d6836720b0b599ab1fd0a46d09d30a4a6685c4f501ad1fb76",
+      "remote_statements_sha256": "e8c67356aee2fc2077b948119301e12d11572de623b045c319316e441a108453",
       "remote_hash_mode": "supabase_cli_split"
     }
   ],

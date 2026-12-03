@@ -164,6 +164,10 @@ where not exists (
      )
 );
 
+-- As views de criativos rodam com a permissão de quem lê, então o SELECT nas duas tabelas precisa estar declarado.
+-- Só leitura. As linhas continuam limitadas pelas políticas por cliente (RLS) que já existem.
+grant select on public.ads_creatives, public.ads_creative_daily to authenticated, service_role;
+
 revoke all on public.ads_contas_leitura, public.ads_campaigns_leitura, public.ads_campaign_daily_leitura,
   public.ads_creatives_leitura, public.ads_creative_daily_leitura
   from public, anon, authenticated, service_role;

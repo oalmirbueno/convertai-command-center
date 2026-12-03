@@ -97,12 +97,14 @@ SELECT '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000
 
 INSERT INTO public.ads_creatives (client_id, external_account_id, ad_id, campaign_id, effective_status) VALUES
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-excluido', 'sintetica-excluida', 'ACTIVE'),
-  ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-bom', 'sintetica-boa', 'ACTIVE');
+  ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-bom', 'sintetica-boa', 'ACTIVE'),
+  ('00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-0000000000b1', 'anuncio-b', 'sintetica-excluida', 'ACTIVE');
 INSERT INTO public.ads_creative_daily (client_id, external_account_id, ad_id, campaign_id, day, spend) VALUES
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-excluido', 'sintetica-excluida', current_date, 800),
   -- Dia sem campanha: vale a ficha do mesmo anúncio.
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-excluido', NULL, current_date - 1, 100),
-  ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-bom', 'sintetica-boa', current_date, 10);
+  ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000c1', 'anuncio-bom', 'sintetica-boa', current_date, 10),
+  ('00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-0000000000b1', 'anuncio-b', 'sintetica-excluida', current_date, 7);
 
 CREATE OR REPLACE FUNCTION pg_temp.como(_uid uuid) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -125,6 +127,11 @@ SELECT ok(NOT has_table_privilege(r, 'public.ads_regras_de_leitura', p), r || ' 
   FROM unnest(ARRAY['authenticated', 'service_role']) AS r, unnest(ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p;
 SELECT ok((SELECT reloptions @> ARRAY['security_invoker=true'] FROM pg_class WHERE oid = ('public.' || v)::regclass), v || ' usa a permissão de quem lê')
   FROM unnest(ARRAY['ads_contas_leitura', 'ads_campaigns_leitura', 'ads_campaign_daily_leitura', 'ads_creatives_leitura', 'ads_creative_daily_leitura']) AS v;
+
+SELECT ok(has_table_privilege(r, 'public.' || t, 'SELECT'), r || ' tem SELECT em ' || t)
+  FROM unnest(ARRAY['authenticated', 'service_role']) AS r, unnest(ARRAY['ads_creatives', 'ads_creative_daily']) AS t;
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = ('public.' || t)::regclass), 'RLS ligada em ' || t)
+  FROM unnest(ARRAY['ads_creatives', 'ads_creative_daily']) AS t;
 
 -- ── 3. A regra (o dono do banco liga) ───────────────────────────────────────
 INSERT INTO public.ads_regras_de_leitura (client_id, external_account_id, campaign_id, motivo, decidido_por)
@@ -180,6 +187,29 @@ SELECT throws_ok(
   $$INSERT INTO public.ads_regras_de_leitura (client_id, external_account_id, campaign_id, motivo, decidido_por)
     VALUES (gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'x')$$, '42501', NULL, 'nem o admin cria regra pela API');
 SELECT pg_temp.dono();
+
+-- Criativos: nas tabelas e nas views, cada pessoa só lê o cliente dela.
+CREATE OR REPLACE FUNCTION pg_temp.criativos(_uid uuid, _quem text, _le_a boolean, _le_b boolean) RETURNS SETOF text LANGUAGE plpgsql AS $$
+DECLARE
+  _t text;
+  _a boolean;
+  _b boolean;
+BEGIN
+  PERFORM pg_temp.como(_uid);
+  FOREACH _t IN ARRAY ARRAY['ads_creatives', 'ads_creatives_leitura', 'ads_creative_daily', 'ads_creative_daily_leitura'] LOOP
+    EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE client_id = %L), EXISTS (SELECT 1 FROM public.%I WHERE client_id = %L)',
+      _t, '00000000-0000-4000-8000-00000000000a', _t, '00000000-0000-4000-8000-00000000000b') INTO _a, _b;
+    RETURN NEXT is(_a, _le_a, _quem || ': Cliente A em ' || _t);
+    RETURN NEXT is(_b, _le_b, _quem || ': Cliente B em ' || _t);
+  END LOOP;
+  PERFORM pg_temp.dono();
+END $$;
+SELECT pg_temp.criativos('00000000-0000-4000-8000-000000000001', 'admin', true, true);
+SELECT pg_temp.criativos('00000000-0000-4000-8000-000000000002', 'tráfego do A', true, false);
+SELECT pg_temp.criativos('00000000-0000-4000-8000-000000000003', 'equipe sem vínculo', false, false);
+SELECT pg_temp.criativos('00000000-0000-4000-8000-000000000004', 'sem papel', false, false);
+SELECT pg_temp.criativos('00000000-0000-4000-8000-00000000000a', 'cliente A', true, false);
+SELECT pg_temp.criativos('00000000-0000-4000-8000-00000000000b', 'cliente B', false, true);
 
 -- ── 5. Estado de cada conta e campanha ativa confirmada ─────────────────────
 SELECT is((SELECT estado FROM public.ads_contas_leitura WHERE external_account_id = ('00000000-0000-4000-8000-0000000000' || e.conta)::uuid), e.estado, 'conta ' || e.conta || ': ' || e.estado)
