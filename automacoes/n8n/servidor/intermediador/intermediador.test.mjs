@@ -92,3 +92,10 @@ test('reserva (Codex): usa o último texto; se tentou comando ou arquivo, descar
   assert.match(lerSaidaDoCodex(comando).motivo, /ferramenta/);
   assert.equal(lerSaidaDoCodex('').texto, null);
 });
+
+test('foto: só do armazenamento assinado do painel e só imagem', async () => {
+  const { fotoConfere } = await import('./intermediador.mjs');
+  const boa = { url: 'https://jjjtkowvxemvituvywvf.supabase.co/storage/v1/object/sign/files/x.jpg?token=1', mime: 'image/jpeg', bytes: 1000 };
+  assert.equal(fotoConfere(boa), true);
+  for (const x of [{ url: 'https://outro.com/storage/v1/object/sign/x' }, { url: 'http://jjjtkowvxemvituvywvf.supabase.co/storage/v1/object/sign/x' }, { mime: 'application/pdf' }, { bytes: 9e6 }, { url: 'lixo' }]) assert.equal(fotoConfere({ ...boa, ...x }), false);
+});

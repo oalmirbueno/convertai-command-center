@@ -1,5 +1,5 @@
 import {createHash,timingSafeEqual,randomUUID} from 'node:crypto';
-import {mkdirSync,existsSync,readFileSync,openSync,writeSync,fsyncSync,closeSync} from 'node:fs';
+import {mkdirSync,existsSync,readFileSync,openSync,writeSync,fsyncSync,closeSync,lstatSync} from 'node:fs';
 import {join} from 'node:path';
 const OWNER = new Set(['554198848435@s.whatsapp.net','20714727989466@lid']);
 const SENDER='554197483429@s.whatsapp.net';
@@ -7,7 +7,7 @@ const SENDER='554197483429@s.whatsapp.net';
 // de clientes confirmados (group-ritual-policy.json, output_enabled). Lista fechada em arquivo
 // root:mercurio-token 0640; o nome do grupo e conferido ao vivo antes de cada envio.
 const ALLOWED_GROUPS_FILE='/etc/mercurio-pilot/allowed-groups.json';
-const ALLOWED_GROUP_COUNT=13;
+const ALLOWED_GROUP_COUNT=15;
 const GROUP_TEXT_MAX=4096;
 function forwarded(v) {if(!v||typeof v!=='object')return false;if(v.isForwarded===true||Number(v.forwardingScore)>0)return true;return Object.values(v).some(forwarded);}
 function pin(id) {if(typeof id!=='string')return false;const [local,domain,...extra]=id.split('@');return !extra.length&&domain==='s.whatsapp.net'&&local.split(':')[0]==='554197483429'&&local.split(':').length<=2;}
@@ -54,6 +54,23 @@ export function resolveGroupMentions(meta,payload){
  }
  return {text,mentions};
 }
+// 03/12/2026 (pedido do dono: "pode enviar foto se o cliente pedir"): uma imagem por vez no grupo liberado, so de arquivo que o
+// intermediador (root) gravou na pasta propria: nome fixo <uuid>.jpg|png|webp, dono root, sem link, ate 5 MB, com os bytes
+// de imagem de verdade. Nada de video, audio, documento, mencao ou caminho livre.
+export const GROUP_PHOTO_DIR='/var/lib/mercurio-group-photos';
+const GROUP_PHOTO_NAME=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+const GROUP_PHOTO_MAX=5*1024*1024,GROUP_CAPTION_MAX=300;
+const isImage=(b,ext)=>ext==='jpg'?b[0]===0xff&&b[1]===0xd8&&b[2]===0xff:ext==='png'?b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):b.subarray(0,4).toString('latin1')==='RIFF'&&b.subarray(8,12).toString('latin1')==='WEBP';
+export function assertGroupPhoto(body,{dir=GROUP_PHOTO_DIR,owner=0}={}){
+ const keys=Object.keys(body||{}).sort().join(',');
+ if(keys!=='caption,chatId,filePath,mediaType'||body.mediaType!=='image')throw Error('guard: group photo fields');
+ if(typeof body.caption!=='string'||!body.caption.trim()||body.caption.length>GROUP_CAPTION_MAX)throw Error('guard: group photo caption');
+ const path=String(body.filePath||''),name=path.slice(dir.length+1),m=GROUP_PHOTO_NAME.exec(name);
+ if(path!==dir+'/'+name||!m)throw Error('guard: group photo path');
+ const s=lstatSync(path);
+ if(!s.isFile()||s.uid!==owner||(s.mode&0o022)||s.size<100||s.size>GROUP_PHOTO_MAX)throw Error('guard: group photo file');
+ if(!isImage(readFileSync(path),m[1]))throw Error('guard: group photo bytes');
+}
 export class PilotGuard {
  constructor({token,stateDir,allowedGroupsFile=ALLOWED_GROUPS_FILE}) {
   if(typeof token!=='string'||token.length<32||!stateDir)throw Error('Missing operator-provisioned credentials/state');
@@ -72,6 +89,12 @@ export class PilotGuard {
  assertGroupText(id,payload,options={}){
   if(!this.isAllowedGroup(id))throw Error('guard: destination denied');
   const keys=Object.keys(payload||{}).sort();
+  if(Buffer.isBuffer(payload?.image)){
+   const b=payload.image;
+   if(!['caption,image','caption,image,mimetype'].includes(keys.join(','))||Object.keys(options||{}).length||typeof payload.caption!=='string'||!payload.caption.trim()||payload.caption.length>GROUP_CAPTION_MAX
+    ||b.length<100||b.length>GROUP_PHOTO_MAX||!['jpg','png','webp'].some((x)=>isImage(b,x)))throw Error('guard: group photo denied');
+   return;
+  }
   const okKeys=(keys.length===1&&keys[0]==='text')||(keys.length===2&&keys[0]==='mentions'&&keys[1]==='text');
   if(!okKeys||typeof payload.text!=='string'||!payload.text.trim()||payload.text.length>GROUP_TEXT_MAX)throw Error('guard: group accepts plain text only');
   if(options&&Object.keys(options).length)throw Error('guard: group accepts plain text only');
@@ -96,5 +119,5 @@ export class PilotGuard {
  async send(sock,id,payload,timeout=60000,options={}){this.assertSender(sock);if(OWNER.has(id)){if(payload?.edit?.remoteJid)this.assertDestination(payload.edit.remoteJid);for(const mention of payload?.mentions||[])this.assertDestination(mention);}else{this.assertGroupText(id,payload,options);const meta=await this.assertGroupName(sock,id);if(payload.mentions)payload=resolveGroupMentions(meta,payload);}const op=randomUUID();this.record({kind:'out',op,chatId:id,status:'indeterminate',phase:'intent'});let timer;try{const sent=await Promise.race([sock.sendMessage(id,payload,options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('send outcome indeterminate')),timeout);})]);const messageId=sent?.key?.id;if(!messageId)throw Error('send returned no message ID');this.record({kind:'out',op,chatId:id,messageId,status:'submitted'});return sent;}catch(e){this.record({kind:'out',op,chatId:id,status:'indeterminate',phase:'error'});throw e;}finally{clearTimeout(timer);}}
  receipt(key,update){const old=this.out.get(key?.id);if(!old||!(OWNER.has(key?.remoteJid)||this.isAllowedGroup(key?.remoteJid)))return;const status=({2:'server_ack',3:'delivered',4:'read',5:'played'})[update?.status]||'indeterminate';this.record({kind:'receipt',messageId:key.id,status,at:Date.now()});}
  status(id){return this.out.get(id)||{messageId:id,status:'indeterminate'};}
- middleware(getSocket){return (req,res,next)=>{if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return res.status(403).json({error:'loopback required'});if(!this.authenticate(req.headers.authorization))return res.status(401).json({error:'unauthorized'});if(req.path==='/read')return res.status(403).json({error:'read receipts disabled'});if(req.path.startsWith('/chat/')){try{this.assertDestination(decodeURIComponent(req.path.slice(6)));}catch{return res.status(403).json({error:'owner only'});}}if(req.method==='POST'&&!['/messages/ack'].includes(req.path)){try{this.assertSender(getSocket());const chatId=req.body?.chatId;if(req.path==='/send'&&this.isAllowedGroup(chatId)){if(req.body?.replyTo)throw Error('guard: group accepts plain text only');if((req.body?.mentions||[]).length)assertGroupMentions(req.body.mentions,req.body?.message);}else{this.assertDestination(chatId);for(const id of req.body?.mentions||[])this.assertDestination(id);}}catch(e){return res.status(403).json({error:e.message});}}next();};}
+ middleware(getSocket){return (req,res,next)=>{if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return res.status(403).json({error:'loopback required'});if(!this.authenticate(req.headers.authorization))return res.status(401).json({error:'unauthorized'});if(req.path==='/read')return res.status(403).json({error:'read receipts disabled'});if(req.path.startsWith('/chat/')){try{this.assertDestination(decodeURIComponent(req.path.slice(6)));}catch{return res.status(403).json({error:'owner only'});}}if(req.method==='POST'&&!['/messages/ack'].includes(req.path)){try{this.assertSender(getSocket());const chatId=req.body?.chatId;if(req.path==='/send'&&this.isAllowedGroup(chatId)){if(req.body?.replyTo)throw Error('guard: group accepts plain text only');if((req.body?.mentions||[]).length)assertGroupMentions(req.body.mentions,req.body?.message);}else if(req.path==='/send-media'&&this.isAllowedGroup(chatId)){assertGroupPhoto(req.body);}else{this.assertDestination(chatId);for(const id of req.body?.mentions||[])this.assertDestination(id);}}catch(e){return res.status(403).json({error:e.message});}}next();};}
 }

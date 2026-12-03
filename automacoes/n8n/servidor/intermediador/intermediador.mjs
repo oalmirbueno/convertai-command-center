@@ -173,12 +173,30 @@ async function mcp(chave, nome, argumentos) {
   if (res.isError) throw new Error(nome + ': ' + String(texto || '').slice(0, 300));
   return res.structuredContent || (texto ? JSON.parse(texto) : {});
 }
-async function ponte(token, corpo) {
-  const r = await fetch(PONTE + '/send', { method: 'POST', signal: AbortSignal.timeout(75000),
+async function ponte(token, corpo, rota = '/send') {
+  const r = await fetch(PONTE + rota, { method: 'POST', signal: AbortSignal.timeout(75000),
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify(corpo) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) { const e = new Error('ponte ' + r.status + ': ' + String(j.error || '').slice(0, 200)); e.status = r.status; throw e; }
   return j;
+}
+// 03/12/2026: foto que o cliente pediu. Só do armazenamento do painel, até 5 MB, gravada numa pasta própria que a ponte confere.
+export const PASTA_DAS_FOTOS = '/var/lib/mercurio-group-photos';
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+export function fotoConfere(foto) {
+  try { const u = new URL(foto.url); return u.protocol === 'https:' && u.hostname === new URL(MCP_URL).hostname && u.pathname.startsWith('/storage/v1/object/sign/') && !!EXT[foto.mime] && (foto.bytes || 0) <= 5 * 1024 * 1024; } catch { return false; }
+}
+async function baixarFoto(envio) {
+  if (!fotoConfere(envio.foto)) throw Object.assign(new Error('foto recusada'), { status: 400 });
+  try {
+    const r = await fetch(envio.foto.url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error('armazenamento ' + r.status);
+    const b = Buffer.from(await r.arrayBuffer());
+    if (b.length > 5 * 1024 * 1024) throw new Error('foto grande demais');
+    const arq = PASTA_DAS_FOTOS + '/' + envio.envio_id + '.' + EXT[envio.foto.mime];
+    fs.writeFileSync(arq, b, { mode: 0o640 });
+    return arq;
+  } catch (e) { throw Object.assign(new Error('foto: ' + String(e.message).slice(0, 120)), { status: 400 }); }
 }
 // Recusa antes de enviar (trava, nome do grupo, desconectado): nada saiu. Erro 500 ou tempo esgotado: incerto.
 const nadaSaiu = (e) => [400, 401, 403, 503].includes(e && e.status);
@@ -228,14 +246,21 @@ async function main() {
       : [{ chatId: DONO, message: textoDaPrevia(envio) }];
     anotar({ fase: 'intencao', id, grupo: envio.grupo_nome, tipo: envio.tipo, para: plano.acao, partes: corpos.length });
     let r;
+    let arqFoto = null;
     const ids = [];
     try {
+      if (plano.acao === 'grupo' && envio.foto) {
+        arqFoto = await baixarFoto(envio);
+        r = await ponte(token, { chatId: envio.chat_id, filePath: arqFoto, mediaType: 'image', caption: String(envio.texto).slice(0, 300) }, '/send-media');
+        if (r.messageId) ids.push(r.messageId);
+      } else
       for (const [i, corpo] of corpos.entries()) {
         if (i > 0) await dormir(pausaAntes(corpo.message));
         r = await ponte(token, corpo);
         if (r.messageId) ids.push(r.messageId);
       }
     } catch (e) {
+      if (arqFoto) fs.rmSync(arqFoto, { force: true });
       if (ids.length) {
         // Parte já saiu: confirma o que saiu e nunca repete o resto sozinho.
         anotar({ fase: 'envio', id, grupo: envio.grupo_nome, tipo: envio.tipo, para: plano.acao, message_id: ids[ids.length - 1], partes_enviadas: ids.length, enviado_em: new Date().toISOString() });
@@ -253,6 +278,7 @@ async function main() {
       }
       continue;
     }
+    if (arqFoto) fs.rmSync(arqFoto, { force: true });
     const ultimo = ids[ids.length - 1] || null;
     anotar({ fase: 'envio', id, grupo: envio.grupo_nome, tipo: envio.tipo, para: plano.acao, message_id: ultimo, partes: ids.length, enviado_em: new Date().toISOString() });
     // Prévia de texto ao grupo vira "previa" no painel; aviso ao dono e envio real viram "enviado".

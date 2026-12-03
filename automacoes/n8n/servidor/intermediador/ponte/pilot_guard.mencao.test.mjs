@@ -18,7 +18,7 @@ const DE_FORA = '554711110000@s.whatsapp.net';
 
 function guarda() {
   const dir = mkdtempSync(join(tmpdir(), 'guard-'));
-  const groups = Array.from({ length: 13 }, (_, i) => ({ chat_id: i === 0 ? GRUPO : `1203630000000000${String(i + 10)}@g.us`, group_name: i === 0 ? NOME : `Grupo ${i}`, client_id: `c${i}` }));
+  const groups = Array.from({ length: 15 }, (_, i) => ({ chat_id: i === 0 ? GRUPO : `1203630000000000${String(i + 10)}@g.us`, group_name: i === 0 ? NOME : `Grupo ${i}`, client_id: `c${i}` }));
   const file = join(dir, 'allowed.json');
   writeFileSync(file, JSON.stringify({ schemaVersion: 1, groups }));
   return new PilotGuard({ token: 'x'.repeat(40), stateDir: join(dir, 'estado'), allowedGroupsFile: file });
