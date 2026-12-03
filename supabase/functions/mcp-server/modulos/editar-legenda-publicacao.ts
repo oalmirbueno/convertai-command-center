@@ -127,7 +127,12 @@ export function erroDeVersao(atual: number, enviada: number): ErroDaFerramenta {
 export async function ajustarFormatoPublicacao(
   input: z.infer<typeof ajustarFormatoSchema>,
   ctx: AuthContext,
-  deps: DependenciasDoFormato = { banco: db(), rpc: rpcComoPessoa as unknown as RpcComoPessoa, umaVez },
+  deps: DependenciasDoFormato = {
+    banco: db(),
+    // Só esta RPC, sempre como a pessoa conectada (auth.uid() = ela).
+    rpc: (_nome, args, c) => rpcComoPessoa('ajustar_formato_publicacao_aprovada', args, c),
+    umaVez,
+  },
 ) {
   const { data, error } = await deps.banco
     .from('editorial_posts')
