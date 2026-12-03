@@ -3441,6 +3441,14 @@
       "remote_name": "grupos_para_agentes",
       "remote_statements_sha256": "a3d89edca0fef92861a5ad42d53984bcb8484d02853eda7dab467fedab96cd79",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203125546",
+      "path": "supabase/migrations/20261203125546_aviso_so_peca_nova.sql",
+      "local_sha256": "8542213480310427918b64c8a97887cd79e1c26b83983b5e9bccec05e2ae0ccd",
+      "remote_name": "aviso_so_peca_nova",
+      "remote_statements_sha256": "3d794d6a680ec0aa19df769c0bf619f555ad49ee64f27b015948bcc3a3572db9",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
