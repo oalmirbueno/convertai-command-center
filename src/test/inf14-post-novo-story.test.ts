@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
  */
 const raiz = resolve(__dirname, "../..");
 const ler = (p: string) => readFileSync(resolve(raiz, p), "utf8").replace(/\r\n/g, "\n");
-const NOVA = ler("supabase/migrations/20261203210100_post_novo_nasce_story_ou_reel.sql");
+const NOVA = ler("supabase/migrations/20261203225935_post_novo_nasce_story_ou_reel.sql");
 const BASE = ler("supabase/migrations/20261104130000_reagendar_post_aprovado_sem_trava.sql");
 const entre = (s: string, a: string, b: string) => s.slice(s.indexOf(a) + a.length, s.indexOf(b, s.indexOf(a) + a.length));
 const alvo = entre(NOVA, "_alvo text := $a$", "$a$;");
