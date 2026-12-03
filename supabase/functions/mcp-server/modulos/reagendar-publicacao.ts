@@ -145,6 +145,10 @@ export async function reagendarPublicacao(
       if (audioGravado && !(await desfazerAudio(pub.id, audioAnterior, ctx, deps.rpc)) && e instanceof Error) {
         e.message += ' Atenção: o áudio novo ficou gravado na publicação; confira com aceleriq_definir_audio_reel.';
       }
+      // MCP 2.53.0: publicação desagendada (cancelada e reaberta) volta sem o selo da aprovação.
+      if (e instanceof Error && /requires ready content and approved immutable files/i.test(e.message)) {
+        e.message += ' Se esta publicação foi desagendada (aceleriq_cancelar_publicacao), ela voltou sem o selo da aprovação: a data nova entra por um admin ou gestor na Agenda do painel.';
+      }
       throw e;
     }
     // INF-14: versões relidas, para o próximo passo (ajuste, legenda, reagendar de novo) não chutar.

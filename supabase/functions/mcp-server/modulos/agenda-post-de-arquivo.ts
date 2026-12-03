@@ -151,7 +151,7 @@ async function lerSubstituido(banco: DependenciasDoPost['banco'], postId: string
     'as publicações do post',
   ) ?? [];
   if (pubs.some((p) => p.status !== 'cancelled' && p.status !== 'failed')) {
-    throw new Error('O post que será substituído tem publicação planejada, agendada ou publicada. Cancele a publicação antiga antes (aceleriq_cancelar_publicacao), para os dois não saírem; post já publicado não é substituído.');
+    throw new Error('O post que será substituído tem publicação planejada, agendada ou publicada. Cancele a publicação antiga antes com aceleriq_cancelar_publicacao e voltar_para_planejado=false (publication_id e expected_version = publication_version; não apaga nada), para os dois não saírem; post já publicado não é substituído.');
   }
   const interno = lido<{ task_id: string | null } | null>(
     await banco.from('editorial_post_internal').select('task_id').eq('post_id', postId).maybeSingle(),
