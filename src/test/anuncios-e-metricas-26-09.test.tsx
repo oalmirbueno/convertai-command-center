@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   invoke: vi.fn(),
   rpc: vi.fn(),
+  consultar: vi.fn<(tabela: string, metodo: string, ...args: unknown[]) => void>(),
   tabelas: {} as Record<string, unknown>,
 }));
 
@@ -24,7 +25,12 @@ vi.mock("@/integrations/supabase/client", () => {
   const consulta = (tabela: string) => {
     const dados = mock.tabelas[tabela] === undefined ? [] : mock.tabelas[tabela];
     const b: any = {};
-    for (const m of ["select", "eq", "neq", "not", "in", "is", "or", "gte", "lt", "lte", "gt", "overlaps", "contains", "order", "limit", "range", "like"]) b[m] = () => b;
+    for (const metodo of ["select", "eq", "neq", "not", "in", "is", "or", "gte", "lt", "lte", "gt", "overlaps", "contains", "order", "limit", "range", "like"]) {
+      b[metodo] = (...args: unknown[]) => {
+        mock.consultar(tabela, metodo, ...args);
+        return b;
+      };
+    }
     const primeiro = () => ({ data: Array.isArray(dados) ? (dados[0] === undefined ? null : dados[0]) : dados, error: null });
     b.maybeSingle = () => Promise.resolve(primeiro());
     b.single = () => Promise.resolve(primeiro());
@@ -44,6 +50,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ profile: { role: "admin" }, user: { id: "u-1" } }) }));
 
 import AdminAds from "@/pages/AdminAds";
+import AnunciosHoje from "@/pages/AnunciosHoje";
 import AdminMetricas from "@/pages/AdminMetricas";
 import {
   haQuanto,
@@ -227,6 +234,22 @@ describe("posts e conselho", () => {
 });
 
 // ------------------------------------------------------------------ tela de anúncios
+
+it("Anúncios Hoje filtra as contas do relatório antes do limite", async () => {
+  montar(h(AnunciosHoje), "/anuncios/hoje");
+
+  for (const [tabela, limite] of [["ads_campaigns", 1000], ["ads_campaign_daily", 5000]] as const) {
+    await waitFor(() => expect(mock.consultar).toHaveBeenCalledWith(tabela, "limit", limite));
+    const chamadas = mock.consultar.mock.calls.filter(([origem]) => origem === tabela);
+    const indiceDoLimite = chamadas.findIndex(([, metodo]) => metodo === "limit");
+    expect(chamadas.slice(0, indiceDoLimite)).toEqual(expect.arrayContaining([
+      [tabela, "select", expect.stringContaining("external_accounts!external_account_id!inner()")],
+      [tabela, "eq", "external_accounts.platform", "meta_ads"],
+      [tabela, "eq", "external_accounts.status", "active"],
+    ]));
+  }
+  expect(mock.consultar).toHaveBeenCalledWith("ads_campaign_daily", "order", "day", { ascending: false });
+});
 
 describe("/anuncios", () => {
   beforeEach(() => {
