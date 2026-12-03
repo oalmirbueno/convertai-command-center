@@ -201,6 +201,8 @@ export const prepareUploadSchema = z.object({
   description: z.string().max(2000).optional(),
   tags: z.array(z.string().max(40)).max(20).optional(),
   idempotency_key: z.string().min(8).max(128),
+  // INF-14: nova versão de arquivo grande (reel) pelo fluxo assinado, com as regras de create_file_version.
+  revision_of_file_id: UUID.optional(),
 }).strict();
 
 export const finalizeUploadSchema = z.object({
@@ -305,6 +307,37 @@ async function cleanupUploadedObject(path: string): Promise<string | null> {
   return error?.message ?? null;
 }
 
+// ─── INF-14: fluxo assinado explicado ─────────────────────────
+/** Limite prático do transporte base64 de clientes MCP: acima disto, o fluxo assinado. */
+export const LIMITE_PRATICO_INLINE_MB = 8;
+
+export function passoAPassoAssinado(mime = '<mime>', extra = ''): string {
+  return `Use o fluxo assinado: 1) aceleriq_prepare_file_upload (client_id, file_name, mime_type, size_bytes, folder, idempotency_key${extra}) devolve file_id e upload_url; 2) envie o arquivo: curl -X PUT --data-binary @arquivo -H 'content-type: ${mime}' '<upload_url>'; 3) aceleriq_finalize_file_upload com o file_id e a MESMA idempotency_key do passo 1.`;
+}
+
+export const MENSAGEM_CHAVE_DIFERENTE =
+  'A idempotency_key não é a do prepare deste file_id. O finalize precisa da MESMA idempotency_key usada no aceleriq_prepare_file_upload que criou este file_id (por segurança a chave guardada não é mostrada). Nada foi finalizado: o upload continua aberto; repita o finalize com a chave do prepare.';
+
+/** Mesmas regras de create_file_version (e da guarda do banco) para a versão nascer do pai. */
+async function lerPaiDaVersao(parentId: string, clientId: string) {
+  const { data: parent } = await db().from('files').select('*').eq('id', parentId).maybeSingle();
+  if (!parent) throw new FileError('resource:not_found', 'revision_of_file_id: arquivo não encontrado');
+  if (parent.client_id !== clientId) {
+    throw new FileError('validation:invalid_request', 'revision_of_file_id é de outro cliente: a versão nasce no mesmo cliente do arquivo original', 'revision_of_file_id');
+  }
+  if (parent.folder === 'contratos' && parent.status !== 'ready') {
+    throw new FileError('write:forbidden', 'signed contract copies are immutable');
+  }
+  if (parent.parent_file_id) {
+    throw new FileError('validation:invalid_request', 'revision_of_file_id precisa ser a raiz (capa), não um card do carrossel', 'revision_of_file_id');
+  }
+  const recusado = parent.approval_status === 'rejected' || parent.agency_approval_status === 'rejected';
+  if (!recusado || !parent.locked_at) {
+    throw new FileError('write:forbidden', 'Só versão recusada e travada ganha nova versão (a mesma regra de aceleriq_create_file_version). Arquivo ainda interno: suba por cima com aceleriq_prepare_file_upload sem revision_of_file_id.', 'revision_of_file_id');
+  }
+  return parent;
+}
+
 // ─── Core: prepare (signed upload URL) ────────────────────────
 export async function prepareFileUpload(input: z.infer<typeof prepareUploadSchema>, ctx: FileCtx) {
   ensureWriteAllowed(ctx);
@@ -316,7 +349,8 @@ export async function prepareFileUpload(input: z.infer<typeof prepareUploadSchem
   if (existing) {
     const sameRequest =
       existing.client_id === input.client_id
-      && (existing.project_id ?? null) === (input.project_id ?? null)
+      && (input.revision_of_file_id ? true : (existing.project_id ?? null) === (input.project_id ?? null))
+      && (existing.revision_of_file_id ?? null) === (input.revision_of_file_id ?? null)
       && existing.file_name === input.file_name
       && existing.mime_type === input.mime_type
       && Number(existing.size_bytes) === input.size_bytes;
@@ -347,34 +381,44 @@ export async function prepareFileUpload(input: z.infer<typeof prepareUploadSchem
       expires_at: new Date(Date.now() + LIMITS.signedUploadTtlSec * 1000).toISOString(),
       max_size_bytes: cap, upload_status: 'uploading',
       reused: true,
+      ...(existing.revision_of_file_id ? { revision_of_file_id: existing.revision_of_file_id, version: existing.version } : {}),
+      proximo_passo: proximoPassoDoUpload(existing.mime_type),
     };
   }
 
-  await assertClientAndProject(input.client_id, input.project_id);
-  const defs = computeDefaults(input.folder, input.sensitivity);
+  // INF-14: versão nova pelo fluxo assinado: nasce do pai (cliente, projeto, pasta, tipo, tags), interna e sem aprovação.
+  const parent = input.revision_of_file_id ? await lerPaiDaVersao(input.revision_of_file_id, input.client_id) : null;
+  if (parent && input.project_id && input.project_id !== (parent.project_id ?? null)) {
+    throw new FileError('validation:invalid_request', 'project_id diferente do arquivo original: a versão fica no mesmo projeto (omita project_id)', 'project_id');
+  }
+  if (!parent) await assertClientAndProject(input.client_id, input.project_id);
+  const folder = parent ? parent.folder : input.folder;
+  const defs = computeDefaults(folder, parent ? parent.sensitivity : input.sensitivity);
   const fileId = crypto.randomUUID();
-  const path = storagePath(input.client_id, fileId, 1, input.file_name);
+  const version = parent ? (parent.version ?? 1) + 1 : 1;
+  const path = storagePath(input.client_id, fileId, version, input.file_name);
 
   const { error: insErr } = await db().from('files').insert({
     id: fileId,
     client_id: input.client_id,
-    project_id: input.project_id ?? null,
-    uploaded_by: input.client_id,          // registro provisório; sobrescrito no finalize se necessário
+    project_id: parent ? parent.project_id : (input.project_id ?? null),
+    uploaded_by: parent ? parent.uploaded_by : input.client_id, // registro provisório; sobrescrito no finalize se necessário
+    ...(parent ? { revision_of_file_id: parent.id, parent_file_id: null } : {}),
     file_name: input.file_name,
     file_url: '',                          // preenchido no finalize
-    file_type: input.file_type ?? null,
-    folder: input.folder,
+    file_type: input.file_type ?? (parent ? parent.file_type : null),
+    folder,
     approval_status: 'none',
     agency_approval_status: 'not_requested',
-    description: input.description ?? null,
-    version: 1,
+    description: input.description ?? (parent ? parent.description : null),
+    version,
     mime_type: input.mime_type,
     extension: extFromName(input.file_name),
     size_bytes: input.size_bytes,
     sha256: input.sha256 ?? null,
     storage_bucket: LIMITS.bucket,
     storage_path: path,
-    tags: input.tags ?? [],
+    tags: input.tags ?? (parent ? parent.tags : []),
     visibility: defs.visibility,
     sensitivity: defs.sensitivity,
     requires_approval: false,
@@ -399,7 +443,13 @@ export async function prepareFileUpload(input: z.infer<typeof prepareUploadSchem
     expires_at: new Date(Date.now() + LIMITS.signedUploadTtlSec * 1000).toISOString(),
     max_size_bytes: cap, upload_status: 'uploading',
     accepted_mime_types: [...DOC_MIMES, ...IMG_MIMES, ...MEDIA_MIMES],
+    ...(parent ? { revision_of_file_id: parent.id, version } : {}),
+    proximo_passo: proximoPassoDoUpload(input.mime_type),
   };
+}
+
+function proximoPassoDoUpload(mime: string): string {
+  return `Envie o arquivo: curl -X PUT --data-binary @arquivo -H 'content-type: ${mime}' '<upload_url>' (a URL vale ${Math.round(LIMITS.signedUploadTtlSec / 60)} min). Depois chame aceleriq_finalize_file_upload com este file_id e a MESMA idempotency_key deste prepare.`;
 }
 
 // ─── Core: finalize ───────────────────────────────────────────
@@ -410,7 +460,7 @@ export async function finalizeFileUpload(input: z.infer<typeof finalizeUploadSch
   if (fileError) throw new FileError('validation:invalid_request', `file lookup: ${fileError.message}`);
   if (!f) throw new FileError('resource:not_found', 'file not found');
   if (f.idempotency_key !== scopedIdempotencyKey(ctx, input.idempotency_key)) {
-    throw new FileError('conflict:idempotency', 'idempotency_key mismatch');
+    throw new FileError('conflict:idempotency', MENSAGEM_CHAVE_DIFERENTE, 'idempotency_key');
   }
   if (
     f.status !== 'uploading'
@@ -515,6 +565,7 @@ export async function finalizeFileUpload(input: z.infer<typeof finalizeUploadSch
   return {
     file_id: f.id, storage_status: 'ready', extraction_status: 'pending',
     processing_job_id: job?.id ?? null, sha256: actualSha, size_bytes: bytes.byteLength,
+    ...(f.revision_of_file_id ? { revision_of_file_id: f.revision_of_file_id, version: f.version } : {}),
     warnings,
   };
 }
@@ -526,7 +577,10 @@ export async function uploadFileInline(input: z.infer<typeof inlineUploadSchema>
 
   const bin = Uint8Array.from(atob(input.content_base64), c => c.charCodeAt(0));
   if (bin.byteLength > LIMITS.inlineMaxBytes) {
-    throw new FileError('file:too_large', `inline upload capped at ${LIMITS.inlineMaxBytes} bytes; use aceleriq_prepare_file_upload`);
+    throw new FileError(
+      'file:too_large',
+      `O arquivo tem ${(bin.byteLength / 1048576).toFixed(1)} MB e o envio inline (base64) vai até ${Math.round(LIMITS.inlineMaxBytes / 1048576)} MB. ${passoAPassoAssinado(input.mime_type)}`,
+    );
   }
   const sha = await sha256Hex(bin);
   const existing = await findByIdempotency(ctx, input.idempotency_key);
@@ -800,7 +854,12 @@ export async function createFileVersion(input: z.infer<typeof createVersionSchem
   }
 
   const bin = Uint8Array.from(atob(input.content_base64), c => c.charCodeAt(0));
-  if (bin.byteLength > LIMITS.inlineMaxBytes) throw new FileError('file:too_large', `version upload capped at ${LIMITS.inlineMaxBytes} bytes inline`);
+  if (bin.byteLength > LIMITS.inlineMaxBytes) {
+    throw new FileError(
+      'file:too_large',
+      `A versão tem ${(bin.byteLength / 1048576).toFixed(1)} MB e o envio inline vai até ${Math.round(LIMITS.inlineMaxBytes / 1048576)} MB. ${passoAPassoAssinado(input.mime_type, `, revision_of_file_id=${parent.id}`)}`,
+    );
+  }
   const sha = await sha256Hex(bin);
 
   const newVersion = (parent.version ?? 1) + 1;

@@ -3154,7 +3154,7 @@ function makeFileTool(
 
 const prepareUploadTool = makeFileTool(
   'aceleriq_prepare_file_upload', 'Preparar upload de arquivo',
-  'Cria um rascunho interno e devolve URL assinada de upload para o bucket privado mcp-files. Agentes não publicam nem aprovam arquivos. Exige files:write e valida cliente, projeto e MIME.',
+  'Cria um rascunho interno e devolve URL assinada de upload para o bucket privado mcp-files (até 250 MB para vídeo/áudio, 50 MB para o resto; a URL vale 15 min). Vídeo/reel ou arquivo > 8 MB: use prepare → PUT (curl -X PUT --data-binary @arquivo -H \'content-type: <mime>\' \'<upload_url>\') → finalize com a MESMA idempotency_key do prepare. Nova versão de arquivo recusado (ex.: reel grande): mande revision_of_file_id com o id da versão recusada; vale a regra de aceleriq_create_file_version (mesmo cliente, versão = anterior + 1, contrato assinado não, nasce interna e sem aprovação; pasta, projeto e tags vêm do original). Agentes não publicam nem aprovam arquivos. Exige files:write e valida cliente, projeto e MIME.',
   FILES_WRITE, prepareUploadSchema,
   { type: 'object', additionalProperties: false, required: ['client_id','file_name','mime_type','size_bytes','folder','idempotency_key'], properties: {
     client_id: { type: 'string', format: 'uuid' }, project_id: { type: 'string', format: 'uuid' },
@@ -3165,26 +3165,27 @@ const prepareUploadTool = makeFileTool(
     sensitivity: { type: 'string', enum: ['normal','confidential','restricted'] },
     description: { type: 'string' },
     tags: { type: 'array', items: { type: 'string' } },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128 },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'Guarde: o finalize precisa desta MESMA chave.' },
+    revision_of_file_id: { type: 'string', format: 'uuid', description: 'Opcional. Nova versão deste arquivo (recusado e travado), pelo fluxo assinado.' },
   }},
   prepareFileUpload, true,
 );
 
 const finalizeUploadTool = makeFileTool(
   'aceleriq_finalize_file_upload', 'Finalizar upload de arquivo',
-  'Confirma upload no Storage, valida SHA-256 e tamanho, marca status=ready e enfileira extração. Coloca em quarentena se houver divergência.',
+  'Último passo do fluxo assinado (prepare → PUT na upload_url → finalize): confirma o upload no Storage, valida SHA-256 e tamanho, marca status=ready e enfileira extração. Coloca em quarentena se houver divergência. idempotency_key tem que ser a MESMA do aceleriq_prepare_file_upload que criou o file_id; chave diferente volta recusada e o upload continua aberto.',
   FILES_WRITE, finalizeUploadSchema,
   { type: 'object', additionalProperties: false, required: ['file_id','idempotency_key'], properties: {
     file_id: { type: 'string', format: 'uuid' },
     sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128 },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'A MESMA chave usada no aceleriq_prepare_file_upload deste file_id.' },
   }},
   finalizeFileUpload, true,
 );
 
 const inlineUploadTool = makeFileTool(
   'aceleriq_upload_file_inline', 'Upload inline (base64)',
-  'Upload direto por conteúdo Base64. Limite padrão 10 MB. Ideal para anexos pequenos. Não registra Base64 em logs nem devolve na resposta.',
+  'Upload direto por conteúdo Base64. Limite do servidor 10 MB decodificado, mas muitos clientes MCP não passam de ~8 MB em base64. Ideal para anexos pequenos (imagem, PDF). Vídeo/reel ou arquivo > 8 MB: use prepare → PUT (curl -X PUT --data-binary @arquivo -H \'content-type: <mime>\' \'<upload_url>\') → finalize com a MESMA idempotency_key do prepare. Não registra Base64 em logs nem devolve na resposta.',
   FILES_WRITE, inlineUploadSchema,
   { type: 'object', additionalProperties: false, required: ['client_id','file_name','mime_type','content_base64','folder','idempotency_key'], properties: {
     client_id: { type: 'string', format: 'uuid' }, project_id: { type: 'string', format: 'uuid' },
@@ -3270,7 +3271,7 @@ const updateMetadataTool = makeFileTool(
 
 const createVersionTool = makeFileTool(
   'aceleriq_create_file_version', 'Criar nova versão',
-  'Cria uma correção interna ligada por revision_of_file_id. A versão anterior permanece imutável e a nova precisa passar novamente pelas duas aprovações humanas.',
+  'Cria uma correção interna ligada por revision_of_file_id. A versão anterior permanece imutável e a nova precisa passar novamente pelas duas aprovações humanas. Só base64 até 10 MB (na prática ~8 MB): para versão de vídeo/reel ou arquivo maior use aceleriq_prepare_file_upload com revision_of_file_id → PUT na upload_url → aceleriq_finalize_file_upload com a MESMA idempotency_key.',
   FILES_WRITE, createVersionSchema,
   { type: 'object', additionalProperties: false, required: ['parent_file_id','content_base64','mime_type','idempotency_key'], properties: {
     parent_file_id: { type: 'string', format: 'uuid' },
