@@ -256,7 +256,7 @@ function CamposDaPeca({ d, valores, mudar }: { d: DefinicaoDaPeca; valores: Reco
               ))}
             </select>
           ) : x.tipo === "cor" ? (
-            <input type="color" className={juntar(campo, "mt-1 h-8 p-1")} value={valores[x.chave] || "#00ff66"} onChange={(e) => mudar(x.chave, e.target.value)} />
+            <input type="color" className={juntar(campo, "mt-1 h-8 p-1")} value={valores[x.chave] || "#c4ff41"} onChange={(e) => mudar(x.chave, e.target.value)} />
           ) : (
             <input className={juntar(campo, "mt-1 h-8")} value={valores[x.chave] || ""} onChange={(e) => mudar(x.chave, e.target.value)} placeholder={x.tipo === "lista" ? "Itens separados por ;" : x.tipo === "numero" ? "Só o número dito" : ""} />
           )}

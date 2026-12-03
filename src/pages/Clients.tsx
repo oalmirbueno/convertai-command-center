@@ -98,7 +98,7 @@ const STATUS_TABS = [
 const statusDot: Record<string, string> = {
   active: "bg-success",
   onboarding: "bg-warning",
-  standby: "bg-accent",
+  standby: "bg-accent-solid",
   inactive: "bg-muted-foreground",
 };
 

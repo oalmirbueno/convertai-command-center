@@ -42,6 +42,7 @@ import {
   tipoDoPostDoArquivo,
   tituloDoArquivo,
 } from './carrossel-de-arquivos.ts';
+import { baseDoTitulo } from './base-do-titulo.ts';
 import { traduzirErroDaCriacao } from './criar-publicacao-de-aprovado.ts';
 
 export const NOME_POST_DE_ARQUIVO = 'aceleriq_agenda_criar_post_de_arquivo';
@@ -56,6 +57,8 @@ export const postDeArquivoSchema = z.object({
   titulo: z.string().trim().min(1).max(200).optional(),
   legenda: z.string().trim().min(1).max(2200).optional(),
   project_id: UUID.optional(),
+  substitui_post_id: UUID.optional(),
+  criar_outro: z.boolean().optional(),
 }).strict().refine((v) => v.confirmar !== true || !!v.idempotency_key, {
   message: 'idempotency_key (8 a 120 caracteres) é obrigatória com confirmar=true',
   path: ['idempotency_key'],
@@ -118,6 +121,33 @@ export function chaveDoItem(rootId: string, projectId: string, data: string, tit
   return `mcp-post-de-arquivo:${rootId}:${(h >>> 0).toString(16)}`;
 }
 
+type PostVivo = { id: string; title: string; content_type: string; project_id: string };
+
+/** O post que este arquivo substitui: existe, é do mesmo cliente, projeto e formato, e não está agendado. */
+async function lerSubstituido(banco: DependenciasDoPost['banco'], postId: string, clientId: string, projectId: string, contentType: string) {
+  const post = lido<(PostVivo & { client_id: string; archived_at: string | null }) | null>(
+    await banco.from('editorial_posts').select('id, title, content_type, project_id, client_id, archived_at').eq('id', postId).maybeSingle(),
+    'o post que será substituído',
+  );
+  if (!post || post.archived_at || post.client_id !== clientId) throw new Error('substitui_post_id: post não encontrado na Agenda deste cliente.');
+  if (post.project_id !== projectId || post.content_type !== contentType) {
+    throw new Error('substitui_post_id: o post precisa ser do mesmo projeto e do mesmo formato do arquivo novo.');
+  }
+  const pubs = lido<Array<{ status: string }> | null>(
+    await banco.from('editorial_publications').select('status').eq('post_id', postId),
+    'as publicações do post',
+  ) ?? [];
+  if (pubs.some((p) => p.status !== 'cancelled' && p.status !== 'failed')) {
+    throw new Error('O post que será substituído tem publicação planejada, agendada ou publicada. Cancele a publicação antiga antes (aceleriq_cancelar_publicacao), para os dois não saírem; post já publicado não é substituído.');
+  }
+  const interno = lido<{ task_id: string | null } | null>(
+    await banco.from('editorial_post_internal').select('task_id').eq('post_id', postId).maybeSingle(),
+    'a tarefa do post',
+  );
+  if (!interno) throw new Error('substitui_post_id: este post não tem os dados internos da Agenda.');
+  return { post, taskId: interno.task_id };
+}
+
 export interface PlanoDoPost {
   root: ArquivoLido;
   cards: ArquivoLido[];
@@ -129,8 +159,8 @@ export interface PlanoDoPost {
   objetivo: string | null;
 }
 
-export async function payloadDoPost(plano: PlanoDoPost, taskId: string) {
-  const s = sementesDoPost(plano.root.id, taskId);
+export async function payloadDoPost(plano: PlanoDoPost, taskId: string | null, substitui: string | null = null) {
+  const s = sementesDoPost(plano.root.id, taskId ?? `rev:${substitui}`);
   const n = plano.cards.length;
   return {
     id: null,
@@ -147,7 +177,7 @@ export async function payloadDoPost(plano: PlanoDoPost, taskId: string) {
     task_id: taskId,
     responsible_id: null,
     internal_notes: `Criado pelo MCP a partir de Arquivos (${rotuloDoEnvio(n)}). Aprovação, data e publicação seguem pela Agenda.`,
-    revision_of_post_id: null,
+    revision_of_post_id: substitui,
     publications: [],
   };
 }
@@ -231,6 +261,22 @@ export async function criarPostDeArquivo(
     legenda: input.legenda ?? (root.caption?.trim() || null),
     objetivo: root.description?.trim() || null,
   };
+  // 03/12/2026: versão nova de post que já existe não vira um segundo post (o cliente recebia tudo de novo).
+  const substituido = input.substitui_post_id
+    ? await lerSubstituido(banco, input.substitui_post_id, root.client_id, projectId, contentType)
+    : null;
+  if (!substituido && input.criar_outro !== true) {
+    const vivos = lido<PostVivo[] | null>(
+      await banco.from('editorial_posts').select('id, title, content_type, project_id').eq('client_id', root.client_id).is('archived_at', null)
+        .order('created_at', { ascending: false }).limit(500),
+      'os posts da Agenda',
+    ) ?? [];
+    const base = baseDoTitulo(plano.titulo);
+    const igual = base.length >= 8 ? vivos.find((p) => baseDoTitulo(p.title) === base) : undefined;
+    if (igual) {
+      throw new Error(`Já existe na Agenda o post "${igual.title}" (${igual.id}). Se este arquivo é a versão nova dele, chame de novo com substitui_post_id="${igual.id}": o post novo toma o lugar do antigo na mesma tarefa. Só use criar_outro=true se for mesmo outro conteúdo.`);
+    }
+  }
   const resumo = {
     file_id: root.id,
     client_id: root.client_id,
@@ -242,6 +288,7 @@ export async function criarPostDeArquivo(
     titulo: plano.titulo,
     legenda: plano.legenda,
     production_status: 'ready',
+    ...(substituido ? { substitui_post_id: substituido.post.id } : {}),
     ...(adotar.length ? { adota_no_projeto: adotar } : {}),
   };
 
@@ -254,7 +301,9 @@ export async function criarPostDeArquivo(
         ...resumo,
         passos: [
           ...(adotar.length ? ['Arquivos sem projeto entram no projeto do post (como o painel faz ao escolher a mídia).'] : []),
-          `Item editorial (tarefa) na data ${input.data}, formato ${contentType}.`,
+          substituido
+            ? `Post novo como revisão de "${substituido.post.title}", na mesma tarefa e na data dela.`
+            : `Item editorial (tarefa) na data ${input.data}, formato ${contentType}.`,
           'Post da Agenda pronto (production_status ready) com este arquivo como principal, sem publicação e sem data.',
         ],
       },
@@ -272,7 +321,7 @@ export async function criarPostDeArquivo(
         throw new Error(`O arquivo não pôde entrar no projeto (${r.error.message.slice(0, 160)}). Se ele já está em aprovação, retire antes com aceleriq_workspace_retirar_aprovacao ou vincule o projeto em Arquivos.`);
       }
     }
-    const item = await deps.criarItem({
+    const item = substituido ? { id: substituido.taskId, replayed: true } : await deps.criarItem({
       client_id: root.client_id,
       project_id: projectId,
       title: plano.titulo,
@@ -282,13 +331,13 @@ export async function criarPostDeArquivo(
       priority: 'medium',
       idempotency_key: chaveDoItem(root.id, projectId, input.data, plano.titulo),
     }, ctx);
-    const payload = await payloadDoPost(plano, item.id);
+    const payload = await payloadDoPost(plano, item.id, substituido ? substituido.post.id : null);
     let salvo: unknown;
     try {
       salvo = await deps.rpc('save_editorial_post', { p_payload: payload, p_expected_version: null }, ctx);
     } catch (e) {
       if (e instanceof Error && /^mesa:(dono_da_chave|exige_oauth|configuracao)\s/.test(e.message)) throw e;
-      throw new Error(`mesa:rpc_recusada ${traduzirErroDaCriacao(e)} O item editorial ${item.id} ficou criado; repetir com a mesma entrada reaproveita o item.`);
+      throw new Error(`mesa:rpc_recusada ${traduzirErroDaCriacao(e)} ${substituido ? '' : `O item editorial ${item.id} ficou criado; repetir com a mesma entrada reaproveita o item.`}`);
     }
     const postId = String((salvo as { post_id?: string } | null)?.post_id || '');
     return {
@@ -315,7 +364,7 @@ const tool: ToolDefinition = {
   name: NOME_POST_DE_ARQUIVO,
   title: 'Agenda: criar post a partir de arquivo',
   description:
-    'Cria o post da Agenda a partir de arquivo já subido em Arquivos: um arquivo (estático ou vídeo) ou um carrossel (a raiz com os cards; agrupe antes com aceleriq_arquivos_agrupar_carrossel). Igual ao painel: item editorial (tarefa) na data pedida e post pronto com o arquivo como principal, formato derivado do arquivo (static, carousel ou video), título e legenda da raiz (ou os pedidos), sem publicação e sem data de postagem. file_id tem que ser a raiz (card de carrossel é recusado apontando a raiz). data AAAA-MM-DD, de hoje em diante. Arquivo sem projeto precisa de project_id do mesmo cliente. Se o arquivo já é o principal de um post vivo, devolve o existente (ja_existia true). Sem confirmar é simulação; confirmar=true cria e exige idempotency_key. Não aprova, não agenda, não publica e não envia ao cliente. Exige editorial:write e o cliente no escopo.',
+    'Cria o post da Agenda a partir de arquivo já subido em Arquivos: um arquivo (estático ou vídeo) ou um carrossel (a raiz com os cards; agrupe antes com aceleriq_arquivos_agrupar_carrossel). Igual ao painel: item editorial (tarefa) na data pedida e post pronto com o arquivo como principal, formato derivado do arquivo (static, carousel ou video), título e legenda da raiz (ou os pedidos), sem publicação e sem data de postagem. file_id tem que ser a raiz (card de carrossel é recusado apontando a raiz). data AAAA-MM-DD, de hoje em diante. Arquivo sem projeto precisa de project_id do mesmo cliente. Se o arquivo já é o principal de um post vivo, devolve o existente (ja_existia true). VERSÃO NOVA de um post que já existe: mande substitui_post_id (o novo toma o lugar do antigo, na mesma tarefa); sem isso, título igual fora o (v2) é recusado. criar_outro=true só quando é mesmo outro conteúdo. Peça que o cliente já aprovou só volta para aprovação quando houve pedido de mudança. Sem confirmar é simulação; confirmar=true cria e exige idempotency_key. Não aprova, não agenda, não publica e não envia ao cliente. Exige editorial:write e o cliente no escopo.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {
@@ -329,6 +378,8 @@ const tool: ToolDefinition = {
       idempotency_key: { type: 'string', minLength: 8, maxLength: 120, description: 'Obrigatória com confirmar=true. Repetir não cria de novo.' },
       titulo: { type: 'string', maxLength: 200, description: 'Opcional. Padrão: nome da raiz sem sufixo e sem extensão.' },
       legenda: { type: 'string', maxLength: 2200, description: 'Opcional. Padrão: a legenda (caption) da raiz.' },
+      substitui_post_id: { type: 'string', format: 'uuid', description: 'O post antigo que este arquivo substitui (mesmo cliente, projeto e formato, sem publicação ativa).' },
+      criar_outro: { type: 'boolean', description: 'true só quando é outro conteúdo, apesar do título parecido.' },
       project_id: { type: 'string', format: 'uuid', description: 'Opcional. Padrão: o projeto do arquivo; obrigatório se o arquivo não tem projeto.' },
     },
   },

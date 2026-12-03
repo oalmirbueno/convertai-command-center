@@ -1150,7 +1150,7 @@ async function enviarEmail(ch: Chamador, corpo: Record<string, unknown>) {
   const link = `${baseDoLink()}/proposta/${linha.token}`;
   const contato = await contatoDoCliente(linha);
   const texto = textoDoEmail({ contato: contato.nome, titulo: linha.titulo, link, validade: linha.validade_ate });
-  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#111;line-height:1.6;max-width:560px;margin:0 auto;padding:24px">${texto.split("\n").map((l) => (l === link ? `<p><a href="${escaparHtml(link)}" style="display:inline-block;background:#00A600;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Abrir a proposta</a></p>` : l ? `<p style="margin:0 0 8px">${escaparHtml(l)}</p>` : "")).join("")}</body></html>`;
+  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#111;line-height:1.6;max-width:560px;margin:0 auto;padding:24px">${texto.split("\n").map((l) => (l === link ? `<p><a href="${escaparHtml(link)}" style="display:inline-block;background:#C4FF41;color:#111111;padding:10px 18px;border-radius:8px;text-decoration:none">Abrir a proposta</a></p>` : l ? `<p style="margin:0 0 8px">${escaparHtml(l)}</p>` : "")).join("")}</body></html>`;
   try {
     const [{ sendResendEmail }, { EMAIL_FROM_DOMAIN }] = await Promise.all([import("../_shared/resend.ts"), import("../_shared/email-config.ts")]);
     await sendResendEmail({ from: `Aceleriq <propostas@${EMAIL_FROM_DOMAIN}>`, to: [para], subject: assuntoDoEmail(linha), html, text: texto }, { idempotencyKey: `proposta-${linha.id}-${linha.versao}-${para}` });

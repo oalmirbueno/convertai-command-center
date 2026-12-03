@@ -143,42 +143,42 @@ const body = {
 }
 const outer = { maxWidth: '600px', margin: '0 auto' }
 const header = {
-  backgroundColor: '#0D0D0D',
+  backgroundColor: '#111111',
   padding: '28px 32px',
   borderRadius: '16px 16px 0 0',
-  borderBottom: '2px solid #00FF66',
+  borderBottom: '2px solid #C4FF41',
 }
 const logo = { display: 'block', height: 'auto' }
 const card = {
   backgroundColor: '#ffffff',
   borderRadius: '0 0 16px 16px',
   padding: '40px 36px',
-  border: '1px solid #ECECEC',
+  border: '1px solid #E3E4E7',
   borderTop: 'none',
 }
 const eyebrow = {
   fontSize: '11px',
   fontWeight: 700 as const,
   letterSpacing: '0.22em',
-  color: '#00B84A',
+  color: '#05291C',
   margin: '0 0 12px',
 }
 const h1 = {
   fontSize: '28px',
   fontWeight: 700 as const,
-  color: '#0D0D0D',
+  color: '#111111',
   margin: '0 0 16px',
   letterSpacing: '-0.01em',
   lineHeight: '1.2',
 }
 const lead = {
   fontSize: '15px',
-  color: '#3a3a3a',
+  color: '#3A3C40',
   lineHeight: '1.65',
   margin: '0 0 28px',
 }
 const credBox = {
-  backgroundColor: '#0D0D0D',
+  backgroundColor: '#05291C',
   borderRadius: '12px',
   padding: '24px 26px',
   margin: '0 0 28px',
@@ -187,27 +187,27 @@ const credLabel = {
   fontSize: '11px',
   fontWeight: 700 as const,
   letterSpacing: '0.2em',
-  color: '#8a8a8a',
+  color: '#A5B6B0',
   margin: '0 0 6px',
   textTransform: 'uppercase' as const,
 }
 const credValue = {
   fontSize: '16px',
   fontWeight: 700 as const,
-  color: '#00FF66',
+  color: '#C4FF41',
   margin: '0 0 4px',
 }
-const credDivider = { borderColor: '#262626', margin: '16px 0' }
+const credDivider = { borderColor: '#14503A', margin: '16px 0' }
 const firstAccessNote = {
   fontSize: '14px',
-  color: '#cfcfcf',
+  color: '#D1D3D7',
   margin: '0',
   lineHeight: '1.5',
 }
 const ctaWrap = { textAlign: 'left' as const, margin: '0 0 16px' }
 const button = {
-  backgroundColor: '#00FF66',
-  color: '#0D0D0D',
+  backgroundColor: '#C4FF41',
+  color: '#111111',
   fontSize: '14px',
   fontWeight: 700 as const,
   borderRadius: '10px',
@@ -218,41 +218,41 @@ const button = {
 }
 const hint = {
   fontSize: '13px',
-  color: '#6b6b6b',
+  color: '#5F6369',
   margin: '4px 0 0',
   lineHeight: '1.6',
 }
-const sectionDivider = { borderColor: '#ECECEC', margin: '32px 0 24px' }
+const sectionDivider = { borderColor: '#E3E4E7', margin: '32px 0 24px' }
 const nextTitle = {
   fontSize: '13px',
   fontWeight: 700 as const,
-  color: '#0D0D0D',
+  color: '#111111',
   letterSpacing: '0.04em',
   textTransform: 'uppercase' as const,
   margin: '0 0 14px',
 }
 const bullet = {
   fontSize: '14px',
-  color: '#3a3a3a',
+  color: '#3A3C40',
   margin: '0 0 8px',
   lineHeight: '1.5',
 }
-const dot = { color: '#00B84A', marginRight: '8px' }
+const dot = { color: '#05291C', marginRight: '8px' }
 const footerSection = { padding: '24px 8px 8px', textAlign: 'left' as const }
-const footerHr = { borderColor: '#E5E5E5', margin: '0 0 20px' }
+const footerHr = { borderColor: '#DEE0E3', margin: '0 0 20px' }
 const footerBrand = {
   fontSize: '12px',
   fontWeight: 700 as const,
   letterSpacing: '0.22em',
-  color: '#0D0D0D',
+  color: '#111111',
   margin: '0 0 6px',
 }
-const footerAccent = { color: '#00B84A' }
+const footerAccent = { color: '#05291C' }
 const footerText = {
   fontSize: '12px',
-  color: '#6b6b6b',
+  color: '#5F6369',
   margin: '0 0 10px',
   lineHeight: '1.5',
 }
-const footerMeta = { fontSize: '12px', color: '#6b6b6b', margin: '0 0 8px' }
-const footerLink = { color: '#0D0D0D', textDecoration: 'none' }
+const footerMeta = { fontSize: '12px', color: '#5F6369', margin: '0 0 8px' }
+const footerLink = { color: '#111111', textDecoration: 'none' }

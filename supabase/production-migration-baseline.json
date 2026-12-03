@@ -3443,8 +3443,16 @@
       "remote_hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261202110000",
-      "path": "supabase/migrations/20261202110000_alcada_automatica.sql",
+      "version": "20261203125546",
+      "path": "supabase/migrations/20261203125546_aviso_so_peca_nova.sql",
+      "local_sha256": "8542213480310427918b64c8a97887cd79e1c26b83983b5e9bccec05e2ae0ccd",
+      "remote_name": "aviso_so_peca_nova",
+      "remote_statements_sha256": "3d794d6a680ec0aa19df769c0bf619f555ad49ee64f27b015948bcc3a3572db9",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203135546",
+      "path": "supabase/migrations/20261203135546_alcada_automatica.sql",
       "local_sha256": "84bc33d7e620a7adb0013825326785a30602f5881e05428dd0b5b5387622cea9",
       "remote_name": "alcada_automatica",
       "remote_statements_sha256": "a5d4043f0144bdc821a94804cc65c54b67d44668537a4c768621d3d53db63eaf",

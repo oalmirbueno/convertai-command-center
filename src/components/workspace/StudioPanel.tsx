@@ -1451,17 +1451,17 @@ function renderBrandedDoc(md: string, clientName: string, projectName: string, l
     page-break-after: always; break-after: page;
   }
   .cover-page .brand { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 22px; letter-spacing: -0.02em; }
-  .cover-page .brand .dot { color: #00FF66; }
-  .cover-page .rule { height: 3px; width: 64px; background: #00FF66; margin: 24px 0 18px; }
+  .cover-page .brand .dot { color: #C4FF41; }
+  .cover-page .rule { height: 3px; width: 64px; background: #C4FF41; margin: 24px 0 18px; }
   .cover-page h1 { font-size: 42px; line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 12px; font-weight: 600; }
-  .cover-page .kicker { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #00FF66; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 8px; }
+  .cover-page .kicker { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #C4FF41; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 8px; }
   .cover-page .subtitle { font-size: 14px; color: #a3a3a3; max-width: 480px; }
   .cover-page .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #a3a3a3; border-top: 1px solid #262626; padding-top: 18px; }
   .cover-page .meta strong { display: block; color: #fff; font-weight: 500; font-size: 12.5px; margin-top: 3px; font-family: 'Outfit', sans-serif; }
 
   .doc-header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0D0D0D; padding-bottom: 10px; margin-bottom: 20px; }
   .doc-header .brand { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 14px; }
-  .doc-header .brand .dot { color: #00FF66; }
+  .doc-header .brand .dot { color: #C4FF41; }
   .doc-header .crumbs { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #737373; text-transform: uppercase; letter-spacing: 0.1em; text-align: right; }
 
   .content { width: 100%; }
@@ -1475,7 +1475,7 @@ function renderBrandedDoc(md: string, clientName: string, projectName: string, l
   h1 { font-size: 26px; letter-spacing: -0.02em; margin: 8px 0 12px; font-weight: 600; page-break-after: avoid; break-after: avoid-page; page-break-inside: avoid; break-inside: avoid; }
   h2 {
     font-size: 17px; margin: 28px 0 10px; font-weight: 600; letter-spacing: -0.01em;
-    padding: 6px 0 6px 12px; border-left: 3px solid #00FF66;
+    padding: 6px 0 6px 12px; border-left: 3px solid #C4FF41;
     page-break-after: avoid; break-after: avoid-page; page-break-inside: avoid; break-inside: avoid;
   }
   h3 { font-size: 13.5px; margin: 18px 0 6px; font-weight: 600; color: #171717; page-break-after: avoid; break-after: avoid-page; page-break-inside: avoid; break-inside: avoid; }
@@ -1500,7 +1500,7 @@ function renderBrandedDoc(md: string, clientName: string, projectName: string, l
     content: ""; display: inline-block; width: 12px; height: 12px; min-width: 12px;
     border: 1.5px solid #0D0D0D; border-radius: 2px; margin-top: 4px; background: #fff;
   }
-  ul.check li.done::before { background: #00FF66; border-color: #00FF66; }
+  ul.check li.done::before { background: #C4FF41; border-color: #C4FF41; }
   ul.check li.done { color: #737373; text-decoration: line-through; }
 
   code { background: #f4f4f5; padding: 1px 5px; border-radius: 4px; font-size: 11px; font-family: 'JetBrains Mono', monospace; word-break: break-all; }
