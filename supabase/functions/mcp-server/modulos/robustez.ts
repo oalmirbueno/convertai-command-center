@@ -29,6 +29,8 @@ export class ErroDaFerramenta extends Error {
     mensagem: string,
     readonly dica: string | null = null,
     readonly transitorio = false,
+    /** INF-14: campos a mais no erro estruturado (ex.: versao_atual). */
+    readonly detalhes: Record<string, unknown> | null = null,
   ) {
     super(mensagem);
     this.name = 'ErroDaFerramenta';
@@ -150,6 +152,7 @@ export interface ErroExplicado {
   mensagem: string;
   dica: string | null;
   transitorio: boolean;
+  detalhes?: Record<string, unknown> | null;
 }
 
 /**
@@ -157,7 +160,7 @@ export interface ErroExplicado {
  * segue (já era o texto que o handler escolheu), mas ganha código e dica.
  */
 export function explicarErro(e: unknown, ferramenta: string): ErroExplicado {
-  if (e instanceof ErroDaFerramenta) return { codigo: e.codigo, mensagem: e.message, dica: e.dica, transitorio: e.transitorio };
+  if (e instanceof ErroDaFerramenta) return { codigo: e.codigo, mensagem: e.message, dica: e.dica, transitorio: e.transitorio, ...(e.detalhes ? { detalhes: e.detalhes } : {}) };
   const texto = textoDoErro(e).slice(0, 1500) || 'Falha sem mensagem.';
   const transitorio = ehTransitorio(e);
   if (/^Invalid input|Entrada inv/i.test(texto)) {

@@ -80,8 +80,8 @@ export function segundoPlanoPadrao(p: Promise<unknown>) {
   if (rt?.waitUntil) rt.waitUntil(seguro);
 }
 
-export function resultadoDeErro(codigo: string, mensagem: string, dica: string | null, transitorio: boolean, correlationId: string): Record<string, unknown> {
-  const erro = { codigo, mensagem, dica, transitorio, correlation_id: correlationId };
+export function resultadoDeErro(codigo: string, mensagem: string, dica: string | null, transitorio: boolean, correlationId: string, detalhes?: Record<string, unknown> | null): Record<string, unknown> {
+  const erro = { ...(detalhes ?? {}), codigo, mensagem, dica, transitorio, correlation_id: correlationId };
   const texto = `Erro (${codigo}): ${mensagem}${dica ? ` Próximo passo: ${dica}` : ''}${transitorio ? ' Pode tentar de novo em alguns segundos (uma vez).' : ''}`;
   return { content: [{ type: 'text', text: texto }], structuredContent: { ok: false, erro }, isError: true };
 }
@@ -157,6 +157,6 @@ export async function executarFerramenta<C extends Contexto>(
     registro.anotar(tool.name, false, ms, { codigo: x.codigo, correlationId, repeticoes });
     const status = x.codigo === 'entrada_invalida' ? 400 : x.codigo === 'nao_encontrado' ? 404 : x.codigo === 'conflito' ? 409 : x.codigo === 'tempo_esgotado' ? 504 : x.transitorio ? 503 : 500;
     await auditar({ ...base, success: false, statusCode: status, durationMs: ms, errorCode: x.codigo, errorMessage: x.mensagem });
-    return { tipo: 'ok', result: resultadoDeErro(x.codigo, x.mensagem, x.dica, x.transitorio, correlationId) };
+    return { tipo: 'ok', result: resultadoDeErro(x.codigo, x.mensagem, x.dica, x.transitorio, correlationId, x.detalhes) };
   }
 }

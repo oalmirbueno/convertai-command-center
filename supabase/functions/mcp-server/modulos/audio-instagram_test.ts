@@ -455,7 +455,8 @@ Deno.test('reagendar: sem audio_configuration lê e chama igual a antes; com ele
   const base = { expected_version: 3, scheduled_at: '2026-11-28T12:00:00-03:00', confirmar: true as const };
   const a = montarReagendar(tabelasBase());
   const semAudio = await reagendarPublicacao({ ...base, publication_id: PUB_REEL, idempotency_key: 'reag-0001' }, ctx, a.deps) as Record<string, any>;
-  assertEquals(a.lidas, ['editorial_publications']);
+  // INF-14: depois do schedule relê a publicação e o post só para devolver post_version e publication_version.
+  assertEquals(a.lidas, ['editorial_publications', 'editorial_publications', 'editorial_posts', 'editorial_publications']);
   assertEquals(a.chamadas.map((c) => c.nome), ['transition_editorial_publication']);
   assert(!('audio' in semAudio));
 
