@@ -215,6 +215,30 @@ export async function rpcComoPessoa(nome: RpcDaPonte, args: Record<string, unkno
 }
 
 /**
+ * MCP 2.53.0 (INF-14): estado do motor de publicação (autopublish_status_secure) como a pessoa.
+ * A vista filtra por is_staff(auth.uid()): com service_role ela volta vazia, então só serve lida
+ * com o token da pessoa. Só leitura (a vista só dá SELECT a authenticated). null = sem job.
+ */
+export async function motorComoPessoa(
+  publicationId: string,
+  ctx: AuthContext,
+): Promise<{ stage: string; last_error: string | null } | null> {
+  const token = await tokenDaPessoa(ctx);
+  const { url, anon } = enderecoDoProjeto();
+  const cliente = createClient(url, anon, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await cliente
+    .from('autopublish_status_secure')
+    .select('stage, last_error')
+    .eq('publication_id', publicationId)
+    .maybeSingle();
+  if (error) throw falha('leitura', `autopublish_status_secure: ${error.message}`);
+  return (data as { stage: string; last_error: string | null } | null) ?? null;
+}
+
+/**
  * Idempotência do MCP: a mesma idempotency_key, pela mesma credencial, em
  * 24 h, não refaz a ação (a trilha de auditoria guarda a chamada e o id do
  * resultado). Quem repete recebe o aviso e o id, sem nada novo na mesa.
