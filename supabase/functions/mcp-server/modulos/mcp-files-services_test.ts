@@ -13,7 +13,6 @@ import {
   updateFileMetadata,
   uploadFileInline,
 } from './mcp-files-services.ts';
-import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts';
 
 type Linha = Record<string, unknown>;
 type Tabelas = Record<string, Linha[]>;
@@ -247,7 +246,8 @@ Deno.test('INF-14 upload: finalize da versão com a mesma chave fecha e devolve 
 
 Deno.test('INF-14 upload: inline e versão inline acima do limite apontam o passo a passo assinado', async () => {
   usar({ files: [reelRecusado()] });
-  const grande = encodeBase64(new Uint8Array(10 * 1024 * 1024 + 1));
+  // 'AAAA' decodifica em 3 bytes zero: 3.495.254 blocos = 10 MB + 2 bytes.
+  const grande = 'AAAA'.repeat(3_495_254);
   const e = await assertRejects(() => uploadFileInline({
     client_id: CLIENTE, file_name: 'reel.mp4', mime_type: 'video/mp4', content_base64: grande, folder: 'criativos', idempotency_key: 'inline-0001',
   }, ctx), FileError);
