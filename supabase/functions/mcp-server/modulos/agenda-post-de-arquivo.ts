@@ -51,7 +51,7 @@ import {
   escolherFormato,
   FORMATOS_DO_POST,
   type FormatoDoPost,
-  formatoDoArquivo,
+  formatoInferidoDoArquivo,
   textoDoErroDoAjuste,
   versoesDoPost,
 } from './formato-do-post.ts';
@@ -226,7 +226,8 @@ export async function criarPostDeArquivo(
   ) ?? [];
   if (existentes.length) {
     const p = existentes[0];
-    const pedido = input.formato ?? formatoDoArquivo(root.file_type);
+    // Revisão Codex: file_type só sugere ajuste se o post existente ainda está no formato canônico da mídia.
+    const pedido = input.formato ?? formatoInferidoDoArquivo(root, p.content_type);
     return {
       ok: true,
       ja_existia: true,

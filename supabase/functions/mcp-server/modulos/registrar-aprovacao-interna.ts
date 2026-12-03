@@ -28,8 +28,7 @@ import { rpcComoPessoa, umaVez } from './mcp-mesas-acoes.ts';
 import { feitoPor } from './mcp-mesas-ponte.ts';
 import { MCP_VERSION } from '../../_shared/mcp-release.ts';
 import { aprovadoPeloCliente, type ArquivoDaAprovacao } from './criar-publicacao-de-aprovado.ts';
-import { aplicarFormato, escolherFormato, formatoDoArquivo, textoDoErroDoAjuste, versoesDoPost } from './formato-do-post.ts';
-import { tipoDoPostDoArquivo } from './carrossel-de-arquivos.ts';
+import { aplicarFormato, formatoInferidoDoArquivo, textoDoErroDoAjuste, versoesDoPost } from './formato-do-post.ts';
 
 const NOME = 'aceleriq_registrar_aprovacao_interna';
 const ESCRITA = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false };
@@ -144,13 +143,9 @@ async function ajustarFormatoDoArquivo(
   post: PostLido,
   arquivo: ArquivoComFormato,
 ): Promise<Record<string, unknown>> {
-  const pedido = formatoDoArquivo(arquivo.file_type);
-  const atual = post.content_type ?? null;
-  if (!pedido || !atual || atual === pedido || atual === 'carousel') return {};
-  const canonico = tipoDoPostDoArquivo({ file_name: arquivo.file_name ?? '', mime_type: arquivo.mime_type, extension: arquivo.extension, file_type: arquivo.file_type }, []);
-  if (!canonico) return {};
-  const { formato } = escolherFormato(canonico, null, arquivo.file_type);
-  if (formato === atual) return {};
+  // Só o post ainda no formato canônico da mídia; formato explícito já salvo (ex.: story) fica.
+  const formato = formatoInferidoDoArquivo(arquivo, post.content_type);
+  if (!formato) return {};
   try {
     const a = await aplicarFormato(deps.banco, deps.rpc as never, ctx, post.id, formato);
     return { formato_ajustado: { formato_antes: a.formato_antes, formato: a.formato } };
@@ -219,14 +214,14 @@ export async function registrarAprovacaoInterna(
   const base = { post_id: post.id, client_id: post.client_id, file_id: arquivo.id };
   if (aprovadoPeloCliente(arquivo)) {
     const versoes = await versoesDoPost(banco, post.id);
-    const pedido = formatoDoArquivo(arquivo.file_type);
+    const pedido = formatoInferidoDoArquivo(arquivo, versoes.content_type);
     return {
       ok: true,
       ja_aprovado: true,
       ...base,
       post_version: versoes.post_version,
       ...(versoes.publication_version != null ? { publication_version: versoes.publication_version } : {}),
-      ...(pedido && versoes.content_type && versoes.content_type !== pedido && versoes.content_type !== 'carousel'
+      ...(pedido
         ? { formato_pendente: pedido, aviso_formato: `O post está como ${versoes.content_type}; aceleriq_criar_publicacao_de_aprovado ajusta para ${pedido} antes de criar a publicação.` }
         : {}),
       estado: 'ja_aprovado',

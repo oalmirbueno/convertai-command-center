@@ -23,7 +23,7 @@
  */
 
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
-import { tipoDaMidia } from './carrossel-de-arquivos.ts';
+import { tipoDaMidia, tipoDoPostDoArquivo } from './carrossel-de-arquivos.ts';
 
 export const FORMATOS_DO_POST = ['static', 'carousel', 'video', 'reel', 'story'] as const;
 export type FormatoDoPost = typeof FORMATOS_DO_POST[number];
@@ -70,6 +70,23 @@ export function escolherFormato(
     return { formato: canonico, aviso: `O arquivo está marcado como ${doArquivo}, mas é ${rotuloDoFormato(canonico)}: o post fica como ${canonico}.` };
   }
   return { formato: doArquivo ?? canonico, aviso: null };
+}
+
+/**
+ * Revisão Codex (03/12/2026): o file_type story/reel do arquivo só ajusta o post que ainda está no
+ * formato canônico da mídia (static para imagem única, video para vídeo). Post já salvo em outro
+ * formato (ex.: story pedido explicitamente num MP4 com file_type reel) é escolha explícita e fica.
+ * Devolve o formato a aplicar ou null (nada a fazer). Carrossel e mídia desconhecida: null.
+ */
+export function formatoInferidoDoArquivo(
+  arquivo: { file_type?: string | null; file_name?: string | null; mime_type?: string | null; extension?: string | null } | null | undefined,
+  atual: string | null | undefined,
+): 'story' | 'reel' | null {
+  const doArquivo = formatoDoArquivo(arquivo?.file_type);
+  if (!arquivo || !doArquivo || !atual) return null;
+  const canonico = tipoDoPostDoArquivo({ file_name: arquivo.file_name ?? '', mime_type: arquivo.mime_type, extension: arquivo.extension, file_type: arquivo.file_type }, []);
+  if (!canonico || canonico === 'carousel' || atual !== canonico) return null;
+  return formatosDaMidia(canonico).includes(doArquivo) ? doArquivo : null;
 }
 
 /** Mesma regra de editorial_file_is_publishable: com ela verdadeira o banco usa o caminho de mídia aprovada. */

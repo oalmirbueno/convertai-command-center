@@ -36,7 +36,7 @@ import {
   aplicarFormato,
   avisosDoStory,
   escolherFormato,
-  formatoDoArquivo,
+  formatoInferidoDoArquivo,
   type FormatoDoPost,
   textoDoErroDoAjuste,
   versoesDoPost,
@@ -243,24 +243,24 @@ type ArquivoComFormato = ArquivoDaAprovacao & {
 };
 
 /**
- * INF-14: o formato que a publicação precisa ter. Pedido explícito (content_type) tem que caber na mídia;
- * sem pedido, o file_type story/reel do arquivo vale se couber. null = deixa o post como está.
+ * INF-14: o formato que a publicação precisa ter. Pedido explícito (content_type) manda e tem que caber
+ * na mídia; sem pedido, o file_type story/reel do arquivo só vale se o post ainda está no formato
+ * canônico da mídia (static/video): formato explícito já salvo no post não é sobrescrito.
+ * null = deixa o post como está.
  */
 export function formatoAlvo(
   pedido: FormatoDoPost | undefined,
   arquivo: ArquivoComFormato | null,
   atual: string,
 ): FormatoDoPost | null {
-  const doArquivo = formatoDoArquivo(arquivo?.file_type);
-  if (!pedido && !doArquivo) return null;
+  if (!pedido) return formatoInferidoDoArquivo(arquivo, atual);
   if (atual === 'carousel') {
     if (pedido && pedido !== atual) throw new Error('Invalid input: carrossel não troca de formato (Story e Reel são de peça única).');
     return null;
   }
   const canonico = arquivo ? tipoDoPostDoArquivo({ file_name: arquivo.file_name ?? '', mime_type: arquivo.mime_type, extension: arquivo.extension, file_type: arquivo.file_type }, []) : null;
   if (!canonico) return pedido ?? null;
-  const escolha = escolherFormato(canonico, pedido ?? null, arquivo?.file_type);
-  if (!pedido && escolha.formato !== doArquivo) return null;
+  const escolha = escolherFormato(canonico, pedido, arquivo?.file_type);
   return escolha.formato === atual ? null : escolha.formato;
 }
 

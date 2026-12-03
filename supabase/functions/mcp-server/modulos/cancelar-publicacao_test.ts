@@ -212,6 +212,22 @@ Deno.test('cancelar: já cancelada ou planejada sem data não muda nada', async 
   assertEquals(r.scheduled_at, null);
 });
 
+Deno.test('cancelar (revisão Codex): planejada sem data com voltar_para_planejado=false é cancelada de fato', async () => {
+  const t = tabelas({ status: 'planned', scheduled_at: null });
+  const { deps, rpcs } = montar(t);
+  const r = await cancelarPublicacao(pedido({ voltar_para_planejado: false, motivo: 'substituir pelo post novo' }), ctx, deps) as Record<string, unknown>;
+  assertEquals(rpcs.map((x) => x.args.p_action), ['cancel'], 'só o cancel, sem reopen');
+  assertEquals(rpcs[0].args.p_expected_version, 5);
+  assertEquals(rpcs[0].args.p_failure_reason, 'substituir pelo post novo');
+  assertEquals(r.mudou, true);
+  assertEquals(r.estado, 'cancelada');
+  assertEquals(r.status, 'cancelled');
+  assertEquals(r.publication_version, 6);
+  assertEquals(r.aviso, undefined);
+  assertEquals(t.editorial_publications[0].status, 'cancelled');
+  assertEquals(t.editorial_publications.length, 1, 'nada apagado');
+});
+
 Deno.test('cancelar: recusas do banco viram frase clara e nada muda', async () => {
   const casos: Array<[string, string]> = [
     ['cannot cancel a plan while its approval is in progress; create a revision', 'aprovacao_em_andamento'],
