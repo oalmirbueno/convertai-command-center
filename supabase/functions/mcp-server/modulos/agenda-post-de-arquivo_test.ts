@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
 import { DataScopeError } from '../../_shared/mcp-auth.ts';
+import { baseDoTitulo } from './base-do-titulo.ts';
 import { criarPostDeArquivo, type DependenciasDoPost, postDeArquivoSchema } from './agenda-post-de-arquivo.ts';
 import { bancoFalso, type Linha, type Tabelas, trilhaDeAuditoria, umaVezFalso } from './banco-falso-de-arquivos_test_util.ts';
 
@@ -198,4 +199,35 @@ Deno.test('P1-A: simulação com a chave não vira replay; confirmar=true com a 
   assertEquals(de_novo.replay, true);
   assertEquals(itens.length, 1, 'não cria de novo');
   assertEquals(rpcs.length, 1);
+});
+
+const ANTIGO = '22222222-2222-4222-8222-222222222222';
+const postAntigo = (extra: Linha = {}): Linha => ({ id: ANTIGO, version: 1, title: 'Promo de verão', content_type: 'carousel', production_status: 'ready', project_id: PROJETO, primary_file_id: id(9), client_id: CLIENTE_A, archived_at: null, created_at: '2026-11-10T10:00:00Z', ...extra });
+
+Deno.test('03/12: título igual fora o (v2) não vira segundo post', async () => {
+  assertEquals(baseDoTitulo('Promo de verão (v2)'), baseDoTitulo('Promo de verão'));
+  assertEquals(baseDoTitulo('stop-1512-presente-tech-v3-1'), 'stop-1512-presente-tech');
+  const t = tabelas({ editorial_posts: [postAntigo()] });
+  const { deps, rpcs, itens } = montar(t);
+  await assertRejects(() => criarPostDeArquivo({ ...base, titulo: 'Promo de verão (v2)' }, ctx, deps), Error, ANTIGO);
+  assertEquals(rpcs.length + itens.length, 0);
+  const r = await criarPostDeArquivo({ ...base, titulo: 'Promo de verão (v2)', criar_outro: true }, ctx, deps);
+  assertEquals(r.simulacao, true);
+});
+
+Deno.test('03/12: substitui_post_id vira revisão na mesma tarefa, sem item novo', async () => {
+  const t = tabelas({ editorial_posts: [postAntigo()], editorial_publications: [{ id: 'p1', post_id: ANTIGO, status: 'cancelled' }], editorial_post_internal: [{ post_id: ANTIGO, task_id: TASK }] } as Partial<Tabelas>);
+  const { deps, rpcs, itens } = montar(t);
+  await criarPostDeArquivo({ ...base, titulo: 'Promo de verão (v2)', substitui_post_id: ANTIGO, confirmar: true, idempotency_key: 'subst-0001' }, ctx, deps);
+  assertEquals(itens.length, 0);
+  const p = rpcs[0].args.p_payload as Record<string, unknown>;
+  assertEquals(p.revision_of_post_id, ANTIGO);
+  assertEquals(p.task_id, TASK);
+});
+
+Deno.test('03/12: post antigo agendado não é substituído (os dois sairiam)', async () => {
+  const t = tabelas({ editorial_posts: [postAntigo()], editorial_publications: [{ id: 'p1', post_id: ANTIGO, status: 'scheduled' }], editorial_post_internal: [{ post_id: ANTIGO, task_id: TASK }] } as Partial<Tabelas>);
+  const { deps, rpcs } = montar(t);
+  await assertRejects(() => criarPostDeArquivo({ ...base, substitui_post_id: ANTIGO }, ctx, deps), Error, 'Cancele');
+  assertEquals(rpcs.length, 0);
 });

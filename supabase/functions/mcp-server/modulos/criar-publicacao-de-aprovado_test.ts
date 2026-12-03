@@ -303,3 +303,12 @@ Deno.test('aprovadoPeloCliente: a regra do painel mais a decisão do cliente', (
   assert(!aprovadoPeloCliente({ ...base, locked_at: null }));
   assert(!aprovadoPeloCliente({ ...base, status: 'processing' }));
 });
+
+Deno.test('03/12: versão antiga com versão mais nova na Agenda não é agendada', async () => {
+  const t = tabelasBase();
+  t.editorial_posts[0].created_at = '2026-11-01T10:00:00Z';
+  t.editorial_posts.push({ ...t.editorial_posts[0], id: '11111111-1111-4111-8111-111111111199', title: 'Post aprovado (v2)', created_at: '2026-11-09T10:00:00Z' });
+  const { deps, chamadas } = montar(t);
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'versão mais nova');
+  assertEquals(chamadas.length, 0);
+});

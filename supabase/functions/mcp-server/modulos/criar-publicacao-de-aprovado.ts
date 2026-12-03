@@ -21,6 +21,7 @@
  * (reabrir é ação humana na Agenda, igual ao reagendar).
  */
 
+import { baseDoTitulo } from './base-do-titulo.ts';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import type { ToolDefinition } from '../../_shared/mcp-tools.ts';
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
@@ -114,6 +115,32 @@ export function sementesDaCriacao(postId: string, contaId: string) {
  * O scheduled_at nulo sai do payload: o banco lê ausente igual a nulo e a
  * ferramenta nunca manda data.
  */
+type PostParaComparar = { id: string; title: string; client_id: string; created_at?: string | null };
+
+/** A versão mais nova deste post: revisão ligada a ele, ou post vivo mais recente com o mesmo título e a marca (vN). */
+export async function versaoMaisNova(
+  // deno-lint-ignore no-explicit-any
+  banco: { from(tabela: string): any },
+  post: PostParaComparar,
+): Promise<{ id: string; title: string } | null> {
+  const filhas = (lido<Array<{ post_id: string }> | null>(
+    await banco.from('editorial_post_internal').select('post_id').eq('revision_of_post_id', post.id),
+    'as revisões do post',
+  ) ?? []).map((f) => f.post_id);
+  const vivos = (lido<Array<PostParaComparar & { archived_at?: string | null }> | null>(
+    await banco.from('editorial_posts').select('id, title, client_id, created_at, archived_at').eq('client_id', post.client_id),
+    'os posts da Agenda',
+  ) ?? []).filter((p) => !p.archived_at);
+  const eu = vivos.find((p) => p.id === post.id);
+  const base = baseDoTitulo(post.title || '');
+  const achada = vivos.find((p) =>
+    p.id !== post.id && (filhas.includes(p.id) ||
+      (base.length >= 8 && /\(v[0-9][^)]*\)\s*$/i.test(p.title) && baseDoTitulo(p.title) === base &&
+        !!eu?.created_at && String(p.created_at) > String(eu.created_at)))
+  );
+  return achada ? { id: achada.id, title: achada.title } : null;
+}
+
 export async function payloadDaCriacao(
   post: PostExistente,
   conta: Pick<ContaExterna, 'id' | 'platform'>,
@@ -249,6 +276,13 @@ export async function criarPublicacaoDeAprovado(
   }
 
   const vivas = pubs.filter((p) => p.status !== 'cancelled');
+  // 03/12/2026: versão antiga de um post que já tem versão mais nova não entra na fila (sairiam as duas).
+  if (!vivas.length) {
+    const maisNova = await versaoMaisNova(banco, post);
+    if (maisNova) {
+      throw new Error(`Este post já tem uma versão mais nova na Agenda: "${maisNova.title}" (${maisNova.id}). Agende a versão nova quando o cliente aprovar; a antiga não é agendada para não saírem as duas.`);
+    }
+  }
   if (vivas.length) {
     const daConta = vivas.find((p) => p.external_account_id === input.external_account_id);
     const principal = daConta || vivas[0];
