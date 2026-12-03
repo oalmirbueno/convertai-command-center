@@ -925,7 +925,7 @@ export async function lerCriativos(clientId: string): Promise<CriativoAds[]> {
 
 export async function lerAnunciosDoCliente(clientId: string): Promise<AnuncioDoCliente[]> {
   const { data, error } = await sb()
-    .from("ads_creatives")
+    .from("ads_creatives_leitura")
     .select("ad_id, ad_name, titulo, thumbnail_url, effective_status")
     .eq("client_id", clientId)
     .order("updated_at", { ascending: false })

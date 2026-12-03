@@ -417,7 +417,7 @@ export interface CampanhaDaMeta {
 
 export async function listarCampanhasDaMeta(): Promise<CampanhaDaMeta[]> {
   const { data, error } = await db
-    .from("ads_campaigns")
+    .from("ads_campaigns_leitura")
     .select("campaign_id, name, effective_status, status, client_id, updated_at")
     .order("updated_at", { ascending: false })
     .limit(500);

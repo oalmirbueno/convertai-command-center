@@ -497,7 +497,7 @@ Deno.test('ação da campanha: sem confirmar_custo a ferramenta recusa antes de 
 Deno.test('panorama do cliente: uma chamada, partes em paralelo, a que falha vira `faltou`', async () => {
   semConferirClienteNoTeste(true);
   const banco = bancoFalso((c) => {
-    if (c.tabela === 'ads_campaigns') return { error: { code: 'XX000', message: 'boom' } };
+    if (c.tabela === 'ads_campaigns_leitura') return { error: { code: 'XX000', message: 'boom' } };
     if (c.head) return { count: c.filtros.some(([m]) => m === 'lt') ? 2 : 9 };
     if (c.tabela === 'projects') return { data: [{ id: 'p1', name: 'Projeto', status: 'active' }] };
     if (c.tabela === 'profiles') return { data: [{ id: CLIENTE, full_name: 'Cliente' }] };

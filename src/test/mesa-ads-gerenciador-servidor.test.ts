@@ -171,6 +171,63 @@ describe("árvore do gerenciador", () => {
     expect(linkDaCobranca("act_1871637719955892")).toBe("https://business.facebook.com/billing_hub/accounts/details?asset_id=1871637719955892");
   });
 
+  describe("campanhas reservadas, data final e confirmação", () => {
+    const campanha = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: `Campanha ${id}`, status: "ACTIVE", effective_status: "ACTIVE", ...extra });
+    const conjunto = (id: string, campaign_id: string) => ({ id, name: `Conjunto ${id}`, campaign_id, status: "ACTIVE", effective_status: "ACTIVE" });
+    const anuncio = (id: string, campaign_id: string | undefined, adset_id: string) => ({ id, name: `Anúncio ${id}`, campaign_id, adset_id, status: "ACTIVE", effective_status: "ACTIVE" });
+    const entrada = () => ({
+      conta: "900", situacao: situacaoDaConta(1),
+      campanhas: campanhasDaMeta({ data: [campanha("1001"), campanha("1002")] }),
+      conjuntos: conjuntosDaMeta({ data: [conjunto("2001", "1001"), conjunto("2002", "1002")] }),
+      // O 3003 vem sem campanha: sai pelo conjunto dele.
+      anuncios: anunciosDaMeta({ data: [anuncio("3001", "1001", "2001"), anuncio("3002", "1002", "2002"), anuncio("3003", undefined, "2001")] }),
+      hoje: hojeDaMeta({ data: [{ ad_id: "3001", spend: "90", impressions: "900" }, { ad_id: "3002", spend: "10", impressions: "100" }, { ad_id: "3003", spend: "5", impressions: "50" }] }) as ReturnType<typeof hojeDaMeta> | null,
+      metricas: { campanha: new Map([["1001", metrica(500, 9)], ["1002", metrica(20, 2)]]), conjunto: new Map<string, MetricasDoNo>(), anuncio: new Map<string, MetricasDoNo>() },
+      marcas: new Map(), agoraMs: AGORA,
+    });
+
+    it("a reservada sai com conjuntos, anúncios e totais, sem virar item órfão; sem regra nada muda", () => {
+      const { campanhas: arvore, sem_pai } = montarArvore({ ...entrada(), reservadas: new Set(["1001"]) });
+      expect(arvore.map((c) => c.id)).toEqual(["1002"]);
+      expect(JSON.stringify(arvore)).not.toMatch(/1001|2001|3001|3003/);
+      expect(sem_pai).toBe(0);
+      expect(resumoDaArvore(arvore, [])).toMatchObject({ campanhas: 1, campanhas_ativas: 1, conjuntos_ativos: 1, anuncios: 1, anuncios_ativos: 1, gasto_hoje: 10, impressoes_hoje: 100, gasto_periodo: 20, resultados_periodo: 2 });
+      expect(resumoDaArvore(montarArvore(entrada()).campanhas, [])).toMatchObject({ campanhas: 2, anuncios: 3, gasto_hoje: 105, gasto_periodo: 520 });
+    });
+
+    it("ao vivo, campanha ACTIVE depois da data final não conta como ativa, nem o que está dentro dela", () => {
+      const e = entrada();
+      e.campanhas = campanhasDaMeta({ data: [campanha("1001", { stop_time: "2026-09-28T12:00:00-0300" }), campanha("1002")] });
+      const { campanhas: arvore } = montarArvore(e);
+      expect(arvore.find((c) => c.id === "1001")!.entrega.estado).toBe("encerrado");
+      expect(resumoDaArvore(arvore, [])).toMatchObject({ campanhas: 2, campanhas_ativas: 1, conjuntos_ativos: 1, anuncios_ativos: 1 });
+    });
+
+    it("na coleta, só a confirmada conta como ativa; a outra mostra Não confirmado e guarda o status visto", () => {
+      const e = entrada();
+      e.hoje = null;
+      e.campanhas = e.campanhas.map((c) => ({ ...c, ativa_confirmada: c.id === "1002" }));
+      const { campanhas: arvore } = montarArvore(e);
+      const perdida = arvore.find((c) => c.id === "1001")!;
+      expect(perdida).toMatchObject({ efetivo: "ACTIVE", entrega: { estado: "sem_confirmacao", rotulo: "Não confirmado" } });
+      expect(perdida.filhos[0].filhos[0].entrega.estado).toBe("sem_confirmacao");
+      expect(resumoDaArvore(arvore, [])).toMatchObject({ campanhas: 2, campanhas_ativas: 1, conjuntos_ativos: 1, anuncios_ativos: 1, gasto_periodo: 520 });
+    });
+
+    it("erro de banco vira erro na tela, nunca lista vazia", () => {
+      const fonte = ler("supabase/functions/mesa-ads/index.ts");
+      const coleta = fonte.slice(fonte.indexOf("async function estruturaDaColeta("), fonte.indexOf("async function metricasDoGerenciador("));
+      expect(coleta).toContain("if (campQ.error || adsQ.error) throw new ErroHttp(503");
+      expect(coleta).toContain("ativa_confirmada: c.ativa_confirmada === true");
+      const leitura = fonte.slice(fonte.indexOf("async function lerGerenciador("), fonte.indexOf("async function gravarLeituraDoGerenciador("));
+      const regras = fonte.slice(fonte.indexOf("async function regrasDeLeitura("), fonte.indexOf("async function lerGerenciador("));
+      expect(regras).toContain('.eq("client_id", clientId).eq("ativa", true)');
+      expect(regras).toContain("if (error) throw new ErroHttp(503");
+      expect(leitura).toContain("regrasDeLeitura(servico, clientId)");
+      expect(leitura).toContain("reservadas: reservadas.get(metas[i].id)");
+    });
+  });
+
   it("pedido da equipe: só pausar, ativar, verba e nome; anúncio não tem verba", () => {
     expect(pedidoDaEquipeInvalido({ tipo: "excluir", nivel: "campanha", meta_id: "120000000000001" })).toMatch(/Ação desconhecida/);
     expect(pedidoDaEquipeInvalido({ tipo: "orcamento", nivel: "anuncio", meta_id: "140000000000001", orcamento_diario_brl: 30 })).toMatch(/Anúncio não tem verba/);

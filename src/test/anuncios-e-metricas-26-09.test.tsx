@@ -230,7 +230,7 @@ describe("posts e conselho", () => {
 
 describe("/anuncios", () => {
   beforeEach(() => {
-    mock.tabelas.ads_campaign_daily = DIAS_DE_ADS;
+    mock.tabelas.ads_campaign_daily_leitura = DIAS_DE_ADS;
   });
 
   it("abas em ícone na linha do título; clientes primeiro com os quatro números; Ver contas abre e fecha o detalhe", async () => {
@@ -336,7 +336,7 @@ describe("/anuncios", () => {
 
   it("sem conta ligada, o primeiro passo aparece no lugar dos números", async () => {
     mock.rpc.mockImplementation(() => Promise.resolve({ data: { agencia: null, contas: [] }, error: null }));
-    mock.tabelas.ads_campaign_daily = [];
+    mock.tabelas.ads_campaign_daily_leitura = [];
     const { container } = montar(h(AdminAds), "/anuncios");
     await waitFor(() => expect(container.textContent).toContain("Nenhuma conta ligada ainda."));
     expect(container.textContent).toContain("Conecte com a Meta, escolha as contas e o cliente de cada uma.");
@@ -344,7 +344,7 @@ describe("/anuncios", () => {
   });
 
   it("a seta compara os últimos 15 dias com os 15 anteriores", async () => {
-    mock.tabelas.ads_campaign_daily = [
+    mock.tabelas.ads_campaign_daily_leitura = [
       linha({ day: dia(20), spend: "100", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "4" }] }),
       linha({ day: dia(3), spend: "100", actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "10" }] }),
     ];
@@ -360,7 +360,7 @@ describe("/anuncios", () => {
 
 describe("/metricas", () => {
   beforeEach(() => {
-    mock.tabelas.ads_campaign_daily = DIAS_DE_ADS;
+    mock.tabelas.ads_campaign_daily_leitura = DIAS_DE_ADS;
     mock.tabelas.social_metrics_weekly = [
       { id: "w2", client_id: CLIENTE, external_account_id: "ig-1", platform: "instagram", week_start: dia(9), week_end: dia(3), captured_at: AGORA.toISOString(), followers: 1100, media_count: 80, reach: 900, profile_views: 70, accounts_engaged: 60, total_interactions: 300 },
       { id: "w1", client_id: CLIENTE, external_account_id: "ig-1", platform: "instagram", week_start: dia(16), week_end: dia(10), captured_at: AGORA.toISOString(), followers: 1000, media_count: 78, reach: 1000, profile_views: 50, accounts_engaged: 40, total_interactions: 200 },

@@ -168,6 +168,9 @@ export interface CampanhaDoPainel {
   effective_status: string | null;
   daily_budget: number | null;
   stop_time: string | null;
+  /** Da view ads_campaigns_leitura. Sem o campo, nada é dado como ativo. */
+  leitura_confirmada?: boolean | null;
+  ativa_confirmada?: boolean | null;
 }
 
 export interface ContaComSaldo {
@@ -189,7 +192,8 @@ export interface PedidoDoTrafego {
 }
 
 const DIA = 86_400_000;
-const ativa = (c: CampanhaDoPainel) => String(c.effective_status || c.status || "").toUpperCase() === "ACTIVE";
+/** ACTIVE numa leitura confirmada agora. Status antigo não vira alerta nem "no ar". */
+const ativa = (c: CampanhaDoPainel) => c.leitura_confirmada === true && String(c.effective_status || "").toUpperCase() === "ACTIVE";
 
 /** Campanha marcada como ativa com o fim no passado: terminou (o status da Meta está desatualizado). */
 export function campanhaTerminada(c: CampanhaDoPainel, agora: number): boolean {
@@ -270,10 +274,9 @@ export function tabelaAusente(erro: { message?: string; code?: string } | null |
  * estiver ativo na Mesa Ads aparece aqui; se não estiver na Mesa Ads, não
  * aparece". A Mesa Ads (etapa Conta) lê a conta ao vivo de `ads_campaigns`,
  * que a coleta ads-metrics atualiza a cada 10 min (collect_ads_now força).
- * Cliente ativo = tem ao menos uma campanha que a Mesa Ads mostra "No ar":
- * effective_status (ou status) ACTIVE e sem data de fim no passado (a mesma
- * regra do `statusLabel` em src/lib/adsLanguage.ts). Pausada, encerrada ou
- * ACTIVE com o fim já passado não conta.
+ * Cliente ativo = tem ao menos uma campanha com `ativa_confirmada` (view
+ * ads_campaigns_leitura): ACTIVE, sem fim passado, em conta ligada e lida nos
+ * últimos 40 minutos. Pausada, encerrada, terminada ou sem confirmação não conta.
  */
 
 export interface DiaDeAnuncio {
@@ -322,11 +325,9 @@ export interface CartaoDoCliente {
   alertas: AlertaDoBoletim[];
 }
 
-const ehAtiva = (c: CampanhaDoPainel) => String(c.effective_status || c.status || "").toUpperCase() === "ACTIVE";
-
-/** A campanha que a Mesa Ads mostra "No ar". */
+/** No ar: a confirmação do banco (ativa_confirmada) e o fim ainda não passou desde a leitura. */
 export function campanhaNoAr(c: CampanhaDoPainel, agora: number): boolean {
-  return ehAtiva(c) && !campanhaTerminada(c, agora);
+  return c.ativa_confirmada === true && !campanhaTerminada(c, agora);
 }
 
 /** Os clientes com anúncio ativo na Mesa Ads (ao menos uma campanha no ar). */
@@ -417,7 +418,7 @@ export function montarCartoes(p: {
     const custoAnterior = resultadosAntes ? gasto(anterior) / resultadosAntes : null;
 
     const campanhas: CampanhaDoCartao[] = doCliente
-      .filter(ehAtiva)
+      .filter(ativa)
       .map((c) => ({
         chave: String(c.id || c.name),
         nome: c.name || "Campanha sem nome",

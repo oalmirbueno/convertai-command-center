@@ -682,7 +682,7 @@ async function eficienciasDosAnuncios(idsCriativos: string[], idsPlanos: string[
   }
   const comAnuncio = criativos.filter((c) => c.ad_id);
   for (const cliente of [...new Set(comAnuncio.map((c) => c.client_id))]) {
-    const { data } = await servico().from("ads_creative_daily")
+    const { data } = await servico().from("ads_creative_daily_leitura")
       .select("ad_id, day, spend, impressions, reach, clicks, link_clicks, frequency, actions")
       .eq("client_id", cliente).gte("day", diasAtras(DIAS_DOS_ANUNCIOS).slice(0, 10)).limit(10000);
     const porAnuncio = new Map<string, Diaria[]>();

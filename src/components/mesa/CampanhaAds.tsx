@@ -34,7 +34,7 @@ export default function CampanhaAds({ campanha }: { campanha: Campanha }) {
   const vinculo = adsDaCampanha(campanha);
   const [escolhendo, setEscolhendo] = useState(false);
   const [salvando, setSalvando] = useState(false);
-  const campanhas = useQuery({ queryKey: chavesDoAds.campanhas(clientId), enabled: escolhendo, staleTime: 60_000, queryFn: () => lerCampanhasDeAds(clientId) });
+  const campanhas = useQuery({ queryKey: chavesDoAds.campanhas(clientId), enabled: escolhendo, staleTime: 60_000, refetchInterval: 60_000, queryFn: () => lerCampanhasDeAds(clientId) });
   const dias = useQuery({
     queryKey: chavesDoAds.numeros(clientId, vinculo ? vinculo.campaign_id : ""),
     enabled: !!vinculo,
@@ -72,7 +72,7 @@ export default function CampanhaAds({ campanha }: { campanha: Campanha }) {
             <SelectContent>
               {(campanhas.data || []).map((c) => (
                 <SelectItem key={c.campaign_id} value={c.campaign_id}>
-                  {c.name || c.campaign_id}{c.effective_status ? ` · ${c.effective_status === "ACTIVE" ? "ativa" : "pausada"}` : ""}
+                  {c.name || c.campaign_id}{c.effective_status ? ` · ${c.ativa_confirmada === true ? "ativa" : c.effective_status === "ACTIVE" ? "sem confirmação" : "pausada"}` : ""}
                 </SelectItem>
               ))}
             </SelectContent>

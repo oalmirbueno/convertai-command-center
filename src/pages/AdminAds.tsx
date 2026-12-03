@@ -148,7 +148,7 @@ const TOM: Record<string, string> = {
 };
 
 function StatusChip({ campaign }: { campaign?: AdsCampaign }) {
-  const { label, tone } = statusLabel(campaign?.status, campaign?.effective_status, campaign?.stop_time);
+  const { label, tone } = statusLabel(campaign?.status, campaign?.effective_status, campaign?.stop_time, undefined, campaign?.ativa_confirmada === true);
   return <span className={juntar(etiqueta, "ml-2 shrink-0", TOM[tone])}>{label}</span>;
 }
 
@@ -609,15 +609,20 @@ function ClientAdsDetail({
   const porCampanha = useMemo(() => {
     const mapa = new Map<string, AdsDaily[]>();
     for (const row of rows) {
+      // Por campanha: o lead do CRM não diz a conta, e separar por conta repetiria os mesmos leads.
       const lista = mapa.get(row.campaign_id) || [];
       lista.push(row);
       mapa.set(row.campaign_id, lista);
     }
     return [...mapa.entries()]
-      .map(([id, lista]) => ({
-        resumo: summarizeCampaign(lista)!,
-        ficha: campaigns.find((c) => c.campaign_id === id),
-      }))
+      .map(([campaignId, lista]) => {
+        const fichas = campaigns.filter((c) => c.campaign_id === campaignId);
+        return {
+          resumo: summarizeCampaign(lista)!,
+          // Com o mesmo id em duas contas, a ficha confirmada diz o status.
+          ficha: fichas.find((c) => c.ativa_confirmada === true) || fichas[0],
+        };
+      })
       .filter((item) => item.resumo)
       .sort((a, b) => b.resumo.investido - a.resumo.investido);
   }, [rows, campaigns]);

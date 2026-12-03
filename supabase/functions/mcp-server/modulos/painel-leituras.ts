@@ -192,9 +192,9 @@ export async function panoramaDoCliente(input: { client_id: string; detalhe?: st
       return { por_situacao: contarPor(linhas, 'status'), recentes: linhas.slice(0, completo ? 10 : 3) };
     },
     anuncios: async () => {
-      const { linhas } = await lerLinhas(b, 'ads_campaigns', ['id', 'name', 'status', 'effective_status', 'objective', 'daily_budget', 'updated_at'], (q) =>
-        q.eq('client_id', clientId).order('updated_at', { ascending: false }).limit(40));
-      const ativas = linhas.filter((l) => String(l.effective_status ?? l.status ?? '').toUpperCase() === 'ACTIVE');
+      const { linhas } = await lerLinhas(b, 'ads_campaigns_leitura', ['id', 'name', 'status', 'effective_status', 'objective', 'daily_budget', 'updated_at', 'leitura_estado', 'ativa_confirmada'], (q) =>
+        q.eq('client_id', clientId).order('ativa_confirmada', { ascending: false }).order('updated_at', { ascending: false }).limit(40));
+      const ativas = linhas.filter((l) => l.ativa_confirmada === true);
       return { campanhas: linhas.length, ativas: ativas.length, ativas_itens: ativas.slice(0, completo ? 20 : 5) };
     },
     aprovacoes_da_execucao: async () => {

@@ -260,7 +260,7 @@ describe("D. tetos implícitos de 1.000 linhas", () => {
   it("Ciclo (cycleSituation) lê cada consulta da carteira por páginas", () => {
     const f = ler("src/lib/cycleSituation.ts");
     expect(f).toContain('import { lerTodasAsPaginas } from "@/lib/paginasDoBanco";');
-    for (const tabela of ["files", "editorial_publications", "project_memory", "editorial_posts", "social_metrics_weekly", "ads_campaign_daily", "briefings", "client_dossiers"]) {
+    for (const tabela of ["files", "editorial_publications", "project_memory", "editorial_posts", "social_metrics_weekly", "ads_campaign_daily_leitura", "briefings", "client_dossiers"]) {
       expect(f).toMatch(new RegExp(`lerTodasAsPaginas\\(\\(\\) => \\(supabase as any\\)\\n\\s+\\.from\\("${tabela}"\\)`));
     }
   });

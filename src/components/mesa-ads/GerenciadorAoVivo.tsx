@@ -82,6 +82,7 @@ const TOM_DA_ENTREGA: Record<EstadoDaEntrega, string> = {
   em_analise: "text-foreground",
   pausado: "text-muted-foreground",
   encerrado: "text-muted-foreground",
+  sem_confirmacao: "text-warning",
 };
 const PONTO_DA_ENTREGA: Record<EstadoDaEntrega, string> = {
   entregando: "bg-success",
@@ -93,6 +94,7 @@ const PONTO_DA_ENTREGA: Record<EstadoDaEntrega, string> = {
   em_analise: "bg-primary",
   pausado: "bg-muted-foreground/40",
   encerrado: "bg-muted-foreground/25",
+  sem_confirmacao: "bg-warning",
 };
 
 /** Entrega como a Meta mostra: um ponto e a palavra (o motivo fica no título). */

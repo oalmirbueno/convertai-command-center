@@ -26,13 +26,13 @@ const tabelas: Record<string, unknown[] | { erro: { message: string; code?: stri
     { id: "a1", client_id: "c1", criado_em: new Date(AGORA - 1_800_000).toISOString(), origem: "agente", tipo: "orcamento", estado: "feita", resumo: "Subiu a verba do remarketing", porque: "CPA 40% abaixo da meta", alvo: { nivel: "conjunto", meta_id: "238", nome: "Conjunto Remarketing", conta_id: "act_1" }, prova: { antes: "R$ 30/dia", depois: "R$ 45/dia", prova_url: "https://exemplo.com/print.png", operator: "paperclip", acao: "verba", fonte: "composio" } },
     { id: "a2", client_id: "c1", criado_em: new Date(AGORA - 600_000).toISOString(), tipo: "pausar", resumo: "Pausar anúncio 3", porque: "Gasto sem resultado", alvo: { nome: "Anúncio 3" }, prova: {}, estado: "proposta", origem: "agente" },
   ],
-  ads_campaigns: [
-    { id: "k1", client_id: "c1", name: "Black Friday", status: "ACTIVE", effective_status: "ACTIVE", daily_budget: 50, stop_time: ontem, external_account_id: "act_1" },
-    { id: "k2", client_id: "c1", name: "Leads Outubro", status: "ACTIVE", effective_status: "ACTIVE", daily_budget: 40, stop_time: daquiADoisDias, external_account_id: "act_1" },
+  ads_campaigns_leitura: [
+    { id: "k1", client_id: "c1", name: "Black Friday", status: "ACTIVE", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: false, daily_budget: 50, stop_time: ontem, external_account_id: "act_1" },
+    { id: "k2", client_id: "c1", name: "Leads Outubro", status: "ACTIVE", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: true, daily_budget: 40, stop_time: daquiADoisDias, external_account_id: "act_1" },
     // Stop só tem campanha pausada: não está ativa na Mesa Ads, não aparece.
     { id: "k3", client_id: "c2", name: "Tráfego site", status: "PAUSED", effective_status: "PAUSED", daily_budget: 20, stop_time: null, external_account_id: "act_2" },
   ],
-  ads_campaign_daily: [
+  ads_campaign_daily_leitura: [
     { client_id: "c1", campaign_id: "k2", objective: "OUTCOME_LEADS", day: diaLocal(AGORA), spend: 30, actions: [{ action_type: "onsite_conversion.lead_grouped", value: 3 }] },
     { client_id: "c1", campaign_id: "k2", objective: "OUTCOME_LEADS", day: diaLocal(AGORA - 8 * 86_400_000), spend: 30, actions: [{ action_type: "onsite_conversion.lead_grouped", value: 3 }] },
     { client_id: "c2", campaign_id: "k3", objective: "OUTCOME_TRAFFIC", day: diaLocal(AGORA), spend: 20, actions: [] },
@@ -110,11 +110,13 @@ describe("Anúncios hoje", () => {
   });
 
   it("filtro da Mesa Ads: só campanha no ar conta como cliente ativo", () => {
-    const campanhas = tabelas.ads_campaigns as never[];
+    const campanhas = tabelas.ads_campaigns_leitura as never[];
     expect(clientesComAnuncioAtivo(campanhas, AGORA)).toEqual(["c1"]);
     // Só com a campanha que já terminou (ACTIVE com fim passado), a Casa sai.
     expect(clientesComAnuncioAtivo([campanhas[0]], AGORA)).toEqual([]);
-    const cartoes = montarCartoes({ campanhas, dias: tabelas.ads_campaign_daily as never, contas: [], acoes: [], boletim: null, agora: AGORA });
+    // Sem a confirmação do banco, ACTIVE antigo não conta.
+    expect(clientesComAnuncioAtivo([{ ...(campanhas[1] as object), ativa_confirmada: false, leitura_confirmada: false } as never], AGORA)).toEqual([]);
+    const cartoes = montarCartoes({ campanhas, dias: tabelas.ads_campaign_daily_leitura as never, contas: [], acoes: [], boletim: null, agora: AGORA });
     expect(cartoes.map((c) => c.clientId)).toEqual(["c1"]);
     expect(cartoes[0]).toMatchObject({ gastoHoje: 30, tetoDia: 40, resultados: 3, nomeDoResultado: "leads" });
   });
@@ -143,6 +145,7 @@ describe("Anúncios hoje", () => {
     expect(statusLabel("ACTIVE", "ACTIVE", ontem)).toMatchObject({ label: "Terminada", noAr: false });
     expect(statusLabel("ACTIVE", "ACTIVE", daquiADoisDias)).toMatchObject({ label: "No ar", noAr: true });
     expect(statusLabel("ACTIVE", "ACTIVE", null)).toMatchObject({ noAr: true });
+    expect(statusLabel("ACTIVE", "ACTIVE", null, undefined, false)).toMatchObject({ label: "Sem confirmação", noAr: false });
   });
 
   it("lê as ações nas duas formas (colunas novas e antigas)", () => {

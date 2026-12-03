@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { campanhaTerminou } from "@/lib/adsLanguage";
+import LeituraDasContas from "@/components/ads/LeituraDasContas";
+import { chaveDaCampanha, type CampanhaLida, type ContaLida } from "@/lib/leituraDeAnuncios";
 import {
   AlertTriangle, ChevronDown, Flame, Lightbulb, MousePointerClick,
 } from "lucide-react";
@@ -63,22 +64,33 @@ export default function CampanhasAtivas({
   const { data, error, isLoading, dataUpdatedAt, refetch } = useQuery({
     queryKey: ["campanhas-ativas", clientId ?? "todas"],
     queryFn: async () => {
-      let q = (supabase as any).from("ads_campaigns")
-        .select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, client_id, updated_at, stop_time");
+      let q = (supabase as any).from("ads_campaigns_leitura")
+        .select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, client_id, external_account_id, updated_at, stop_time, ativa_confirmada");
       if (clientId) q = q.eq("client_id", clientId);
       const { data: campanhas, error: erroCampanhas } = await q;
       if (erroCampanhas) throw new Error(erroCampanhas.message);
 
-      let qd = (supabase as any).from("ads_campaign_daily")
-        .select("campaign_id, day, spend, impressions, clicks, link_clicks, ctr, cpc, frequency")
+      let qd = (supabase as any).from("ads_campaign_daily_leitura")
+        .select("client_id, external_account_id, campaign_id, day, spend, impressions, clicks, link_clicks, ctr, cpc, frequency")
         .gte("day", new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
       if (clientId) qd = qd.eq("client_id", clientId);
       const { data: dias, error: erroDias } = await qd;
       if (erroDias) throw new Error(erroDias.message);
 
+      // As contas vêm dos vínculos: a conta desligada avisa mesmo sem campanha.
+      let qc = (supabase as any).from("ads_contas_leitura")
+        .select("external_account_id, client_id, display_name, estado, ultima_coleta_em");
+      if (clientId) qc = qc.eq("client_id", clientId);
+      const { data: contas, error: erroContas } = await qc;
+      if (erroContas) throw new Error(erroContas.message);
+
+      // A identidade é cliente + conta + campanha, nas duas leituras.
       return {
-        campanhas: (campanhas || []) as Array<CampanhaAtiva & { client_id: string }>,
-        dias: (dias || []) as DiaDaCampanha[],
+        campanhas: ((campanhas || []) as Array<CampanhaAtiva & CampanhaLida>)
+          .map((c) => ({ ...c, name: c.name || c.campaign_id, campaign_id: chaveDaCampanha(c) })),
+        dias: ((dias || []) as Array<DiaDaCampanha & { client_id: string; external_account_id: string }>)
+          .map((d) => ({ ...d, campaign_id: chaveDaCampanha(d) })) as DiaDaCampanha[],
+        contas: (contas || []) as ContaLida[],
       };
     },
     // O dono pediu tempo real. Um minuto é o intervalo em que a Meta
@@ -88,9 +100,8 @@ export default function CampanhasAtivas({
   });
 
   const ativas = useMemo(
-    () => (data?.campanhas ?? []).filter(
-      // 26/10: ACTIVE com fim no passado é campanha terminada (a Meta não atualizou o status).
-      (c) => (c.effective_status || "").toUpperCase() === "ACTIVE" && !campanhaTerminou((c as { stop_time?: string | null }).stop_time)),
+    // A regra mora no banco: status ACTIVE, sem fim passado, conta ligada e lida nos últimos 40 minutos.
+    () => (data?.campanhas ?? []).filter((c) => c.ativa_confirmada === true),
     [data],
   );
 
@@ -101,8 +112,8 @@ export default function CampanhasAtivas({
   };
 
   const recomendacoes = useMemo(
-    () => data ? recomendar(data.campanhas, data.dias, hoje) : [],
-    [data, hoje],
+    () => data ? recomendar(ativas, data.dias, hoje) : [],
+    [data, ativas, hoje],
   );
 
   /**
@@ -184,7 +195,6 @@ export default function CampanhasAtivas({
   const escopo = clientId
     ? (nomesDeClientes?.get(clientId) ?? "este cliente")
     : `todos os clientes · ${clientesAtivos.length}`;
-  const hora = new Date(dataUpdatedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
   return (
     <Secao
@@ -193,7 +203,7 @@ export default function CampanhasAtivas({
         <span className="block truncate">
           {escopo} · {ativas.length} {ativas.length === 1 ? "campanha ativa" : "campanhas ativas"} · hoje{" "}
           <span className="tabular-nums text-foreground">{dinheiro(totalHoje.gasto)}</span>, {inteiro(totalHoje.impressoes)} exibições,{" "}
-          {inteiro(totalHoje.cliques)} cliques · {hora}
+          {inteiro(totalHoje.cliques)} cliques
         </span>
       }
     >
@@ -339,6 +349,12 @@ export default function CampanhasAtivas({
           </div>
         )}
       </Painel>
+      <LeituraDasContas
+        contas={data?.contas ?? []}
+        campanhas={data?.campanhas ?? []}
+        agora={dataUpdatedAt}
+        nomeDoCliente={clientId ? undefined : (id) => nomesDeClientes?.get(id) ?? "Cliente"}
+      />
     </Secao>
   );
 }

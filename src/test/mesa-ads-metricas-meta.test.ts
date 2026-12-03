@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   avisosDoNumero,
   caminhoDosInsights,
+  campanhasDoTotal,
   classificacaoDaCampanha,
   classificacaoDosConjuntos,
   classificar,
@@ -24,6 +25,8 @@ import {
   valorDaAcao,
 } from "../../supabase/functions/mesa-ads/modulos/metricas-meta";
 import { metricasCompletas, mixDeObjetivos, tipoDoResultado, tiposPorAnuncio, TIPOS_DE_RESULTADO } from "../../supabase/functions/_shared/evolucao";
+import { CacheCurto } from "../../supabase/functions/mesa-ads/acoes-conta";
+import { agruparRegras, anuncioReservado, assinaturaDasRegras, semReservadas } from "../../supabase/functions/mesa-ads/gerenciador";
 import { somarMetricas } from "../../supabase/functions/mesa-ads/calculos";
 import { alternarColuna, colunasPadrao, colunasValidas, formatar, lerMetricas, lerNoTempo } from "@/components/mesa-ads/metricasMetaApi";
 
@@ -258,6 +261,76 @@ describe("pedido à Meta (só leitura) e janela de atribuição", () => {
     expect(textoDaJanela([[{ event_type: "CLICK_THROUGH", window_days: 7 }, { event_type: "VIEW_THROUGH", window_days: 1 }]])).toBe("7 dias após o clique ou 1 dia após ver");
     expect(textoDaJanela([])).toMatch(/padrão da Meta/);
     expect(textoDaJanela([[{ event_type: "CLICK_THROUGH", window_days: 1 }], [{ event_type: "CLICK_THROUGH", window_days: 7 }]])).toMatch(/^varia por conjunto/);
+  });
+});
+
+describe("regras de leitura nas métricas (dados fictícios)", () => {
+  const linha = (campanha: string, conjunto: string, gasto: number, extra: Record<string, unknown> = {}) =>
+    ({ campaign_id: campanha, adset_id: conjunto, adset_name: `Conjunto ${conjunto}`, objective: "OUTCOME_LEADS", optimization_goal: "LEAD_GENERATION", spend: String(gasto), impressions: "100", date_start: "2026-09-28", ...extra });
+  const regras = agruparRegras([{ external_account_id: "conta-a", campaign_id: "9001" }]);
+  const linhas = [linha("9001", "8001", 500), linha("9002", "8002", 20)];
+
+  it("ao vivo: a campanha sai do total e da lista só na conta da regra", () => {
+    const total = (conta: string) => {
+      const limpas = semReservadas(linhas, regras.get(conta));
+      const classes = classificacaoDosConjuntos(limpas);
+      return totaisPorObjetivo(limpas.map((l) => itemDaLinha("conjunto", l, classes)!)).reduce((s, t) => s + (t.numeros.gasto ?? 0), 0);
+    };
+    expect(total("conta-a")).toBe(20);
+    expect(total("conta-b")).toBe(520);
+    // Por dia, o mesmo corte.
+    const dias = faixasDoTempo(semReservadas(linhas, regras.get("conta-a")), "dia_da_semana", () => classificar("OUTCOME_LEADS", "LEAD_GENERATION"));
+    expect(dias.faixas.reduce((s, f) => s + f.gasto, 0)).toBe(20);
+  });
+
+  it("alcance: a lista permitida vai para a Meta; sem campanha permitida, lista vazia; sem regra, a conta inteira", () => {
+    const permitidas = (ls: typeof linhas, temRegra: boolean) => campanhasDoTotal(classificacaoDosConjuntos(ls), null, temRegra);
+    const limpas = semReservadas(linhas, regras.get("conta-a"));
+    expect(permitidas(limpas, true)).toEqual(["9002"]);
+    expect(permitidas([], true)).toEqual([]);
+    expect(permitidas(linhas, false)).toBeNull();
+    expect(campanhasDoTotal(classificacaoDosConjuntos(limpas), "vendas", true)).toEqual([]);
+    expect(campanhasDoTotal(classificacaoDosConjuntos(linhas), "leads", false)).toEqual(["9001", "9002"]);
+  });
+
+  it("memória curta: ligar ou desligar a regra troca a chave; a ordem das regras não", async () => {
+    const cache = new CacheCurto<number>(60_000);
+    let leituras = 0;
+    const ler = (r: typeof regras) => cache.obter(`m:cliente:${assinaturaDasRegras(r)}`, async () => ++leituras);
+    const semRegra = agruparRegras([]);
+    expect([await ler(semRegra), await ler(regras), await ler(regras), await ler(semRegra)]).toEqual([1, 2, 2, 1]);
+    const x = { external_account_id: "conta-a", campaign_id: "1" };
+    const y = { external_account_id: "conta-b", campaign_id: "2" };
+    expect(assinaturaDasRegras(agruparRegras([x, y]))).toBe(assinaturaDasRegras(agruparRegras([y, x])));
+  });
+
+  it("anúncio aberto: recusa só quando a conta e a campanha batem com a regra", () => {
+    const vinculos = [{ id: "conta-a", external_id: "act_700" }, { id: "conta-b", external_id: "701" }];
+    expect(anuncioReservado({ account_id: "700", campaign_id: "9001" }, vinculos, regras)).toBe(true);
+    expect(anuncioReservado({ account_id: "701", campaign_id: "9001" }, vinculos, regras)).toBe(false);
+    expect(anuncioReservado({ account_id: "700", campaign_id: "9002" }, vinculos, regras)).toBe(false);
+  });
+
+  it("servidor: as regras vêm antes da memória curta e o retorno da coleta usa as views", () => {
+    const fonte = readFileSync(resolve(__dirname, "../../supabase/functions/mesa-ads/index.ts"), "utf8");
+    const trecho = (de: string, ate: string) => fonte.slice(fonte.indexOf(de), fonte.indexOf(ate, fonte.indexOf(de)));
+    for (const f of [
+      trecho("async function metricasMeta(", "async function lerMetricasNoTempo("),
+      trecho("async function metricasPorHora(", "const NOME_DO_NIVEL_COM_ARTIGO"),
+      trecho("async function gerenciadorAnuncio(", "function paraRelatorio("),
+    ]) {
+      expect(f.indexOf("await regrasDeLeitura(servico, clientId)")).toBeGreaterThan(f.indexOf("await exigirAcessoAoCliente("));
+      expect(f.indexOf(".obter(")).toBeGreaterThan(f.indexOf("await regrasDeLeitura("));
+      expect(f).toContain("${assinaturaDasRegras(regras)}`");
+    }
+    const conta = trecho("async function lerMetricasDaConta(", "async function metricasMeta(");
+    expect(conta).toContain("regras.get(c.id)");
+    expect(conta.indexOf("if (campanhas && !campanhas.length) return;")).toBeLessThan(conta.indexOf('nivel: "conta", campanhas }'));
+    const tempo = trecho("async function lerMetricasNoTempo(", "async function metricasPorHora(");
+    for (const v of ["a", "b", "d"]) expect(tempo).toContain(`semReservadas(${v}.linhas, reservadas)`);
+    expect(trecho("async function gerenciadorAnuncio(", "function paraRelatorio(")).toContain('from("ads_creatives_leitura")');
+    const evolucao = readFileSync(resolve(__dirname, "../../supabase/functions/_shared/evolucao.ts"), "utf8");
+    expect(evolucao.slice(evolucao.indexOf("export async function lerDiariasAds("))).toContain('from("ads_creative_daily_leitura")');
   });
 });
 

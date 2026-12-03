@@ -49,6 +49,7 @@ const CAMPANHAS = [
     start_time: "2026-08-01T13:00:00Z",
     stop_time: null,
     updated_at: "2026-08-17T12:00:00Z",
+    ativa_confirmada: true,
   },
 ];
 
@@ -72,6 +73,14 @@ describe("campanhas ao vivo na tela do cliente", () => {
     expect(screen.getByText(/11 conversas iniciadas/)).toBeTruthy();
     expect(screen.getByText(/No ar/)).toBeTruthy();
     expect(screen.getAllByText(/R\$\s?37,42/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("sem confirmação não diz No ar, mas mantém o histórico", () => {
+    dados.dias = DIAS;
+    dados.campanhas = [{ ...CAMPANHAS[0], ativa_confirmada: false }];
+    const { container } = render(<ClientLiveCampaigns clientId="cliente" />);
+    expect(container.textContent).not.toContain("No ar");
+    expect(container.textContent).toMatch(/R\$\s?37,42/);
   });
 
   it("nenhuma sigla da Meta chega ao cliente", () => {

@@ -6760,7 +6760,7 @@ async function situacaoDaCampanhaParaOAgente(servico: SupabaseClient, c: Campanh
   if (ads && ads.campaign_id) {
     try {
       const desde = somarDias(hojeSaoPaulo(), -7);
-      const { data } = await servico.from("ads_campaign_daily").select("day, spend, actions").eq("client_id", c.client_id).eq("campaign_id", String(ads.campaign_id)).gte("day", desde).limit(50);
+      const { data } = await servico.from("ads_campaign_daily_leitura").select("day, spend, actions").eq("client_id", c.client_id).eq("campaign_id", String(ads.campaign_id)).gte("day", desde).limit(50);
       const dias = (data ?? []) as Array<{ day: string; spend: number | string | null; actions: unknown }>;
       const gasto = dias.reduce((t, d) => t + (Number(d.spend) || 0), 0);
       const leads = dias.reduce((t, d) => {

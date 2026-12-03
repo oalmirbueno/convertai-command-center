@@ -122,10 +122,12 @@ function useCampanhasDaMesaAds() {
   return useQuery({
     queryKey: ["ads-campanhas-com-fim"],
     staleTime: 60_000,
+    // Sem isto, "ativo" ficaria na tela depois de a confirmação vencer.
+    refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
-        .from("ads_campaigns")
-        .select("id, client_id, external_account_id, name, status, effective_status, daily_budget, stop_time")
+        .from("ads_campaigns_leitura")
+        .select("id, client_id, external_account_id, name, status, effective_status, daily_budget, stop_time, leitura_confirmada, ativa_confirmada")
         .limit(1000);
       if (error) throw new Error(error.message);
       return (data || []) as CampanhaDoPainel[];
@@ -138,9 +140,10 @@ function useDiasDosAnuncios() {
   return useQuery({
     queryKey: ["ads-dias-14", diaLocal(Date.now())],
     staleTime: 60_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
-        .from("ads_campaign_daily")
+        .from("ads_campaign_daily_leitura")
         .select("client_id, campaign_id, campaign_name, objective, day, spend, actions")
         .gte("day", diaLocal(Date.now() - 13 * 86_400_000))
         .order("day", { ascending: false })
@@ -230,7 +233,7 @@ export default function AnunciosHoje() {
         titulo="Anúncios hoje"
         className="max-sm:[&>div:first-child]:flex-none"
         descricao={carregando ? "\u00a0" : `${todos.length} ${todos.length === 1 ? "cliente com anúncio ativo" : "clientes com anúncio ativo"}`}
-        ajuda="Só os clientes com anúncio no ar na Mesa Ads (campanha ativa na conta, sem data de fim passada). Em cada cartão: gasto de hoje e da semana contra o teto da verba diária, o resultado principal e o custo (verde: igual ou melhor que a semana anterior; amarelo: até 35% mais caro; vermelho: mais caro que isso ou gasto sem resultado), as campanhas, o saldo da conta e a última mudança feita pelo agente, com antes, depois e prova."
+        ajuda="Só os clientes com anúncio no ar na Mesa Ads (campanha ativa confirmada nos últimos 40 minutos, em conta ligada, sem data de fim passada). Em cada cartão: gasto de hoje e da semana contra o teto da verba diária, o resultado principal e o custo (verde: igual ou melhor que a semana anterior; amarelo: até 35% mais caro; vermelho: mais caro que isso ou gasto sem resultado), as campanhas, o saldo da conta e a última mudança feita pelo agente, com antes, depois e prova."
         acoes={<>
           {/* Celular: o seletor fica só com o ícone (o nome do cliente já está nos cartões). O secundário mora no "…". */}
           {todos.length > 1 && <SeletorCompacto opcoes={opcoesDeCliente} valor={cliente} onEscolher={(v) => { setCliente(v); setPagina(1); }} rotulo="Filtrar por cliente" modo="lista" icone={<Users className="h-3.5 w-3.5" />} className={juntar("max-w-[240px] max-sm:px-3 max-sm:[&>span.truncate]:hidden", cliente && "max-sm:border-foreground")} />}

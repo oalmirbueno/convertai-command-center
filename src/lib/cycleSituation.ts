@@ -292,8 +292,8 @@ export async function lerSituacoes(
       .is("primary_file_id", null)
       .order("id", { ascending: true })),
     lerTodasAsPaginas(() => (supabase as any)
-      .from("ads_campaigns")
-      .select("client_id, effective_status, status, updated_at")
+      .from("ads_campaigns_leitura")
+      .select("client_id, ativa_confirmada, updated_at")
       .in("client_id", clientIds)
       .order("id", { ascending: true })),
     (supabase as any)
@@ -329,7 +329,7 @@ export async function lerSituacoes(
     // anteriores. Janela rolante de propósito — comparar semana cheia com
     // semana pela metade sempre acusaria queda falsa na segunda-feira.
     lerTodasAsPaginas(() => (supabase as any)
-      .from("ads_campaign_daily")
+      .from("ads_campaign_daily_leitura")
       .select("client_id, campaign_name, day, spend, actions, frequency")
       .in("client_id", clientIds)
       .gte("day", new Date(agora - 14 * 86_400_000).toISOString().slice(0, 10))
@@ -480,8 +480,7 @@ export async function lerSituacoes(
     const s = mapa.get(String(linha.client_id));
     if (!s) continue;
     s.campanhasTotal += 1;
-    const estado = String(linha.effective_status ?? linha.status ?? "").toUpperCase();
-    if (estado === "ACTIVE") s.campanhasAtivas += 1;
+    if (linha.ativa_confirmada === true) s.campanhasAtivas += 1;
     const quando = linha.updated_at;
     if (typeof quando === "string") {
       const dias = diasEntre(quando, agora);
