@@ -3465,6 +3465,14 @@
       "remote_name": "metadado_de_arquivo_travado",
       "remote_statements_sha256": "442b86575758dc2dc4892388b848d1b9a21c02e9c4b7f5df53030dbab89c0d0d",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203210100",
+      "path": "supabase/migrations/20261203210100_post_novo_nasce_story_ou_reel.sql",
+      "local_sha256": "cea94125e0e068d62bc72d499e5068195e946136c275b1ddc3b1a67d39324b8d",
+      "remote_name": "post_novo_nasce_story_ou_reel",
+      "remote_statements_sha256": "6d1054d684f13aa48dcdfe2830e87c79d6463e0cf8902b456fb506df9b620eea",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
