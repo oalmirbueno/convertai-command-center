@@ -43,4 +43,5 @@
 // 2.49.1 (30/11/2026): aceleriq_intermediador_pedir recusa (pergunta_recusada_peca_da_agencia) pedido que pergunta ao cliente se uma peça, imagem ou vídeo mostrado pela agência é dele ou real: muitas são feitas pela agência com IA (caso Softy, cozinha grafite); o Jev decide, corte 0,7.
 // 2.50.0 (02/12/2026): aceleriq_grupos_ler (só leitura): os grupos de WhatsApp dos clientes para qualquer agente. Sem client_id, o panorama (quem espera resposta, movimento) e a saúde do leitor com uma frase pronta; com client_id, a conversa com áudio transcrito, imagem e vídeo descritos e o arquivo_id do material guardado, a situação do grupo e os resumos dos últimos dias. Nunca devolve número de telefone.
 // 2.51.0 (03/12/2026): aceleriq_agenda_criar_post_de_arquivo não cria segundo post para versão nova (substitui_post_id toma o lugar do antigo; criar_outro só para outro conteúdo) e aceleriq_criar_publicacao_de_aprovado não agenda versão antiga que já tem versão mais nova.
-export const MCP_VERSION = '2.51.0';
+// 2.52.0 (03/12/2026): o Intermediador atende quem o chama (marcação, resposta citando o número ou nome) e não deixa o cliente sem retorno: manda foto do próprio cliente que ele já viu, pesquisa na web com fonte, passa pedido de trabalho ao time com um ok; pergunta do Almir ao cliente nunca vira pedido.
+export const MCP_VERSION = '2.52.0';

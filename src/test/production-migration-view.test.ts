@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 432;
-const CLI_SPLIT = 427;
+const FORWARD = 433;
+const CLI_SPLIT = 428;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -76,7 +76,8 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261130130510", // CRM: vendedor e conjuntos do anúncio
   "20261202100000", // Grupos para os agentes (aceleriq_grupos_ler)
   "20261203125546", // Aviso só com peça nova
-  "20261203135546", // Alçada automática (#117)
+  "20261203152541", // Intermediador: responde quem chama, foto e pesquisa
+  "20261203162541", // Alçada automática (#117)
 ];
 
 function temporaryRoot() {
