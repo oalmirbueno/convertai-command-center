@@ -76,6 +76,7 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261130130510", // CRM: vendedor e conjuntos do anúncio
   "20261202100000", // Grupos para os agentes (aceleriq_grupos_ler)
   "20261203125546", // Aviso só com peça nova
+  "20261203160000", // Intermediador: responde quem chama, foto e pesquisa
 ];
 
 function temporaryRoot() {

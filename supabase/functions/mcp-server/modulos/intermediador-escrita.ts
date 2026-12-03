@@ -214,6 +214,12 @@ export function perguntasDoTexto(tipo: TipoDeTexto, itens: string[], falta?: str
         instructions: 'A mensagem em "mensagem" promete ao cliente prazo ("hoje", "até amanhã", uma data), preço, valor, desconto ou resultado, ou afirma algo que não está no contexto nem na conversa? Dizer que o time vai cuidar ou ajustar o que o cliente pediu NÃO conta: o dono da agência já assumiu isso na conversa.',
         criteria: { true: 'Promete prazo, preço, desconto ou resultado, ou inventa fato', false: 'Só confirma que recebeu e que o time vai cuidar do pedido' },
       }
+      : tipo === 'humano'
+      ? {
+        type: 'noul',
+        instructions: 'A mensagem em "mensagem" dá ao cliente preço, valor, desconto, prazo, decisão ou resultado, ou promete um horário? Dizer que o Almir foi avisado ou que ele responde por aqui NÃO conta: é verdade.',
+        criteria: { true: 'Dá preço, prazo, decisão ou promete horário', false: 'Só diz que o Almir vai responder' },
+      }
       : tipo === 'confirmando'
       ? {
         type: 'noul',
