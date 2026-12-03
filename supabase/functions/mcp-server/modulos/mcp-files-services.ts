@@ -51,6 +51,8 @@ const INTERNAL_FOLDERS = new Set(['estrategicos','operacionais','contratos','rel
 
 // ─── Supabase (service role) ──────────────────────────────────
 let _db: SupabaseClient | null = null;
+/** Só para os testes (*_test.ts): troca o cliente do banco por um falso. null volta ao real. */
+export function __bancoDeTeste(banco: unknown): void { _db = banco as SupabaseClient | null; }
 function db(): SupabaseClient {
   if (_db) return _db;
   const url = Deno.env.get('SUPABASE_URL')!;
@@ -703,6 +705,32 @@ export async function searchFileContent(input: z.infer<typeof searchContentSchem
 }
 
 // ─── Write: metadata ──────────────────────────────────────────
+/**
+ * INF-14 (03/12/2026): versão final (raiz travada) ou em revisão só aceita
+ * metadado interno. A guarda do banco (files_secure_guard) recusava qualquer
+ * UPDATE; a migração 20261203210000 libera tags e descrição. Aqui o pedido
+ * com outro campo é recusado antes, com o nome dos campos, e o erro antigo do
+ * banco (migração ainda não aplicada) volta em frase clara.
+ */
+export const METADADO_LIVRE_EM_VERSAO_FINAL: ReadonlySet<string> = new Set(['tags', 'description']);
+export const MENSAGEM_MIGRACAO_PENDENTE =
+  'Versão final: tags e descrição só ficam editáveis depois da migração 20261203210000 (pendente de OK). Conteúdo continua imutável.';
+const ERRO_DE_VERSAO_FINAL = /terminal file versions are immutable|file versions under review or released are immutable/i;
+
+const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+type EstadoDaRaiz = { locked_at: string | null; visibility: string | null; agency_approval_status: string | null; approval_status: string | null };
+
+/** 'final' (raiz travada), 'em_revisao' (fora do interno sem pedido) ou null (editável). Mesma regra da guarda. */
+export function estadoDeVersaoFinal(raiz: EstadoDaRaiz | null, proprio: { locked_at?: string | null }): 'final' | 'em_revisao' | null {
+  if (raiz?.locked_at || proprio.locked_at) return 'final';
+  if (!raiz) return null;
+  const editavel = (raiz.visibility ?? 'internal') === 'internal'
+    && (raiz.agency_approval_status ?? 'not_requested') === 'not_requested'
+    && (raiz.approval_status ?? 'none') === 'none';
+  return editavel ? null : 'em_revisao';
+}
+
 export async function updateFileMetadata(input: z.infer<typeof updateMetadataSchema>, ctx: FileCtx) {
   ensureWriteAllowed(ctx);
   const { data: f } = await db().from('files').select('*').eq('id', input.file_id).maybeSingle();
@@ -710,19 +738,45 @@ export async function updateFileMetadata(input: z.infer<typeof updateMetadataSch
   if (f.status === 'archived') throw new FileError('write:forbidden', 'file is archived');
 
   const patch: Record<string, unknown> = {};
-  if (input.project_id !== undefined) {
+  if (input.project_id !== undefined && !igual(input.project_id, f.project_id)) {
     if (input.project_id) await assertClientAndProject(f.client_id, input.project_id);
     patch.project_id = input.project_id;
   }
+  // Só o que muda de verdade entra no patch: mandar o mesmo valor não conta como mudança.
   for (const k of ['folder','file_type','sensitivity','description','caption','tags'] as const) {
-    if ((input as any)[k] !== undefined) (patch as any)[k] = (input as any)[k];
+    const v = (input as any)[k];
+    if (v !== undefined && !igual(v, f[k])) (patch as any)[k] = v;
   }
   if (Object.keys(patch).length === 0) return _summarize(f);
 
+  // Versão final ou em revisão: só tags e descrição. A raiz decide (card de carrossel segue a capa).
+  let raiz: EstadoDaRaiz | null = f;
+  if (f.parent_file_id) {
+    const { data: r } = await db().from('files')
+      .select('locked_at, visibility, agency_approval_status, approval_status')
+      .eq('id', f.parent_file_id).maybeSingle();
+    raiz = (r as EstadoDaRaiz | null) ?? null;
+  }
+  const estado = estadoDeVersaoFinal(raiz, f);
+  if (estado) {
+    const bloqueados = Object.keys(patch).filter((k) => !METADADO_LIVRE_EM_VERSAO_FINAL.has(k));
+    if (bloqueados.length) {
+      const onde = estado === 'final' ? 'versão final (travada depois da aprovação)' : 'versão em revisão';
+      throw new FileError(
+        'write:forbidden',
+        `Este arquivo é ${onde}: não dá para mudar ${bloqueados.join(', ')}. Em versão final só tags e descrição mudam; para mudar o conteúdo, crie uma nova versão (aceleriq_create_file_version ou aceleriq_prepare_file_upload com revision_of_file_id). Nada foi alterado.`,
+        bloqueados[0],
+      );
+    }
+  }
+
   const { data: updated, error } = await db().from('files').update(patch).eq('id', f.id).select('*').single();
-  if (error) throw new FileError('validation:invalid_request', error.message);
+  if (error) {
+    if (ERRO_DE_VERSAO_FINAL.test(error.message)) throw new FileError('write:forbidden', MENSAGEM_MIGRACAO_PENDENTE);
+    throw new FileError('validation:invalid_request', error.message);
+  }
   if (ctx.resultRefHolder) ctx.resultRefHolder.value = f.id;
-  return _summarize(updated);
+  return _summarize(updated, estado ? { versao_final: true, alterado: Object.keys(patch) } : {});
 }
 
 // ─── Write: create version ────────────────────────────────────

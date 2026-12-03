@@ -3254,7 +3254,7 @@ const searchContentTool = makeFileTool(
 
 const updateMetadataTool = makeFileTool(
   'aceleriq_update_file_metadata', 'Atualizar metadados',
-  'Atualiza somente metadados internos permitidos (pasta, sensibilidade, tags e descrição). Nunca publica, aprova, troca client_id, uploaded_by, sha256 ou storage_path.',
+  'Atualiza somente metadados internos permitidos (pasta, sensibilidade, tags e descrição). Nunca publica, aprova, troca client_id, uploaded_by, sha256 ou storage_path. Versão final (aprovada e travada) ou em revisão: só tags e descrição mudam; outro campo é recusado com o nome dele (para mudar conteúdo, crie nova versão). Mandar o mesmo valor que já está não conta como mudança.',
   FILES_WRITE, updateMetadataSchema,
   { type: 'object', additionalProperties: false, required: ['file_id','idempotency_key'], properties: {
     file_id: { type: 'string', format: 'uuid' }, project_id: { type: ['string','null'], format: 'uuid' },
