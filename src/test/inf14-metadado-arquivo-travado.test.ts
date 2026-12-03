@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
  */
 const raiz = resolve(__dirname, "../..");
 const ler = (p: string) => readFileSync(resolve(raiz, p), "utf8");
-const NOVA = "supabase/migrations/20261203210000_metadado_de_arquivo_travado.sql";
+const NOVA = "supabase/migrations/20261203225926_metadado_de_arquivo_travado.sql";
 const ANTIGA = "supabase/migrations/20260911230000_guarda_de_arquivos_le_pelo_definidor.sql";
 
 function guarda(sql: string): string {
@@ -39,7 +39,7 @@ describe("INF-14: files_secure_guard libera só metadado interno", () => {
     const posteriores = readdirSync(resolve(raiz, "supabase/migrations"))
       .filter((n: string) => n.slice(0, 14) > "20260911230000" && n.endsWith(".sql"))
       .filter((n: string) => ler(`supabase/migrations/${n}`).includes("FUNCTION public.files_secure_guard()"));
-    expect(posteriores).toEqual(["20261203210000_metadado_de_arquivo_travado.sql"]);
+    expect(posteriores).toEqual(["20261203225926_metadado_de_arquivo_travado.sql"]);
   });
 
   it("libera só tags, description e updated_at, e nunca contrato assinado", () => {

@@ -77,9 +77,9 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261202100000", // Grupos para os agentes (aceleriq_grupos_ler)
   "20261203125546", // Aviso só com peça nova
   "20261203152541", // Intermediador: responde quem chama, foto e pesquisa
-  "20261203210000", // INF-14: tags e descrição em arquivo travado (pendente de OK)
-  "20261203210100", // INF-14: post novo de mídia aprovada nasce Story/Reel (pendente de OK)
-  "20261203220100", // Alçada automática (#117)
+  "20261203225926", // INF-14: tags e descrição em arquivo travado (pendente de OK)
+  "20261203225935", // INF-14: post novo de mídia aprovada nasce Story/Reel (pendente de OK)
+  "20261203235935", // Alçada automática (#117)
 ];
 
 function temporaryRoot() {
