@@ -132,8 +132,8 @@ describe("o relatório de anúncios nasce em Anúncios", () => {
     expect(anuncios).toContain("/relatorios/novo?");
   });
 
-  it("os números vão nos nomes que o relatório entende", () => {
-    expect(anuncios).toContain("ad_spend");
+  it("o formulário recebe as métricas preparadas para o relatório", () => {
+    expect(anuncios).toContain("metricas: JSON.stringify(metricasDoRelatorio(rows, pecas))");
     expect(criarRelatorio).toContain('params.get("metricas")');
   });
 
