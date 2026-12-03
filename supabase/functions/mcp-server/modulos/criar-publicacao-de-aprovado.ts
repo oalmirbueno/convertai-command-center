@@ -59,6 +59,9 @@ export const criarPublicacaoSchema = z.object({
   audio_configuration: z.unknown().optional(),
   // INF-14: formato da peça única antes de criar a publicação (ajusta com a versão relida).
   content_type: z.enum(['story', 'reel', 'static', 'video']).optional(),
+  // INF-14 (03/12): admin/gestor marca de novo uma conta cancelada de propósito numa versão anterior (cadeia de revisões).
+  // Post substituto (revision_of_post_id) já vale como pedido; esta marca cobre os demais casos. O banco confere o papel.
+  reabrir_conta_cancelada: z.boolean().optional(),
 }).strict();
 
 export type PedidoDeCriarPublicacao = z.infer<typeof criarPublicacaoSchema>;
@@ -156,6 +159,7 @@ export async function versaoMaisNova(
 export async function payloadDaCriacao(
   post: PostExistente,
   conta: Pick<ContaExterna, 'id' | 'platform'>,
+  reabrirCancelada = false,
 ): Promise<{ payload: Record<string, unknown>; mutationId: string }> {
   const sementes = sementesDaCriacao(post.id, conta.id);
   const mutationId = await uuidEstavel(sementes.mutacao);
@@ -166,6 +170,7 @@ export async function payloadDaCriacao(
     quando: null,
     mutationId,
     assetFileIds: null,
+    reabrir: reabrirCancelada ? [conta.id] : null,
   });
   const publicacoes = (bruto.publications as Record<string, unknown>[]).map((p) => {
     const { scheduled_at: _semData, delivery_mode: _semModo, asset_file_ids: _semLaminas, ...resto } = p;
@@ -184,7 +189,7 @@ export function traduzirErroDaCriacao(bruto: unknown): string {
   if (/client access denied|access denied/i.test(m)) return 'A pessoa conectada não tem permissão na Agenda deste cliente.';
   if (/not linked to the project|account is inactive/i.test(m)) return 'A conta não está ativa ou não está ligada ao projeto deste post.';
   if (/cancelled publication stays cancelled/i.test(m)) {
-    return 'Esta conta foi cancelada de propósito numa versão anterior do post. Um admin ou gestor marca a conta de novo na Agenda.';
+    return 'Esta conta foi cancelada de propósito numa versão anterior do post. Se este post substitui a versão cancelada, repita com reabrir_conta_cancelada=true (só admin ou gestor); a publicação cancelada antiga não é reaberta.';
   }
   if (/media is unavailable|outside the project|already linked to another content/i.test(m)) {
     return 'O arquivo aprovado não está disponível para este post na Agenda.';
@@ -429,7 +434,9 @@ export async function criarPublicacaoDeAprovado(
       );
       if (relido) paraSalvar = { ...postParaSalvar, version: Number(relido.version), content_type: relido.content_type };
     }
-    const { payload } = await payloadDaCriacao(paraSalvar, conta!);
+    // Substituto (revisão de outro post) libera publicação nova na conta; a cancelada antiga fica cancelada.
+    const reabrirConta = input.reabrir_conta_cancelada === true || !!interno?.revision_of_post_id;
+    const { payload } = await payloadDaCriacao(paraSalvar, conta!, reabrirConta);
     try {
       await deps.rpc('save_editorial_post', { p_payload: payload, p_expected_version: paraSalvar.version }, ctx);
     } catch (e) {
@@ -484,7 +491,7 @@ const tool: ToolDefinition = {
   name: NOME,
   title: 'Criar publicação de post aprovado',
   description:
-    'Cria a publicação planejada, sem data, de um post da Agenda já aprovado pelo cliente que ainda não tem publicação (o caso de peça aprovada sem publication_id), na conta pedida (external_account_id: Instagram ou Facebook ativo, do cliente e ligado ao projeto do post). Usa o mesmo caminho do painel (save_editorial_post como a pessoa conectada). Não aprova, não agenda e não publica. Se o post já tem publicação viva, não cria nada e devolve a existente (ja_existia true); só cancelada recusa (reabrir é ação humana na Agenda). Devolve publicacao {id, version, status, external_account_id, platform} e proximo_passo: agendar com aceleriq_reagendar_publicacao (publication_id e expected_version=version). audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação (aceleriq_definir_audio_reel). content_type opcional (2.53.0): story, reel, static ou video; sem ele, file_type story ou reel do arquivo vale como pedido. Se o post está em outro formato, ajusta ANTES de criar a publicação, com a versão lida do banco (você não manda versão); se o ajuste falhar, nada é criado. Devolve post_version (editorial_posts.version) e publication_version (editorial_publications.version, a que o reagendar pede). Story: avisos de 9:16 e de imagem que não é JPEG; stickers (enquete, pergunta, link, local) não são publicados pela API da Meta. Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
+    'Cria a publicação planejada, sem data, de um post da Agenda já aprovado pelo cliente que ainda não tem publicação (o caso de peça aprovada sem publication_id), na conta pedida (external_account_id: Instagram ou Facebook ativo, do cliente e ligado ao projeto do post). Usa o mesmo caminho do painel (save_editorial_post como a pessoa conectada). Não aprova, não agenda e não publica. Se o post já tem publicação viva, não cria nada e devolve a existente (ja_existia true); só cancelada recusa (reabrir é ação humana na Agenda). Devolve publicacao {id, version, status, external_account_id, platform} e proximo_passo: agendar com aceleriq_reagendar_publicacao (publication_id e expected_version=version). audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação (aceleriq_definir_audio_reel). reabrir_conta_cancelada (opcional): um post substituto (revisão de outro) já cria publicação nova mesmo que a versão anterior tenha publicação cancelada de propósito na conta, sem reabrir a cancelada; nos demais casos mande true. Só admin ou gestor (o banco confere; sem o papel a recusa continua). content_type opcional (2.53.0): story, reel, static ou video; sem ele, file_type story ou reel do arquivo vale como pedido. Se o post está em outro formato, ajusta ANTES de criar a publicação, com a versão lida do banco (você não manda versão); se o ajuste falhar, nada é criado. Devolve post_version (editorial_posts.version) e publication_version (editorial_publications.version, a que o reagendar pede). Story: avisos de 9:16 e de imagem que não é JPEG; stickers (enquete, pergunta, link, local) não são publicados pela API da Meta. Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {

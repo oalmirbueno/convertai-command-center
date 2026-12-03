@@ -105,6 +105,42 @@ describe("editorial quick scheduler", () => {
     ).toEqual(["conteúdo", "conta", "data e horário"]);
   });
 
+  it("marks a new publication of a substitute post so the old cancellation does not block it", () => {
+    const base = {
+      clientId: "client",
+      projectId: "project",
+      asset: carousel,
+      scheduledAtIso: "2026-12-04T15:00:00.000Z",
+      timezone: "America/Sao_Paulo",
+      postIdempotencyKey: "post-key",
+      mutationId: "mutation-key",
+    };
+    const existingPost = {
+      id: "novo",
+      idempotencyKey: "post-key",
+      title: "A10 v2",
+      contentType: "story",
+      revisionOfPostId: "antigo",
+    };
+    const substituto = buildEditorialSchedulePayload({
+      ...base,
+      existingPost,
+      publicationTargets: [
+        { accountId: "ig", idempotencyKey: "nova" },
+        { accountId: "fb", id: "ja-existe", idempotencyKey: "velha" },
+      ],
+    });
+    expect(substituto.publications[0]).toMatchObject({ reabrir_cancelada: true });
+    expect(substituto.publications[1]).not.toHaveProperty("reabrir_cancelada");
+
+    const comum = buildEditorialSchedulePayload({
+      ...base,
+      existingPost: { ...existingPost, revisionOfPostId: null },
+      publicationTargets: [{ accountId: "ig", idempotencyKey: "nova" }],
+    });
+    expect(comum.publications[0]).not.toHaveProperty("reabrir_cancelada");
+  });
+
   it("builds one atomic schedule with the complete carousel for every account", () => {
     const payload = buildEditorialSchedulePayload({
       clientId: "client",
