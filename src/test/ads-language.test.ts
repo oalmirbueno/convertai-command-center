@@ -137,7 +137,10 @@ describe("resumo do período", () => {
       dia({ day: "2026-08-16", spend: "15.00", reach: 900, impressions: 1200 }),
     ])!;
     expect(resumo.investido).toBe(25);
-    expect(resumo.alcance).toBe(900);
+    expect(resumo.maiorAlcanceEmUmDia).toBe(900);
+    expect(resumo).not.toHaveProperty("alcance");
+    // A frequência é a diária da Meta, nunca exibições divididas pelo pico (2200 / 900).
+    expect(resumo.maiorFrequenciaEmUmDia).toBe(1.25);
     expect(resumo.exibicoes).toBe(2200);
     expect(resumo.dias).toBe(2);
   });
@@ -151,6 +154,14 @@ describe("resumo do período", () => {
     expect(resumo.custoPorResultado).toBe(5);
   });
 
+  it("dia sem alcance deixa o pico nulo; zero continua zero", () => {
+    expect(summarizeCampaign([dia({ reach: null }), dia({ reach: 900 })])!.maiorAlcanceEmUmDia).toBeNull();
+    const zero = summarizeCampaign([dia({ reach: 0, frequency: null })])!;
+    expect(zero.maiorAlcanceEmUmDia).toBe(0);
+    expect(zero.maiorFrequenciaEmUmDia).toBeNull();
+    expect(teamCampaignLine(zero)).not.toContain("freq.");
+  });
+
   it("sem dia nenhum devolve nulo em vez de zeros", () => {
     expect(summarizeCampaign([])).toBeNull();
   });
@@ -162,6 +173,7 @@ describe("resumo do período", () => {
     ]);
     expect(carteira.campanhas).toBe(2);
     expect(carteira.investido).toBe(30);
+    expect(carteira).not.toHaveProperty("alcance");
   });
 });
 
@@ -176,7 +188,7 @@ describe("a leitura do cliente", () => {
 
   it("fala de dinheiro e de ganho, com o resultado pelo nome", () => {
     const linha = clientCampaignLine(resumo);
-    expect(linha).toContain("3.910 pessoas alcançadas");
+    expect(linha).toContain("maior alcance em um dia: 3.910 pessoas");
     expect(linha).toContain("11 conversas iniciadas");
   });
 
@@ -200,11 +212,11 @@ describe("a leitura da equipe", () => {
     const resumo = summarizeCampaign([dia()])!;
     const linha = teamCampaignLine(resumo);
     expect(linha).toContain("CTR");
-    expect(linha).toContain("freq.");
+    expect(linha).toContain("maior freq. em um dia 1.25");
   });
 
   it("avisa quando a mesma pessoa já viu demais", () => {
-    const cansada = summarizeCampaign([dia({ impressions: 5000, reach: 1000, spend: "80.00" })])!;
+    const cansada = summarizeCampaign([dia({ impressions: 5000, reach: 1000, frequency: "5", spend: "80.00" })])!;
     expect(teamAlert(cansada)).toMatch(/trocar o criativo/i);
   });
 

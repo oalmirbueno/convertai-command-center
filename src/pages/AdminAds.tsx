@@ -98,6 +98,7 @@ import {
   CLASSE_DO_TOM_DA_CONTA,
   SALDO_BAIXO,
   haQuanto,
+  metricasDoRelatorio,
   ordenarPorSituacao,
   resultadosPorObjetivo,
   rotuloDoResultado,
@@ -310,7 +311,6 @@ function Metrica({
 interface NumerosDoClienteDados {
   investido: number;
   campanhas: number;
-  alcance: number;
   principal: ResultadoDoObjetivo | null;
   outros: string;
   saldo: number | null;
@@ -323,7 +323,6 @@ function numerosDoCliente(rows: AdsDaily[], contas: Conta[]): NumerosDoClienteDa
   return {
     investido: carteira.investido,
     campanhas: carteira.campanhas,
-    alcance: carteira.alcance,
     principal: res.principal,
     outros: res.outros,
     saldo: saldoDas(contas),
@@ -664,22 +663,12 @@ function ClientAdsDetail({
         porCampanha[0] ? clientCampaignSentence(porCampanha[0].resumo) : "",
         pecas.destaque,
       ].filter(Boolean).join(" "),
-      metricas: JSON.stringify({
-        ad_spend: Number(carteira.investido.toFixed(2)),
-        reach: carteira.alcance,
-        ...(carteira.resultados != null ? { results: carteira.resultados } : {}),
-        ...(pecas.total > 0
-          ? { creatives_total: pecas.total, creatives_running: pecas.rodaram }
-          : {}),
-      }),
+      metricas: JSON.stringify(metricasDoRelatorio(rows, pecas)),
     });
     navigate(`/relatorios/novo?${parametros.toString()}`);
   };
 
-  const apoio = [
-    carteira.alcance > 0 ? `${numero(carteira.alcance)} pessoas alcançadas` : "",
-    dados.outros ? `Também: ${dados.outros}` : "",
-  ].filter(Boolean).join(" · ");
+  const apoio = dados.outros ? `Também: ${dados.outros}` : "";
 
   // As partes do cliente, uma por vez (16/10): só o ícone; a aberta mostra o nome e o "?".
   const abas = [

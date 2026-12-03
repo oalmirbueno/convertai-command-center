@@ -47,11 +47,13 @@ import AdminAds from "@/pages/AdminAds";
 import AdminMetricas from "@/pages/AdminMetricas";
 import {
   haQuanto,
+  metricasDoRelatorio,
   ordenarPorSituacao,
   resultadosPorObjetivo,
   rotuloDoResultado,
   situacaoDaConta,
 } from "@/lib/adsResumo";
+import { semanasComparadas, somarDias } from "../../supabase/functions/_shared/semana-brasilia.ts";
 import { conselhoDoCliente, rankearPosts, totaisDosPosts } from "@/lib/metricasResumo";
 import type { AdsDailyRow } from "@/lib/adsLanguage";
 import type { SocialPostMetric } from "@/hooks/useSocialMetrics";
@@ -61,6 +63,8 @@ const ler = (rel: string) => readFileSync(resolve(raiz, rel), "utf8").replace(/\
 
 const CLIENTE = "33333333-3333-3333-3333-333333333333";
 const AGORA = new Date();
+// Semanas do calendário de Brasília: a tela só compara as duas últimas encerradas.
+const SEMANAS = semanasComparadas(AGORA);
 const diasAtras = (n: number) => new Date(AGORA.getTime() - n * 86400000);
 const dia = (n: number) => {
   const d = diasAtras(n);
@@ -160,6 +164,18 @@ describe("resultado certo por objetivo", () => {
     expect(rotuloDoResultado(r[0])).toBe("10 conversas iniciadas");
     expect(r[0].custoPorResultado).toBe(10);
     expect(rotuloDoResultado(r[1])).toBe("3 contatos");
+  });
+});
+
+describe("números que vão para o relatório", () => {
+  it("leva investimento e resultado, nunca o pico diário como alcance do período", () => {
+    expect(metricasDoRelatorio(DIAS_DE_ADS, { total: 2, rodaram: 1 }))
+      .toEqual({ ad_spend: 150, results: 13, creatives_total: 2, creatives_running: 1 });
+  });
+
+  it("campanha de alcance não soma picos como resultado", () => {
+    const [r] = resultadosPorObjetivo([linha({ objective: "OUTCOME_AWARENESS", actions: [], reach: 900 })]);
+    expect(r).toMatchObject({ kind: "alcance", resultados: null, custoPorResultado: null });
   });
 });
 
@@ -362,8 +378,8 @@ describe("/metricas", () => {
   beforeEach(() => {
     mock.tabelas.ads_campaign_daily = DIAS_DE_ADS;
     mock.tabelas.social_metrics_weekly = [
-      { id: "w2", client_id: CLIENTE, external_account_id: "ig-1", platform: "instagram", week_start: dia(9), week_end: dia(3), captured_at: AGORA.toISOString(), followers: 1100, media_count: 80, reach: 900, profile_views: 70, accounts_engaged: 60, total_interactions: 300 },
-      { id: "w1", client_id: CLIENTE, external_account_id: "ig-1", platform: "instagram", week_start: dia(16), week_end: dia(10), captured_at: AGORA.toISOString(), followers: 1000, media_count: 78, reach: 1000, profile_views: 50, accounts_engaged: 40, total_interactions: 200 },
+      { id: "w2", client_id: CLIENTE, external_account_id: "ig-1", platform: "instagram", week_start: SEMANAS.current, week_end: somarDias(SEMANAS.current, 6), captured_at: AGORA.toISOString(), followers: 1100, media_count: 80, reach: 900, profile_views: 70, accounts_engaged: 60, total_interactions: 300 },
+      { id: "w1", client_id: CLIENTE, external_account_id: "ig-1", platform: "instagram", week_start: SEMANAS.previous, week_end: somarDias(SEMANAS.previous, 6), captured_at: AGORA.toISOString(), followers: 1000, media_count: 78, reach: 1000, profile_views: 50, accounts_engaged: 40, total_interactions: 200 },
     ];
     mock.tabelas.social_post_metrics = [
       post("a", { like_count: 50 }),

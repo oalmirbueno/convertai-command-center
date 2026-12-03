@@ -66,21 +66,16 @@ describe("as ferramentas de resultado existem e estão ligadas", () => {
 });
 
 describe("as contas que o agente erraria sozinho já vêm prontas", () => {
-  it("a variação entre semanas é calculada aqui", () => {
-    // A lista vem da mais recente para a mais antiga; calculada por fora, a
-    // ordem se inverte e vira queda onde houve crescimento.
-    expect(servicos).toContain("change_pct");
-    expect(servicos).toMatch(/comValor\[1\]\[campo\]/);
-  });
-
-  it("alcance de campanha não é somado entre dias", () => {
-    // A mesma pessoa alcançada em dois dias não são duas pessoas.
-    expect(servicos).toContain("alcance = Math.max(alcance");
-    expect(servicos).not.toMatch(/alcance \+= /);
-  });
-
+  // O cálculo da variação e do alcance é testado rodando, em
+  // mcp-metricas-por-conta.test.ts.
   it("o aviso sobre alcance está na descrição que o agente lê", () => {
     expect(tools).toMatch(/alcance NÃO se soma entre dias/);
+    expect(tools).toContain("maior_alcance_em_um_dia é só o pico de um dia");
+    expect(tools).not.toContain("o campo reach do agregado já é o maior dia");
+  });
+
+  it("a descrição conta a transição para várias contas", () => {
+    expect(tools).toContain("com várias, latest é null e as chaves de change_pct ficam null");
   });
 
   it("o resultado por tipo vem cru, porque quem decide é o objetivo", () => {

@@ -66,9 +66,10 @@ describe("campanhas ao vivo na tela do cliente", () => {
     render(<ClientLiveCampaigns clientId="cliente" />);
 
     expect(screen.getByText("Conversas | Mirante")).toBeTruthy();
-    // O alcance aparece duas vezes de propósito: no total da conta e na linha
-    // da campanha. Com uma campanha só, os dois números coincidem.
-    expect(screen.getAllByText(/3\.910/).length).toBeGreaterThanOrEqual(1);
+    // O pico aparece só na linha da campanha e com o nome dele; o total não traz alcance.
+    expect(screen.getAllByText(/3\.910/)).toHaveLength(1);
+    expect(screen.getByText(/maior alcance em um dia: 3\.910 pessoas/)).toBeTruthy();
+    expect(screen.queryByText(/pessoas alcançadas/i)).toBeNull();
     expect(screen.getByText(/11 conversas iniciadas/)).toBeTruthy();
     expect(screen.getByText(/No ar/)).toBeTruthy();
     expect(screen.getAllByText(/R\$\s?37,42/).length).toBeGreaterThanOrEqual(1);
@@ -91,7 +92,7 @@ describe("campanhas ao vivo na tela do cliente", () => {
     dados.dias = DIAS;
     dados.campanhas = CAMPANHAS;
     const { container } = render(<ClientLiveCampaigns clientId="cliente" />);
-    expect(container.textContent).toContain("Quantas pessoas diferentes viram o anúncio");
+    expect(container.textContent).toContain("Quanto foi gasto em anúncio no período");
   });
 
   it("sem campanha rodando, não aparece nada em vez de anunciar vazio", () => {

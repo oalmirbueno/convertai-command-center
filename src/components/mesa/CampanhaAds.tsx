@@ -28,6 +28,8 @@ function haQuanto(iso: string | null): string {
   return h < 48 ? `há ${h} h` : `há ${Math.round(h / 24)} dias`;
 }
 
+const rotuloDaSituacao = (s: string) => (s === "ACTIVE" ? "Ativa" : s === "ARCHIVED" ? "Arquivada" : "Pausada");
+
 export default function CampanhaAds({ campanha }: { campanha: Campanha }) {
   const { clientId } = useMesa();
   const qc = useQueryClient();
@@ -72,7 +74,7 @@ export default function CampanhaAds({ campanha }: { campanha: Campanha }) {
             <SelectContent>
               {(campanhas.data || []).map((c) => (
                 <SelectItem key={c.campaign_id} value={c.campaign_id}>
-                  {c.name || c.campaign_id}{c.effective_status ? ` · ${c.effective_status === "ACTIVE" ? "ativa" : "pausada"}` : ""}
+                  {c.name || c.campaign_id}{c.effective_status ? ` · ${rotuloDaSituacao(c.effective_status)}` : ""}
                 </SelectItem>
               ))}
             </SelectContent>

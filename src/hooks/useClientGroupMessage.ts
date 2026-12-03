@@ -92,7 +92,9 @@ export function useClientGroupMessage(client: any | null) {
             .eq("client_id", clientId!).gte("day", localIso(segunda)),
           (supabase as any).from("ads_campaigns")
             .select("status, effective_status, stop_time")
-            .eq("client_id", clientId!),
+            .eq("client_id", clientId!)
+            // A mensagem só conta as que estão no ar.
+            .or("effective_status.eq.ACTIVE,and(effective_status.is.null,status.eq.ACTIVE)"),
           // O calendário editorial: peça pronta, com nome, que não depende da
           // janela de 7 dias dos arquivos. É a fonte que faltava — medindo a
           // carteira real, nenhum cliente tinha entrega nessa janela, e vários

@@ -139,7 +139,7 @@ describe("o bloco do cliente", () => {
 
   it("cada número vem com o que ele quer dizer", () => {
     expect(blocoCliente).toContain("EXPLICACOES.investido");
-    expect(blocoCliente).toContain("EXPLICACOES.alcance");
+    expect(blocoCliente).toContain("EXPLICACOES.resultados");
   });
 });
 

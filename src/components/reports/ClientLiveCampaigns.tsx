@@ -62,11 +62,10 @@ export default function ClientLiveCampaigns({ clientId }: { clientId?: string })
       descricao="Últimos 30 dias"
       ajuda="Direto do Meta, atualizado ao longo do dia."
     >
-      <StatGrid cols={3} label="Seus anúncios nos últimos 30 dias">
+      <StatGrid cols={2} label="Seus anúncios nos últimos 30 dias">
         <StatCard variant="ink" size="xl" label="Investido" value={dinheiro(carteira.investido)} hint={EXPLICACOES.investido} />
-        <StatCard variant="accent" size="xl" label="Pessoas alcançadas" value={numero(carteira.alcance)} hint={EXPLICACOES.alcance} />
         {carteira.resultados != null && (
-          <StatCard size="xl" className="max-lg:col-span-2" label="Resultados" value={numero(carteira.resultados)} hint={EXPLICACOES.resultados} />
+          <StatCard variant="accent" size="xl" label="Resultados" value={numero(carteira.resultados)} hint={EXPLICACOES.resultados} />
         )}
       </StatGrid>
 

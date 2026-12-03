@@ -126,6 +126,8 @@ function useCampanhasDaMesaAds() {
       const { data, error } = await (supabase as any)
         .from("ads_campaigns")
         .select("id, client_id, external_account_id, name, status, effective_status, daily_budget, stop_time")
+        // Só as ativas, filtradas antes do limite (a tela não usa as outras).
+        .or("effective_status.eq.ACTIVE,and(effective_status.is.null,status.eq.ACTIVE)")
         .limit(1000);
       if (error) throw new Error(error.message);
       return (data || []) as CampanhaDoPainel[];

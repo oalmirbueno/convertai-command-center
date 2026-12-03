@@ -531,6 +531,29 @@ Deno.test('panorama do cliente: restrito a outro cliente é barrado antes do ban
   }
 });
 
+Deno.test('panorama de anúncios: o histórico recente de arquivadas não encobre as ativas', async () => {
+  semConferirClienteNoTeste(true);
+  const ativa = { id: 'ativa', name: 'Campanha ativa', effective_status: 'ACTIVE' };
+  const filtroAtivas = 'effective_status.eq.ACTIVE,and(effective_status.is.null,status.eq.ACTIVE)';
+  const banco = bancoFalso((c) => {
+    if (c.tabela !== 'ads_campaigns') return c.head ? { count: 0 } : { data: [] };
+    const soAtivas = c.filtros.some(([m, args]) => m === 'or' && args[0] === filtroAtivas);
+    if (c.head) return { count: soAtivas ? 1 : 41 };
+    if (soAtivas) return { data: [ativa] };
+    return { data: Array.from({ length: 40 }, (_, i) => ({ id: `arquivada-${i}`, effective_status: 'ARCHIVED' })) };
+  });
+  usarBancoDeTeste(() => banco);
+  try {
+    const r = await panoramaDoCliente({ client_id: CLIENTE }, adminCtx) as Record<string, unknown>;
+    assertEquals(r.anuncios, { campanhas: 41, ativas: 1, ativas_itens: [ativa] });
+    const chamadas = banco.chamadas.filter((c) => c.tabela === 'ads_campaigns');
+    assert(chamadas.every((c) => c.filtros.some(([m, args]) => m === 'eq' && args[0] === 'client_id' && args[1] === CLIENTE)));
+  } finally {
+    usarBancoDeTeste(null);
+    semConferirClienteNoTeste(false);
+  }
+});
+
 Deno.test('listas: enxuto por padrão, completo sob pedido, cursor para a próxima página', async () => {
   semConferirClienteNoTeste(true);
   const linhas = Array.from({ length: 4 }, (_, i) => ({ id: `t${i}`, tipo: 'post', status: 'pronto', legenda: 'x'.repeat(500), cards: [{ storage_path: 'a' }, {}], atualizado_em: '2026-10-22' }));

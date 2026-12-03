@@ -40,17 +40,27 @@ export function useAdsCampaigns(clientId?: string) {
   return useQuery({
     queryKey: ["ads-campaigns", user?.id, clientId ?? "all"],
     queryFn: async () => {
-      let query = (supabase as any)
-        .from("ads_campaigns")
-        .select(
-          "id, client_id, external_account_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at",
-        )
-        .order("updated_at", { ascending: false })
-        .limit(500);
-      if (clientId) query = query.eq("client_id", clientId);
-      const { data, error } = await query;
+      const ler = (filtro: string) => {
+        let query = (supabase as any)
+          .from("ads_campaigns")
+          .select(
+            "id, client_id, external_account_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at",
+          )
+          .or(filtro)
+          .order("updated_at", { ascending: false })
+          .limit(500);
+        if (clientId) query = query.eq("client_id", clientId);
+        return query;
+      };
+      // Duas leituras: as arquivadas não disputam o limite com as que já apareciam.
+      const [abertas, arquivadas] = await Promise.all([
+        ler("effective_status.is.null,effective_status.neq.ARCHIVED"),
+        ler("effective_status.eq.ARCHIVED"),
+      ]);
+      const error = abertas.error || arquivadas.error;
       if (error) throw error;
-      return (data || []) as AdsCampaign[];
+      const campanhas = [...(abertas.data || []), ...(arquivadas.data || [])] as AdsCampaign[];
+      return [...new Map(campanhas.map((c) => [c.id, c])).values()];
     },
     enabled: !!user,
     staleTime: 60_000,
