@@ -12,6 +12,7 @@ import { db } from './aceleriq-read-services.ts';
 import { rpcComoPessoa, umaVez } from './mcp-mesas-acoes.ts';
 import { audioDaEntrada, ESQUEMA_AUDIO_CONFIGURATION, gravarAudioAntesDeAgendar, RPCS_DO_AUDIO } from './audio-instagram.ts';
 import type { AudioConfiguration } from './audio-instagram-regras.ts';
+import { versoesDoPost } from './formato-do-post.ts';
 
 const UUID = z.string().uuid();
 const ESCRITA = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false };
@@ -144,13 +145,23 @@ export async function reagendarPublicacao(
       if (audioGravado && !(await desfazerAudio(pub.id, audioAnterior, ctx, deps.rpc)) && e instanceof Error) {
         e.message += ' Atenção: o áudio novo ficou gravado na publicação; confira com aceleriq_definir_audio_reel.';
       }
+      // MCP 2.53.0: publicação desagendada (cancelada e reaberta) volta sem o selo da aprovação.
+      if (e instanceof Error && /requires ready content and approved immutable files/i.test(e.message)) {
+        e.message += ' Se esta publicação foi desagendada (aceleriq_cancelar_publicacao), ela voltou sem o selo da aprovação: a data nova entra por um admin ou gestor na Agenda do painel.';
+      }
       throw e;
     }
+    // INF-14: versões relidas, para o próximo passo (ajuste, legenda, reagendar de novo) não chutar.
+    const alvo = await deps.banco.from('editorial_publications').select('id, post_id, version').eq('id', pub.id).maybeSingle();
+    const postId = (alvo?.data as { post_id?: string } | null)?.post_id ?? null;
+    const versoes = postId ? await versoesDoPost(deps.banco, postId, pub.id) : null;
     return {
       ref: `editorial_publications:${pub.id}`,
       resultado: {
         publicacao: resultado,
         client_id: pub.client_id,
+        ...(versoes ? { post_id: postId, post_version: versoes.post_version } : {}),
+        ...(versoes?.publication_version != null ? { publication_version: versoes.publication_version } : {}),
         ...(audioGravado ? { audio: audioGravado } : {}),
       },
     };
@@ -161,7 +172,7 @@ const tool: ToolDefinition = {
   name: 'aceleriq_reagendar_publicacao',
   title: 'Reagendar publicação',
   description:
-    'Agenda (schedule) uma publicação que não está cancelada, pela transição oficial. Publicação cancelada não reabre por aqui: isso é ação humana na Agenda. audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação ANTES de agendar (se não gravar, não agenda). Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
+    'Agenda (schedule) uma publicação que não está cancelada, pela transição oficial. Publicação cancelada não reabre por aqui: isso é ação humana na Agenda. audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação ANTES de agendar (se não gravar, não agenda). Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo. expected_version aqui é a versão da PUBLICAÇÃO (editorial_publications.version, o publication_version que aceleriq_criar_publicacao_de_aprovado devolve). Devolve post_version e publication_version atuais.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {
@@ -170,7 +181,7 @@ const tool: ToolDefinition = {
     required: ['publication_id', 'expected_version', 'scheduled_at', 'confirmar', 'idempotency_key'],
     properties: {
       publication_id: { type: 'string', format: 'uuid' },
-      expected_version: { type: 'integer', minimum: 0 },
+      expected_version: { type: 'integer', minimum: 0, description: 'Versão atual da PUBLICAÇÃO (editorial_publications.version = publication_version).' },
       scheduled_at: { type: 'string', description: 'ISO 8601 com fuso.' },
       timezone: { type: 'string', description: 'Fuso IANA. Ex.: America/Sao_Paulo.' },
       confirmar: { type: 'boolean', const: true, description: 'Tem que ser true: muda o horário que o cliente pode ver.' },

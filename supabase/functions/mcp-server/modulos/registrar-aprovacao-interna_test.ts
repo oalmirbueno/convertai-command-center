@@ -237,3 +237,61 @@ Deno.test('nota: cabe em 500 com origem longa e mantém data, versão e post', (
   assert(nota.length <= 500, String(nota.length));
   assert(nota.includes('2026-11-25T22:19:00-03:00') && nota.includes(`post ${POST}`) && nota.includes(MCP_VERSION));
 });
+
+// ─── INF-14 (03/12/2026): versão devolvida e Story pelo file_type ───
+
+/** rpc do teste que também faz o ajuste de formato como o banco (troca o formato e sobe a versão). */
+function comAjuste(m: ReturnType<typeof montar>, opcoes: { ajusteFalha?: string } = {}) {
+  const original = m.deps.rpc;
+  m.deps.rpc = (nome, args, c) => {
+    if (nome !== 'ajustar_formato_publicacao_aprovada') return original(nome, args, c);
+    m.chamadas.push({ nome, args: structuredClone(args) });
+    if (opcoes.ajusteFalha) return Promise.reject(new Error(`mesa:rpc_recusada ajustar_formato_publicacao_aprovada: ${opcoes.ajusteFalha}`));
+    const post = m.tabelas.editorial_posts[0];
+    if (args.p_expected_version !== post.version) return Promise.reject(new Error('mesa:rpc_recusada Este conteúdo mudou desde que a tela carregou.'));
+    post.content_type = args.p_content_type;
+    post.version = Number(post.version) + 1;
+    return Promise.resolve({ post_id: post.id, changed: true, content_type: post.content_type, version: post.version });
+  };
+  return m;
+}
+
+Deno.test('INF-14: aprovação devolve post_version relida; arquivo story vira Story com a versão do banco', async () => {
+  const t = tabelasBase();
+  Object.assign(t.editorial_posts[0], { content_type: 'static', version: 1 });
+  Object.assign(t.files[0], { file_type: 'Story', file_name: 'story_1080x1920.jpg', mime_type: 'image/jpeg', extension: 'jpg' });
+  t.editorial_publications = [];
+  const m = comAjuste(montar(t));
+  const r = await registrarAprovacaoInterna(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas.map((c) => c.nome), ['aprovar_pelo_cliente', 'ajustar_formato_publicacao_aprovada']);
+  assertEquals(m.chamadas[1].args.p_expected_version, 1, 'versão lida do banco, não chutada');
+  assertEquals(m.chamadas[1].args.p_content_type, 'story');
+  assertEquals(r.formato_ajustado, { formato_antes: 'static', formato: 'story' });
+  assertEquals(r.post_version, 2);
+});
+
+Deno.test('INF-14: ajuste que falha não desfaz a aprovação; volta formato_pendente', async () => {
+  const t = tabelasBase();
+  Object.assign(t.editorial_posts[0], { content_type: 'static', version: 1 });
+  Object.assign(t.files[0], { file_type: 'story', file_name: 'story.jpg', mime_type: 'image/jpeg' });
+  t.editorial_publications = [];
+  const m = comAjuste(montar(t), { ajusteFalha: 'O envio deste conteúdo já começou.' });
+  const r = await registrarAprovacaoInterna(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(r.ja_aprovado, false);
+  assertEquals(r.formato_pendente, 'story');
+  assert(String(r.aviso_formato).includes('O envio deste conteúdo já começou.'));
+  assertEquals(r.post_version, 1);
+});
+
+Deno.test('INF-14: sem file_type story/reel nada é ajustado; já aprovado devolve post_version', async () => {
+  const t = tabelasBase();
+  Object.assign(t.editorial_posts[0], { content_type: 'static', version: 4 });
+  t.editorial_publications = [];
+  const m = comAjuste(montar(t));
+  const r = await registrarAprovacaoInterna(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas.map((c) => c.nome), ['aprovar_pelo_cliente']);
+  assertEquals(r.post_version, 4);
+  const de_novo = await registrarAprovacaoInterna(pedido({ idempotency_key: 'autoaprov-0002' }), ctx, m.deps) as Record<string, any>;
+  assertEquals(de_novo.ja_aprovado, true);
+  assertEquals(de_novo.post_version, 4);
+});
