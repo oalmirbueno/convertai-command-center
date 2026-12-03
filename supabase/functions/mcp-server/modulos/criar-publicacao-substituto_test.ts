@@ -1,6 +1,6 @@
 // INF-14 (03/12/2026): post substituto ganha publicação nova na conta cancelada de propósito na versão anterior.
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { criarPublicacaoSchema, payloadDaCriacao, traduzirErroDaCriacao } from './criar-publicacao-de-aprovado.ts';
+import { criarPublicacaoSchema, FERRAMENTA_DE_CRIAR_PUBLICACAO, payloadDaCriacao, traduzirErroDaCriacao } from './criar-publicacao-de-aprovado.ts';
 import type { PostExistente } from '../../estudio-arte/modulos/entrega-na-agenda.ts';
 
 const CONTA = '16fcf42c-e783-43eb-a96a-79e43de0f16c';
@@ -37,4 +37,9 @@ Deno.test('schema aceita reabrir_conta_cancelada e a recusa aponta o caminho', (
   assertEquals(ok.success, true);
   const msg = traduzirErroDaCriacao(new Error('cancelled publication stays cancelled until an admin or manager reopens it'));
   assertEquals(msg.includes('reabrir_conta_cancelada=true'), true);
+});
+
+Deno.test('inputSchema da tool declara reabrir_conta_cancelada (additionalProperties false)', () => {
+  const tool = FERRAMENTA_DE_CRIAR_PUBLICACAO[0] as unknown as { inputSchema: { properties: Record<string, { type: string }> } };
+  assertEquals(tool.inputSchema.properties.reabrir_conta_cancelada.type, 'boolean');
 });

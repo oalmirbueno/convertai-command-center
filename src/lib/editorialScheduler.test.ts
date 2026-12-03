@@ -133,6 +133,13 @@ describe("editorial quick scheduler", () => {
     expect(substituto.publications[0]).toMatchObject({ reabrir_cancelada: true });
     expect(substituto.publications[1]).not.toHaveProperty("reabrir_cancelada");
 
+    const propriaCancelada = buildEditorialSchedulePayload({
+      ...base,
+      existingPost,
+      publicationTargets: [{ accountId: "ig", idempotencyKey: "nova", cancelledInThisPost: true }],
+    });
+    expect(propriaCancelada.publications[0]).not.toHaveProperty("reabrir_cancelada");
+
     const comum = buildEditorialSchedulePayload({
       ...base,
       existingPost: { ...existingPost, revisionOfPostId: null },

@@ -505,6 +505,7 @@ const tool: ToolDefinition = {
       idempotency_key: { type: 'string', description: 'Chave estável de 8 a 120 caracteres. Repetir não cria de novo.' },
       audio_configuration: ESQUEMA_AUDIO_CONFIGURATION,
       content_type: { type: 'string', enum: ['story', 'reel', 'static', 'video'], description: 'Opcional. Formato da peça única antes de criar a publicação. Ausente: file_type story/reel do arquivo, senão o atual do post.' },
+      reabrir_conta_cancelada: { type: 'boolean', description: 'Opcional, só admin ou gestor. Libera publicação nova na conta cancelada de propósito numa versão anterior (cadeia de revisões). Post substituto já vale como pedido. A publicação cancelada antiga não é reaberta.' },
     },
   },
   handler: async (input, ctx) => {

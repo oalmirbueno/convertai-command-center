@@ -42,6 +42,8 @@ export interface EditorialSchedulePublicationTarget {
    */
   automationReady?: boolean;
   id?: string | null;
+  /** A conta já teve publicação cancelada NESTE post: reabrir esta é ação à parte, a marca de substituto não vale. */
+  cancelledInThisPost?: boolean;
   idempotencyKey: string;
   asset?: EditorialApprovedMediaAsset | null;
   fileId?: string | null;
@@ -221,7 +223,7 @@ export function buildEditorialSchedulePayload(
         // Post substituto (revisão de outro post): a conta cancelada de propósito
         // na versão anterior ganha publicação nova. A cancelada antiga fica como
         // está; o banco só aceita a marca de admin ou gestor do cliente.
-        ...(!target.id && input.existingPost?.revisionOfPostId
+        ...(!target.id && !target.cancelledInThisPost && input.existingPost?.revisionOfPostId
           ? { reabrir_cancelada: true }
           : {}),
         external_account_id: target.accountId,
