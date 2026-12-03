@@ -1,6 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import {
+  coberturaDaSemana,
+  ehParcial,
+  linhaComparavel,
+  segundaCorrente,
+  semanasComparadas,
+} from "../../supabase/functions/_shared/semana-brasilia.ts";
 
 // Metricas REAIS do Instagram, coletadas pelo banco toda semana fechada
 // (segunda a domingo). Staff ve todos os clientes; cliente ve so o proprio.
@@ -174,30 +181,41 @@ export function formatMetricNumber(value: number | null | undefined) {
   return new Intl.NumberFormat("pt-BR").format(value);
 }
 
-/** A semana ainda esta correndo? (week_end e hoje ou depois) */
-export function semanaEmAndamento(row: Pick<SocialMetricsWeek, "week_end">) {
-  const hoje = new Date();
-  const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
-  return row.week_end >= hojeISO;
+/** A semana ainda esta correndo? (week_end nesta semana ou depois, no dia de Brasilia) */
+export function semanaEmAndamento(row: Pick<SocialMetricsWeek, "week_end">, agora: Date = new Date()) {
+  return row.week_end >= segundaCorrente(agora);
 }
 
-// Variacao percentual entre a semana mais recente e a anterior, por campo.
+/** Aviso ao lado da semana quando o numero com certeza nao cobre os sete dias. */
+export function avisoDaSemana(
+  row: Pick<SocialMetricsWeek, "week_start" | "week_end" | "captured_at">,
+  agora: Date = new Date(),
+) {
+  if (semanaEmAndamento(row, agora)) return " (em andamento, números parciais)";
+  return ehParcial(coberturaDaSemana(row, agora)) ? " (números parciais)" : "";
+}
+
+// Variacao percentual entre as duas ultimas semanas FECHADAS, por campo.
 //
-// So entre semanas FECHADAS. O robo tambem grava a semana em andamento
-// (coleta diaria); comparar 3 dias com 7 dava "alcance -89%" em toda conta
-// na quarta-feira - numero real, leitura falsa. Com a semana aberta no topo,
-// a variacao mostrada e a da ultima semana fechada contra a anterior.
+// As datas saem do calendario de Brasilia antes de olhar o campo. Se falta uma
+// das semanas, o campo, ou se o retrato foi gravado antes de o domingo acabar,
+// nao ha variacao: nunca um valor mais antigo no lugar. Linhas de mais de uma
+// conta tambem nao se comparam. A regra e a mesma do MCP.
 export function weekDeltaPct(
   rows: SocialMetricsWeek[],
   field: keyof Pick<
     SocialMetricsWeek,
     "followers" | "reach" | "total_interactions" | "profile_views" | "accounts_engaged"
   >,
+  agora: Date = new Date(),
 ) {
-  const withValue = rows.filter((row) => row[field] != null && !semanaEmAndamento(row));
-  if (withValue.length < 2) return null;
-  const [latest, previous] = withValue;
-  const prev = Number(previous[field]);
+  const conta = (row: SocialMetricsWeek) => [row.client_id, row.platform, row.external_account_id].join("|");
+  if (new Set(rows.map(conta)).size !== 1) return null;
+  const semanas = semanasComparadas(agora);
+  const latest = linhaComparavel(rows, semanas.current, agora)?.[field];
+  const previous = linhaComparavel(rows, semanas.previous, agora)?.[field];
+  if (latest == null || previous == null) return null;
+  const prev = Number(previous);
   if (!prev) return null;
-  return ((Number(latest[field]) - prev) / prev) * 100;
+  return ((Number(latest) - prev) / prev) * 100;
 }

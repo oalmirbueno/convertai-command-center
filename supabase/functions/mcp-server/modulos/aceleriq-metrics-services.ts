@@ -12,11 +12,14 @@
  * melhorando ou piorando".
  *
  * Cada leitura já devolve o cálculo que o agente faria por fora e erraria:
- * variação entre semanas (a lista vem da mais recente para a mais antiga, e
- * inverter é o erro clássico) e agregação de campanha (alcance não é somável).
+ * variação entre semanas encerradas de cada conta (a lista vem da mais recente
+ * para a mais antiga, e inverter é o erro clássico) e agregação de campanha
+ * (alcance não é somável).
  */
 
 import { db, isUuid, READ_LIMITS } from './aceleriq-read-services.ts';
+import { LIMITE_DA_COBERTURA, segundaCorrente, somarDias } from '../../_shared/semana-brasilia.ts';
+import { metricasPorConta, numeroOuNulo, semVariacao } from './metricas-por-conta.ts';
 
 const numero = (valor: unknown): number => {
   const n = Number(valor ?? 0);
@@ -88,45 +91,68 @@ export async function crmDoCliente(clientId: string, dias = 30): Promise<Record<
   }
 }
 
-/** Semanas fechadas do Instagram: seguidores, alcance, interações. */
-export async function listSocialMetrics(opts: { client_id?: string; weeks?: number }) {
-  const semanas = Math.min(Math.max(opts.weeks ?? 12, 1), 52);
-  let qb = db()
-    .from('social_metrics_weekly')
-    .select(
-      'client_id, platform, week_start, week_end, captured_at, followers, media_count, reach, profile_views, accounts_engaged, total_interactions',
-    )
-    .order('week_start', { ascending: false })
-    .limit(opts.client_id ? semanas : READ_LIMITS.maxPageSize);
+/** Teto de linhas semanais por chamada; ao alcançá-lo, a resposta avisa em `limits.truncated`. */
+export const MAX_LINHAS_SEMANAIS = 2500;
 
-  if (opts.client_id) {
-    if (!isUuid(opts.client_id)) throw new Error('client_id must be a UUID');
-    qb = qb.eq('client_id', opts.client_id);
+/**
+ * Semanas do Instagram, conta por conta: seguidores, alcance, interações.
+ *
+ * `weeks` conta semanas do calendário por conta (a corrente incluída), e não
+ * linhas: o limite antigo, por linha, deixava de fora parte das contas da mesma
+ * semana. A regra da comparação está em metricas-por-conta.ts.
+ */
+export async function listSocialMetrics(
+  opts: { client_id?: string; weeks?: number },
+  agora: Date = new Date(),
+) {
+  const semanas = Math.min(Math.max(opts.weeks ?? 12, 1), 52);
+  if (opts.client_id && !isUuid(opts.client_id)) throw new Error('client_id must be a UUID');
+
+  const corrente = segundaCorrente(agora);
+  // A comparação precisa de três semanas (a corrente e duas encerradas), mesmo com `weeks` menor.
+  const desde = somarDias(corrente, -7 * (Math.max(semanas, 3) - 1));
+  const linhas: Array<Record<string, unknown>> = [];
+  let truncado = false;
+
+  for (let inicio = 0; ; inicio += READ_LIMITS.maxPageSize) {
+    let qb = db()
+      .from('social_metrics_weekly')
+      .select(
+        'client_id, platform, external_account_id, week_start, week_end, captured_at, followers, media_count, reach, profile_views, accounts_engaged, total_interactions',
+      )
+      .gte('week_start', desde)
+      .lte('week_start', corrente);
+    if (opts.client_id) qb = qb.eq('client_id', opts.client_id);
+    // Da semana mais nova para a mais velha: se o teto cortar, corta o passado.
+    const { data, error } = await qb
+      .order('week_start', { ascending: false })
+      .order('external_account_id', { ascending: true })
+      .range(inicio, inicio + READ_LIMITS.maxPageSize - 1);
+    if (error) throw new Error(error.message);
+    const pagina = (data || []) as Array<Record<string, unknown>>;
+    linhas.push(...pagina);
+    if (pagina.length < READ_LIMITS.maxPageSize) break;
+    if (linhas.length >= MAX_LINHAS_SEMANAIS) {
+      // Página cheia no teto: pode haver mais, então a resposta não promete o todo.
+      truncado = true;
+      break;
+    }
   }
 
-  const { data, error } = await qb;
-  if (error) throw new Error(error.message);
-  const linhas = (data || []) as Array<Record<string, unknown>>;
-
-  // A variação vai junto: calculada por fora, o agente costuma inverter a
-  // ordem (a lista vem da mais recente para a mais antiga) e reportar queda
-  // onde houve crescimento.
-  const variacao = (campo: 'followers' | 'reach' | 'total_interactions') => {
-    const comValor = linhas.filter((linha) => linha[campo] != null);
-    if (comValor.length < 2) return null;
-    const anterior = numero(comValor[1][campo]);
-    if (!anterior) return null;
-    return Number((((numero(comValor[0][campo]) - anterior) / anterior) * 100).toFixed(1));
-  };
+  const { weeks, by_account, current_week_start, compared_weeks } = metricasPorConta(linhas, agora, semanas);
+  // Com mais de uma conta, um número global misturaria perfis: fica null e o leitor usa by_account.
+  const unica = by_account.length === 1 ? by_account[0] : null;
 
   return {
-    weeks: linhas,
-    latest: linhas[0] ?? null,
-    change_pct: {
-      followers: variacao('followers'),
-      reach: variacao('reach'),
-      total_interactions: variacao('total_interactions'),
-    },
+    weeks,
+    latest: unica ? unica.latest : null,
+    change_pct: unica ? unica.change_pct : semVariacao(),
+    by_account,
+    partial: weeks.some((linha) => linha.partial === true),
+    current_week_start,
+    compared_weeks,
+    coverage_note: LIMITE_DA_COBERTURA,
+    limits: { weeks_per_account: semanas, max_rows: MAX_LINHAS_SEMANAIS, truncated: truncado },
   };
 }
 
@@ -187,7 +213,10 @@ export async function listAdsCampaigns(opts: { client_id?: string; only_active?:
  * Devolve o dia E o agregado de propósito: o dia mostra tendência, o total
  * responde "quanto rendeu". Deixar o agente somar sozinho convida ao erro no
  * alcance, que NÃO é somável — a mesma pessoa alcançada em dois dias não são
- * duas pessoas. Aqui o alcance do período é o maior dia, que é o piso honesto.
+ * duas pessoas. O maior dia também não é o alcance do período: sai à parte, em
+ * maior_alcance_em_um_dia, e só com a série inteira: se a leitura bateu no teto
+ * de linhas ou falta o alcance de algum dia, é null. `reach` do agregado é sempre
+ * null, porque a base só guarda números diários, sem o total único da Meta.
  */
 export async function listAdsPerformance(opts: { client_id?: string; days?: number }) {
   const dias = Math.min(Math.max(opts.days ?? 30, 1), 30);
@@ -222,6 +251,8 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
   if (vendasError) throw new Error(vendasError.message);
   const linhas = (data || []) as Array<Record<string, unknown>>;
   const vendas = (vendasData || []) as Array<Record<string, unknown>>;
+  // Página cheia: pode faltar dia antigo, então nenhum pico vale como o maior.
+  const diariasCortadas = linhas.length >= READ_LIMITS.maxPageSize;
 
   // A Meta devolve a mesma compra sob varios nomes; contamos UM, nesta ordem.
   const TIPOS_COMPRA = ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_conversion.purchase'];
@@ -257,7 +288,9 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
       let investido = 0;
       let exibicoes = 0;
       let cliquesNoLink = 0;
-      let alcance = 0;
+      const alcances = lista.map((linha) => numeroOuNulo(linha.reach));
+      const serieLegivel = !diariasCortadas && alcances.every((a) => a !== null);
+      const maiorAlcance = serieLegivel ? Math.max(...(alcances as number[])) : null;
       let comprasRastreadas = 0;
       let valorRastreado = 0;
       const resultados = new Map<string, number>();
@@ -266,7 +299,6 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
         investido += numero(linha.spend);
         exibicoes += numero(linha.impressions);
         cliquesNoLink += numero(linha.link_clicks);
-        alcance = Math.max(alcance, numero(linha.reach));
         comprasRastreadas += compraDe(linha.actions);
         valorRastreado += compraDe(linha.action_values);
         const acoes = Array.isArray(linha.actions)
@@ -286,7 +318,8 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
         days: lista.length,
         spend: Number(investido.toFixed(2)),
         impressions: exibicoes,
-        reach: alcance,
+        reach: null,
+        maior_alcance_em_um_dia: maiorAlcance,
         link_clicks: cliquesNoLink,
         // Cru de propósito: qual destes tipos É o resultado depende do
         // objetivo, e essa decisão é do leitor, não desta camada.
@@ -326,6 +359,7 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
     coleta,
     crm_do_cliente,
     daily: linhas,
+    limits: { max_daily_rows: READ_LIMITS.maxPageSize, daily_truncated: diariasCortadas },
     by_campaign: resumo,
     // Vendas do período: cada registro manual (dia, canal, campanha, valor
     // quando se sabe) e o total já somado com as rastreadas pelo pixel.

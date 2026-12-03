@@ -43,7 +43,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (tabela: string) => {
       const q: any = {};
-      ["select", "order", "eq", "gte", "in"].forEach((m) => (q[m] = () => q));
+      ["select", "order", "eq", "or", "gte", "in"].forEach((m) => (q[m] = () => q));
       q.limit = async () => {
         const t = tabelas[tabela];
         if (t && !Array.isArray(t)) return { data: null, error: t.erro };

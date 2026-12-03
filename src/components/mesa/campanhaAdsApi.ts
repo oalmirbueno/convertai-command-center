@@ -42,14 +42,22 @@ export const chavesDoAds = {
 const ACOES_DE_LEAD = ["onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "lead", "leadgen.other"];
 
 export async function lerCampanhasDeAds(clientId: string): Promise<CampanhaDeAds[]> {
-  const { data, error } = await (supabase as any)
+  const ler = (filtro: string) => (supabase as any)
     .from("ads_campaigns")
-    .select("campaign_id, name, effective_status, objective, updated_at")
+    .select("id, campaign_id, name, effective_status, objective, updated_at")
     .eq("client_id", clientId)
+    .or(filtro)
     .order("updated_at", { ascending: false })
     .limit(100);
+  // Duas leituras: as arquivadas não disputam o limite com as que já apareciam.
+  const [abertas, arquivadas] = await Promise.all([
+    ler("effective_status.is.null,effective_status.neq.ARCHIVED"),
+    ler("effective_status.eq.ARCHIVED"),
+  ]);
+  const error = abertas.error || arquivadas.error;
   if (error) throw error;
-  return (data || []) as CampanhaDeAds[];
+  const campanhas = [...(abertas.data || []), ...(arquivadas.data || [])] as Array<CampanhaDeAds & { id: string }>;
+  return [...new Map(campanhas.map((c) => [c.id, c])).values()];
 }
 
 export async function lerDiasDoAds(clientId: string, campaignId: string, dias = 30): Promise<DiaDoAds[]> {

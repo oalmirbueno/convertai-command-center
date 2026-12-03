@@ -10,6 +10,7 @@ import {
   agruparPorConta,
   contaPrincipal,
   formatMetricNumber,
+  avisoDaSemana,
   semanaEmAndamento,
   useSocialMetricsWeekly,
   useSocialPostMetrics,
@@ -193,7 +194,8 @@ export default function MetricasDoPerfil({ clientId, contaId }: { clientId: stri
       <div className="flex min-w-0 flex-wrap items-center justify-between">
         <p className={texto.auxiliar}>
           Semana de {ultima.week_start.split("-").reverse().join("/")}
-          {semanaEmAndamento(ultima) ? " (em andamento)" : ""}. Coleta do robô semanal.
+          {avisoDaSemana(ultima)}.
+          {fechada && fechada !== ultima && avisoDaSemana(fechada) ? ` Última semana fechada${avisoDaSemana(fechada)}.` : ""} Coleta do robô semanal.
         </p>
         {/* 16/10/2026 (dono: "texto + ícone vira só o ícone, sem bordas"): o nome fica no title e no leitor de tela. */}
         <Link to={`/metricas?client=${encodeURIComponent(clientId)}`} className={juntar(botao.icone, "shrink-0")} aria-label="Métricas completas" title="Métricas completas">

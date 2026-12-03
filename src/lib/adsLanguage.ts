@@ -256,24 +256,31 @@ export interface CampaignSummary {
   goal: Goal;
   dias: number;
   investido: number;
-  alcance: number;
+  /** O pico de um dia, NÃO o alcance do período. Nulo se falta o alcance de algum dia. */
+  maiorAlcanceEmUmDia: number | null;
   exibicoes: number;
   cliquesNoLink: number;
-  frequencia: number;
+  /** A maior frequência que a Meta mediu em um dia, NÃO a do período. Nulo se falta em algum dia. */
+  maiorFrequenciaEmUmDia: number | null;
   /** Percentual de quem viu e clicou. */
   ctr: number;
   resultados: number | null;
   custoPorResultado: number | null;
 }
 
+/** O maior valor entre os dias, ou nulo se algum dia veio sem ele. Zero é zero. */
+function maiorDoDia(valores: Array<number | string | null | undefined>): number | null {
+  const lidos = valores.map((v) => (v == null || v === "" ? NaN : Number(v)));
+  return lidos.length > 0 && lidos.every((v) => Number.isFinite(v)) ? Math.max(...lidos) : null;
+}
+
 /**
  * Junta os dias em um período.
  *
  * Alcance NÃO é somável: a mesma pessoa alcançada em dois dias contaria duas
- * vezes. A Meta só sabe o alcance real do período inteiro, então aqui fica o
- * maior dia, que é o piso honesto — melhor um número conservador e verdadeiro
- * do que uma soma inflada que o cliente compararia com o Gerenciador e veria
- * diferente.
+ * vezes. O alcance do período só a Meta sabe, e a base guarda apenas os dias:
+ * por isso o resumo só tem o maior dia, com esse nome. Pelo mesmo motivo a
+ * frequência é a diária da Meta, nunca exibições divididas pelo pico.
  */
 export function summarizeCampaign(rows: AdsDailyRow[]): CampaignSummary | null {
   if (!rows || rows.length === 0) return null;
@@ -290,7 +297,6 @@ export function summarizeCampaign(rows: AdsDailyRow[]): CampaignSummary | null {
   let investido = 0;
   let exibicoes = 0;
   let cliquesNoLink = 0;
-  let alcance = 0;
   let resultados = 0;
   let temResultado = false;
 
@@ -298,7 +304,6 @@ export function summarizeCampaign(rows: AdsDailyRow[]): CampaignSummary | null {
     investido += num(row.spend);
     exibicoes += num(row.impressions);
     cliquesNoLink += num(row.link_clicks);
-    alcance = Math.max(alcance, num(row.reach));
     const achado = resultFromActions(row.actions, objective, goal);
     if (achado) {
       resultados += achado.count;
@@ -313,20 +318,19 @@ export function summarizeCampaign(rows: AdsDailyRow[]): CampaignSummary | null {
     goal,
     dias: new Set(rows.map((row) => row.day)).size,
     investido,
-    alcance,
+    maiorAlcanceEmUmDia: maiorDoDia(rows.map((row) => row.reach)),
     exibicoes,
     cliquesNoLink,
-    frequencia: alcance > 0 ? exibicoes / alcance : 0,
+    maiorFrequenciaEmUmDia: maiorDoDia(rows.map((row) => row.frequency)),
     ctr: exibicoes > 0 ? (cliquesNoLink / exibicoes) * 100 : 0,
     resultados: temResultado ? resultados : null,
     custoPorResultado: temResultado && resultados > 0 ? investido / resultados : null,
   };
 }
 
-/** Soma várias campanhas na visão de carteira que o gestor precisa. */
+/** Soma várias campanhas na visão de carteira. Sem alcance: picos de campanhas não se somam. */
 export function summarizeAccount(rows: AdsDailyRow[]): {
   investido: number;
-  alcance: number;
   campanhas: number;
   resultados: number | null;
 } {
@@ -337,14 +341,12 @@ export function summarizeAccount(rows: AdsDailyRow[]): {
     porCampanha.set(row.campaign_id, lista);
   }
   let investido = 0;
-  let alcance = 0;
   let resultados = 0;
   let temResultado = false;
   for (const lista of porCampanha.values()) {
     const resumo = summarizeCampaign(lista);
     if (!resumo) continue;
     investido += resumo.investido;
-    alcance += resumo.alcance;
     if (resumo.resultados != null) {
       resultados += resumo.resultados;
       temResultado = true;
@@ -352,7 +354,6 @@ export function summarizeAccount(rows: AdsDailyRow[]): {
   }
   return {
     investido,
-    alcance,
     campanhas: porCampanha.size,
     resultados: temResultado ? resultados : null,
   };
@@ -378,7 +379,9 @@ export const numero = (valor: number | null | undefined): string =>
  */
 export function clientCampaignLine(resumo: CampaignSummary): string {
   const partes = [`${dinheiro(resumo.investido)} investidos`];
-  if (resumo.alcance > 0) partes.push(`${numero(resumo.alcance)} pessoas alcançadas`);
+  if (resumo.maiorAlcanceEmUmDia != null) {
+    partes.push(`maior alcance em um dia: ${numero(resumo.maiorAlcanceEmUmDia)} pessoas`);
+  }
   if (resumo.resultados != null && resumo.resultados > 0) {
     const nome = resumo.resultados === 1 ? resumo.goal.resultSingular : resumo.goal.resultPlural;
     const custo = resumo.custoPorResultado;
@@ -408,8 +411,10 @@ export function teamCampaignLine(resumo: CampaignSummary): string {
     `${dinheiro(resumo.investido)} em ${resumo.dias}d`,
     `${numero(resumo.exibicoes)} exib.`,
     `CTR ${resumo.ctr.toFixed(2)}%`,
-    `freq. ${resumo.frequencia.toFixed(2)}`,
   ];
+  if (resumo.maiorFrequenciaEmUmDia != null) {
+    partes.push(`maior freq. em um dia ${resumo.maiorFrequenciaEmUmDia.toFixed(2)}`);
+  }
   if (resumo.custoPorResultado != null) {
     partes.push(`${dinheiro(resumo.custoPorResultado)}/${resumo.goal.resultSingular}`);
   }
@@ -422,8 +427,8 @@ export function teamCampaignLine(resumo: CampaignSummary): string {
  */
 export function teamAlert(resumo: CampaignSummary): string | null {
   if (resumo.investido <= 0) return null;
-  if (resumo.frequencia >= 4 && resumo.alcance > 0) {
-    return `A mesma pessoa já viu ${resumo.frequencia.toFixed(1)} vezes. Vale trocar o criativo ou abrir o público.`;
+  if (resumo.maiorFrequenciaEmUmDia != null && resumo.maiorFrequenciaEmUmDia >= 4) {
+    return `Em um mesmo dia, cada pessoa viu em média ${resumo.maiorFrequenciaEmUmDia.toFixed(1)} vezes. Vale trocar o criativo ou abrir o público.`;
   }
   if (resumo.resultados === 0 && resumo.investido >= 50) {
     return `${dinheiro(resumo.investido)} sem ${resumo.goal.resultSingular} ainda. Vale revisar público e criativo.`;

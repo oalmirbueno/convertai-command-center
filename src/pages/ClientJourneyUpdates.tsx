@@ -17,7 +17,7 @@ import {
   formatMetricNumber,
   useSocialMetricsWeekly,
   agruparPorConta,
-  semanaEmAndamento,
+  avisoDaSemana,
   weekDeltaPct,
   type SocialMetricsWeek,
 } from "@/hooks/useSocialMetrics";
@@ -310,7 +310,7 @@ function InstagramContaBlock({
       descricao={
         <span className="block truncate">
           Semana de {weekLabel(latest.week_start)} a {weekLabel(latest.week_end)}
-          {semanaEmAndamento(latest) ? " (em andamento, números parciais)" : ""}
+          {avisoDaSemana(latest)}
         </span>
       }
       ajuda="Números reais, direto da sua conta. Atualiza sozinho toda semana; a variação compara com a semana anterior."

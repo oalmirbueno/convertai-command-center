@@ -1,6 +1,7 @@
 import {
   dinheiro,
   numero,
+  summarizeAccount,
   summarizeCampaign,
   type AdsDailyRow,
   type GoalKind,
@@ -22,7 +23,8 @@ export interface ResultadoDoObjetivo {
   /** Nome do resultado no singular e no plural ("conversa iniciada"). */
   singular: string;
   plural: string;
-  resultados: number;
+  /** Nulo no objetivo de alcance: a base não tem o alcance do período. */
+  resultados: number | null;
   investido: number;
   custoPorResultado: number | null;
   campanhas: number;
@@ -48,20 +50,19 @@ export function resultadosPorObjetivo(rows: AdsDailyRow[]): ResultadoDoObjetivo[
       kind: r.goal.kind,
       singular: r.goal.resultSingular,
       plural: r.goal.resultPlural,
-      resultados: 0,
+      resultados: r.goal.kind === "alcance" ? null : 0,
       investido: 0,
       custoPorResultado: null,
       campanhas: 0,
     };
     atual.investido += r.investido;
     atual.campanhas += 1;
-    // Alcance é o próprio resultado da campanha de alcance.
-    atual.resultados += r.goal.kind === "alcance" ? r.alcance : r.resultados || 0;
+    if (atual.resultados != null) atual.resultados += r.resultados || 0;
     porMeta.set(r.goal.kind, atual);
   });
   const saida: ResultadoDoObjetivo[] = [];
   porMeta.forEach((r) => {
-    r.custoPorResultado = r.resultados > 0 && r.kind !== "alcance" ? r.investido / r.resultados : null;
+    r.custoPorResultado = r.resultados != null && r.resultados > 0 ? r.investido / r.resultados : null;
     saida.push(r);
   });
   return saida.sort((a, b) => b.investido - a.investido);
@@ -69,12 +70,29 @@ export function resultadosPorObjetivo(rows: AdsDailyRow[]): ResultadoDoObjetivo[
 
 /** "12 conversas iniciadas" (ou "1 contato"). */
 export function rotuloDoResultado(r: ResultadoDoObjetivo): string {
+  if (r.resultados == null) return "alcance do período não disponível";
   return `${numero(r.resultados)} ${r.resultados === 1 ? r.singular : r.plural}`;
 }
 
 /** "R$ 8,50 cada" quando há custo por resultado. */
 export function custoDoResultado(r: ResultadoDoObjetivo): string | null {
   return r.custoPorResultado != null && r.custoPorResultado > 0 ? `${dinheiro(r.custoPorResultado)} cada` : null;
+}
+
+/**
+ * Os números que vão do painel para o relatório. Sem `reach`: o relatório o lê
+ * como alcance do período, e a base só tem o de cada dia.
+ */
+export function metricasDoRelatorio(
+  rows: AdsDailyRow[],
+  pecas: { total: number; rodaram: number },
+): Record<string, number> {
+  const carteira = summarizeAccount(rows);
+  return {
+    ad_spend: Number(carteira.investido.toFixed(2)),
+    ...(carteira.resultados != null ? { results: carteira.resultados } : {}),
+    ...(pecas.total > 0 ? { creatives_total: pecas.total, creatives_running: pecas.rodaram } : {}),
+  };
 }
 
 /* ───────────────────────────── situação da conta ───────────────────────── */

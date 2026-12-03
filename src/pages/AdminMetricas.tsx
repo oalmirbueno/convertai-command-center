@@ -52,7 +52,7 @@ import {
   agruparPorConta,
   collectSocialMetricsNow,
   formatMetricNumber,
-  semanaEmAndamento,
+  avisoDaSemana,
   useSocialClientIdentity,
   useSocialMetricsWeekly,
   useSocialPostMetrics,
@@ -103,7 +103,7 @@ const fmtWeek = (row: SocialMetricsWeek) => {
   };
   // A semana corrente aparece com os números parciais e diz isso na cara:
   // sem o aviso, 3 dias de alcance pareciam uma semana fraca.
-  return `${d(row.week_start)} a ${d(row.week_end)}${semanaEmAndamento(row) ? " (em andamento)" : ""}`;
+  return `${d(row.week_start)} a ${d(row.week_end)}${avisoDaSemana(row)}`;
 };
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -550,11 +550,10 @@ function ClientMetricsDetail({
               <>
                 <FaixaDeIndicadores
                   rotulo="Anúncios dos últimos 30 dias"
-                  colunas="grid-cols-2 lg:grid-cols-4"
+                  colunas="grid-cols-2 lg:grid-cols-3"
                   itens={[
                     { rotulo: "Investido", valor: dinheiro(anuncios.carteira.investido) },
                     { rotulo: "Resultado", valor: anuncios.resultado || "sem resultado", nota: anuncios.custo },
-                    { rotulo: "Alcance pago", valor: numero(anuncios.carteira.alcance) },
                     { rotulo: "Saldo na conta", valor: saldo != null ? dinheiro(saldo) : "não lido" },
                   ]}
                 />

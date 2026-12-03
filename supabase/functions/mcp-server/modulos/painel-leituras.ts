@@ -192,10 +192,16 @@ export async function panoramaDoCliente(input: { client_id: string; detalhe?: st
       return { por_situacao: contarPor(linhas, 'status'), recentes: linhas.slice(0, completo ? 10 : 3) };
     },
     anuncios: async () => {
-      const { linhas } = await lerLinhas(b, 'ads_campaigns', ['id', 'name', 'status', 'effective_status', 'objective', 'daily_budget', 'updated_at'], (q) =>
-        q.eq('client_id', clientId).order('updated_at', { ascending: false }).limit(40));
-      const ativas = linhas.filter((l) => String(l.effective_status ?? l.status ?? '').toUpperCase() === 'ACTIVE');
-      return { campanhas: linhas.length, ativas: ativas.length, ativas_itens: ativas.slice(0, completo ? 20 : 5) };
+      // Conta as ativas antes do limite que serve apenas à exibição da lista.
+      const filtroAtivas = 'effective_status.eq.ACTIVE,and(effective_status.is.null,status.eq.ACTIVE)';
+      const contar = () => b.from('ads_campaigns').select('id', { count: 'exact', head: true }).eq('client_id', clientId);
+      const [campanhas, totalAtivas, ativas] = await Promise.all([
+        contagem(contar(), 'ads_campaigns'),
+        contagem(contar().or(filtroAtivas), 'ads_campaigns ativas'),
+        lerLinhas(b, 'ads_campaigns', ['id', 'name', 'status', 'effective_status', 'objective', 'daily_budget', 'updated_at'], (q) =>
+          q.eq('client_id', clientId).or(filtroAtivas).order('updated_at', { ascending: false }).limit(completo ? 20 : 5)),
+      ]);
+      return { campanhas, ativas: totalAtivas, ativas_itens: ativas.linhas };
     },
     aprovacoes_da_execucao: async () => {
       const { linhas } = await lerLinhas(b, 'operator_approvals', ['id', 'status', 'o_que', 'created_at'], (q) =>

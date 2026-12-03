@@ -64,7 +64,9 @@ export default function CampanhasAtivas({
     queryKey: ["campanhas-ativas", clientId ?? "todas"],
     queryFn: async () => {
       let q = (supabase as any).from("ads_campaigns")
-        .select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, client_id, updated_at, stop_time");
+        .select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, client_id, updated_at, stop_time")
+        // No banco, antes do teto de linhas: as arquivadas não empurram as ativas para fora.
+        .eq("effective_status", "ACTIVE");
       if (clientId) q = q.eq("client_id", clientId);
       const { data: campanhas, error: erroCampanhas } = await q;
       if (erroCampanhas) throw new Error(erroCampanhas.message);

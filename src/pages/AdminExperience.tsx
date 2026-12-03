@@ -12,6 +12,7 @@ import { useClients, useProjects } from "@/hooks/useSupabaseData";
 import {
   formatMetricNumber,
   useSocialMetricsWeekly,
+  avisoDaSemana,
   contaPrincipal,
   weekDeltaPct,
   type SocialMetricsWeek,
@@ -1229,7 +1230,7 @@ export default function AdminExperience({ cycleReview = false }: { cycleReview?:
     };
     const igNumbers = igLatest
       ? [
-          `NÚMEROS REAIS DA SEMANA (Instagram)`,
+          `NÚMEROS REAIS DA SEMANA (Instagram)${avisoDaSemana(igLatest)}`,
           `Seguidores: ${formatMetricNumber(igLatest.followers)}${igPct("followers")}.`,
           `Alcance: ${formatMetricNumber(igLatest.reach)}${igPct("reach")} · Interações: ${formatMetricNumber(igLatest.total_interactions)}${igPct("total_interactions")}.`,
         ].join("\n")
@@ -1709,7 +1710,7 @@ export default function AdminExperience({ cycleReview = false }: { cycleReview?:
         ? `SEMANA DE CONSTRUÇÃO: nada foi publicado, mas a operação avançou ${cicloFeito} etapas de bastidor. Conte o que foi construído e o que isso prepara, nunca diga que a semana foi parada.`
         : "",
       igUltima
-        ? `Instagram na última semana medida: ${igUltima.followers ?? "?"} seguidores${pct("followers")}, alcance ${igUltima.reach ?? "?"}${pct("reach")}, ${igUltima.total_interactions ?? "?"} interações${pct("total_interactions")}`
+        ? `Instagram na última semana medida${avisoDaSemana(igUltima)}: ${igUltima.followers ?? "?"} seguidores${pct("followers")}, alcance ${igUltima.reach ?? "?"}${pct("reach")}, ${igUltima.total_interactions ?? "?"} interações${pct("total_interactions")}`
         : `Instagram: sem medição registrada`,
       // O dossiê atual é a fonte de verdade do "onde estamos": entra inteiro
       // (resumido) para a IA escrever a partir dele, não do nome do cliente.
