@@ -315,7 +315,7 @@ describe("melhor copy: escrever a mais e o Jev escolher (sem laço)", () => {
   it("o plano ordena os estilos pelo resultado real (grátis, sem IA) e guarda o porquê", () => {
     const d = corpoDe(indexAds, "desempenhoDosEstilos");
     expect(d).not.toMatch(/chamarTexto|jevPerguntar/);
-    expect(d).toMatch(/from\("ads_creative_daily"\)/);
+    expect(d).toMatch(/from\("ads_creative_daily_leitura"\)/);
     expect(d).toMatch(/eq\("estrutura->>nicho", nichoId\)/);
     const g = corpoDe(indexAds, "planoGerar");
     expect(g).toMatch(/rankearEstilos\(\{/);

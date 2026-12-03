@@ -43,6 +43,8 @@ export type CampanhaDoBoletim = {
   objective?: string | null;
   start_time?: string | null;
   stop_time?: string | null;
+  leitura_confirmada?: boolean | null;
+  ativa_confirmada?: boolean | null;
   dias: DiaDaCampanha[];
 };
 export type ContaDoBoletim = {
@@ -74,7 +76,8 @@ const num = (v: unknown) => {
 };
 export const reais = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-const ativa = (c: CampanhaDoBoletim) => String(c.effective_status ?? "").toUpperCase() === "ACTIVE";
+/** Só vale como ativa com leitura confirmada (ads_campaigns_leitura.ativa_confirmada). Sem o campo, não confirma. */
+const ativa = (c: CampanhaDoBoletim) => c.ativa_confirmada === true && String(c.effective_status ?? "").toUpperCase() === "ACTIVE";
 
 function metricas(c: CampanhaDoBoletim, de: string, ate: string) {
   const linhas: Diaria[] = (c.dias ?? [])

@@ -323,7 +323,7 @@ function fatos(extra: Partial<FatosDoBoletim> = {}): FatosDoBoletim {
     hoje: "2026-10-27",
     boletins_hoje: [],
     campanhas: [{
-      client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-boa", nome: "VERZELO | Direct | boa", effective_status: "ACTIVE",
+      client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-boa", nome: "VERZELO | Direct | boa", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: true,
       start_time: "2026-09-01T00:00:00Z", stop_time: null,
       dias: dias(1, 30, () => ({ spend: 10, actions: conversa(1) })),
     }],
@@ -351,13 +351,13 @@ describe("boletim mínimo: só exceções, sem duplicar", () => {
         // Média do cliente: R$ 10 por conversa.
         ...fatos().campanhas,
         // Custo por resultado 7 dias = R$ 50 (mais de 2x a média do cliente, ~R$ 19,50).
-        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-cara", nome: "Cara", effective_status: "ACTIVE", start_time: "2026-09-01T00:00:00Z", dias: dias(1, 7, () => ({ spend: 50, actions: conversa(1) })) },
+        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-cara", nome: "Cara", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: true, start_time: "2026-09-01T00:00:00Z", dias: dias(1, 7, () => ({ spend: 50, actions: conversa(1) })) },
         // R$ 60 sem resultado desde a última conversa.
-        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-seca", nome: "Seca | WhatsApp", effective_status: "ACTIVE", start_time: "2026-09-01T00:00:00Z", dias: [...dias(5, 5, () => ({ spend: 5, actions: conversa(1) })), ...dias(1, 4, () => ({ spend: 15 }))] },
+        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-seca", nome: "Seca | WhatsApp", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: true, start_time: "2026-09-01T00:00:00Z", dias: [...dias(5, 5, () => ({ spend: 5, actions: conversa(1) })), ...dias(1, 4, () => ({ spend: 15 }))] },
         // Ativa, sem gasto há 4 dias.
-        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-parada", nome: "Parada", effective_status: "ACTIVE", start_time: "2026-09-01T00:00:00Z", dias: dias(5, 10, () => ({ spend: 4 })) },
+        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-parada", nome: "Parada", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: true, start_time: "2026-09-01T00:00:00Z", dias: dias(5, 10, () => ({ spend: 4 })) },
         // Termina amanhã.
-        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-fim", nome: "Fim", effective_status: "ACTIVE", start_time: "2026-09-01T00:00:00Z", stop_time: "2026-10-28T23:00:00Z", dias: dias(1, 3, () => ({ spend: 1 })) },
+        { client_id: CLIENTE, cliente: "Verzelo", campaign_id: "c-fim", nome: "Fim", effective_status: "ACTIVE", leitura_confirmada: true, ativa_confirmada: true, start_time: "2026-09-01T00:00:00Z", stop_time: "2026-10-28T23:00:00Z", dias: dias(1, 3, () => ({ spend: 1 })) },
       ],
       contas: [{ client_id: CLIENTE, cliente: "Verzelo", saldo_disponivel: 50, is_prepay_account: true }],
     });
@@ -371,6 +371,13 @@ describe("boletim mínimo: só exceções, sem duplicar", () => {
     expect(g.alertas.every((a) => ["info", "atencao", "critico"].includes(a.nivel))).toBe(true);
     expect(g.alertas[0].nivel).toBe("critico");
     expect(g.por_cliente).toEqual([expect.objectContaining({ client_id: CLIENTE })]);
+  });
+
+  it("campanha sem confirmação não entra nos avisos de ativa nem na contagem", () => {
+    const f = fatos();
+    const c = { ...f.campanhas[0], ativa_confirmada: false, dias: [] };
+    expect(excecoesDoDia({ ...f, campanhas: [c] }, AGORA)).toEqual([]);
+    expect((boletimMinimo({ ...f, campanhas: [c] }, AGORA) as Gravado).resumo).toContain("0 campanhas ativas");
   });
 
   it("o cron grava pelo ads_boletim_registrar (um aviso) às 9h15 dos dias úteis", () => {

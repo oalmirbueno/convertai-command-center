@@ -2244,7 +2244,7 @@ export default function AdminExperience({ cycleReview = false }: { cycleReview?:
     // Campanhas: o que a semana investiu e trouxe, em linguagem simples.
     const adsDoCliente = (adsWeekRows || []).filter((row: any) => row.client_id === client.id);
     const campanhasNoAr = (adsCampaignList || []).filter(
-      (c: any) => c.client_id === client.id && adsStatusLabel(c.status, c.effective_status).noAr,
+      (c: any) => c.client_id === client.id && adsStatusLabel(c.status, c.effective_status, c.stop_time, undefined, c.ativa_confirmada === true).noAr,
     ).length;
     let anuncios: GroupMessageContext["anuncios"] = null;
     if (adsDoCliente.length > 0 || campanhasNoAr > 0) {

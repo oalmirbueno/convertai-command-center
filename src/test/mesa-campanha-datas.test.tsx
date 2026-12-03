@@ -431,7 +431,7 @@ describe("agente da campanha mais agêntico", () => {
     expect(planejar).toContain("situacaoDaCampanhaParaOAgente(servico, c, pecas)");
     expect(planejar).toContain("blocoDaLinhaDoTempo(");
     const situacao = fonte.slice(fonte.indexOf("async function situacaoDaCampanhaParaOAgente("), fonte.indexOf("/** Acha a mensagem da ação planejada"));
-    expect(situacao).toContain('from("ads_campaign_daily")');
+    expect(situacao).toContain('from("ads_campaign_daily_leitura")');
     expect(situacao).toContain("Trilha escolhida");
   });
 });

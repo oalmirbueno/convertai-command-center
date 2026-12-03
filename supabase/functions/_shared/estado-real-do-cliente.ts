@@ -237,8 +237,8 @@ export async function lerEstadoReal(db: BancoDoEstado, clientId: string, opcoes:
       .eq("client_id", clientId).is("archived_at", null).in("production_status", ["production", "ready"]).order("updated_at", { ascending: false }))),
     seguro("campanhas da Mesa", () => db.from("mesa_campanhas").select("id, nome, status, objetivo, pedido, periodo_inicio, periodo_fim, briefing, atualizado_em")
       .eq("client_id", clientId).gte("atualizado_em", desde90).order("atualizado_em", { ascending: false })),
-    seguro("campanhas de anúncio", () => db.from("ads_campaigns").select("name, status, effective_status, objective, daily_budget").eq("client_id", clientId)),
-    seguro("anúncios por dia", () => todas(() => db.from("ads_campaign_daily").select("campaign_id, campaign_name, objective, day, spend, impressions, clicks, link_clicks, frequency, actions, action_values")
+    seguro("campanhas de anúncio", () => db.from("ads_campaigns_leitura").select("name, status, effective_status, objective, daily_budget, ativa_confirmada").eq("client_id", clientId)),
+    seguro("anúncios por dia", () => todas(() => db.from("ads_campaign_daily_leitura").select("campaign_id, campaign_name, objective, day, spend, impressions, clicks, link_clicks, frequency, actions, action_values")
       .eq("client_id", clientId).gte("day", desde60).order("day", { ascending: false }))),
     seguro("vendas", () => db.from("ads_sales").select("sold_at, quantity, value, campaign_name").eq("client_id", clientId).gte("sold_at", desde60)),
     seguro("rotina do tráfego", () => db.from("ads_rotina_acoes").select("criado_em, tipo, estado, resumo, porque, desfeita_em")
@@ -420,7 +420,7 @@ export async function lerEstadoReal(db: BancoDoEstado, clientId: string, opcoes:
       objetivo: txt(c.objetivo), pedido: txt(c.pedido), briefing: c.briefing ?? null,
     })).slice(0, 10),
     pago: {
-      campanhasNoAr: campAds.filter((c) => txt(c.effective_status || c.status).toUpperCase() === "ACTIVE")
+      campanhasNoAr: campAds.filter((c) => c.ativa_confirmada === true)
         .map((c) => ({ nome: txt(c.name), objetivo: txt(c.objective), orcamentoDia: c.daily_budget == null ? null : num(c.daily_budget) })),
       campanhasCadastradas: campAds.length,
       ...somas,

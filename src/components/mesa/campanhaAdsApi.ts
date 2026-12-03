@@ -16,6 +16,8 @@ export interface CampanhaDeAds {
   effective_status: string | null;
   objective: string | null;
   updated_at: string | null;
+  /** O banco confirma que está ativa agora (ads_campaigns_leitura). */
+  ativa_confirmada?: boolean | null;
 }
 
 export interface DiaDoAds {
@@ -43,8 +45,8 @@ const ACOES_DE_LEAD = ["onsite_conversion.lead_grouped", "offsite_conversion.fb_
 
 export async function lerCampanhasDeAds(clientId: string): Promise<CampanhaDeAds[]> {
   const { data, error } = await (supabase as any)
-    .from("ads_campaigns")
-    .select("campaign_id, name, effective_status, objective, updated_at")
+    .from("ads_campaigns_leitura")
+    .select("campaign_id, name, effective_status, objective, updated_at, ativa_confirmada")
     .eq("client_id", clientId)
     .order("updated_at", { ascending: false })
     .limit(100);
@@ -55,7 +57,7 @@ export async function lerCampanhasDeAds(clientId: string): Promise<CampanhaDeAds
 export async function lerDiasDoAds(clientId: string, campaignId: string, dias = 30): Promise<DiaDoAds[]> {
   const desde = new Date(Date.now() - dias * 86_400_000).toISOString().slice(0, 10);
   const { data, error } = await (supabase as any)
-    .from("ads_campaign_daily")
+    .from("ads_campaign_daily_leitura")
     .select("day, spend, actions, captured_at")
     .eq("client_id", clientId)
     .eq("campaign_id", campaignId)

@@ -126,7 +126,7 @@ Deno.serve(async (req) => {
       db.from("editorial_posts").select("title, production_status, primary_file_id, editorial_publications(status, scheduled_at, published_at)").eq("client_id", clientId).is("archived_at", null).order("created_at", { ascending: false }).limit(40),
       db.from("cycle_rituals").select("ritual_key, source").eq("client_id", clientId).eq("week_start", weekStart),
       db.from("social_metrics_weekly").select("external_account_id, week_start, reach, followers, total_interactions").eq("client_id", clientId).gte("week_start", desde28).order("week_start", { ascending: false }),
-      db.from("ads_campaign_daily").select("campaign_name, day, spend, actions, action_values").eq("client_id", clientId).gte("day", desde14dia),
+      db.from("ads_campaign_daily_leitura").select("campaign_name, day, spend, actions, action_values").eq("client_id", clientId).gte("day", desde14dia),
       db.from("ads_sales").select("sold_at, platform, campaign_name, channel, quantity, value, source").eq("client_id", clientId).gte("sold_at", desde14dia).order("sold_at", { ascending: false }),
     ]);
 

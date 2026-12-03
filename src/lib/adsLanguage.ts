@@ -200,9 +200,12 @@ export function statusLabel(
   /** Fim programado (stop_time). 26/10: ACTIVE com fim no passado é campanha terminada (status desatualizado na Meta). */
   fim?: string | null,
   agora: number = Date.now(),
+  /** ativa_confirmada da leitura: false = o ACTIVE visto não está confirmado agora. */
+  confirmada?: boolean | null,
 ): { label: string; tone: StatusTone; noAr: boolean } {
   const real = String(effectiveStatus || status || "").toUpperCase();
   if (real === "ACTIVE" && campanhaTerminou(fim, agora)) return { label: "Terminada", tone: "encerrada", noAr: false };
+  if (real === "ACTIVE" && confirmada === false) return { label: "Sem confirmação", tone: "atencao", noAr: false };
   if (real === "ACTIVE") return { label: "No ar", tone: "ativa", noAr: true };
   if (real === "PAUSED" || real === "ADSET_PAUSED" || real === "CAMPAIGN_PAUSED") {
     return { label: "Pausada", tone: "pausada", noAr: false };

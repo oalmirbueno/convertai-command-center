@@ -33,42 +33,54 @@ export const CADENCIA_DA_COLETA = 'Números da conta e das campanhas a cada ~10 
 const ATRASO_MAXIMO_MS = 40 * 60 * 1000;
 
 export async function coletaDasContas(clientId?: string) {
-  let qa = db()
-    .from('external_accounts')
-    .select('id, client_id, external_id, display_name')
-    .eq('platform', 'meta_ads')
-    .eq('status', 'active')
-    .limit(READ_LIMITS.maxPageSize);
-  if (clientId) qa = qa.eq('client_id', clientId);
-  const { data: contasData, error } = await qa;
-  if (error) throw new Error(error.message);
-  const contas = (contasData || []) as Array<Record<string, unknown>>;
-  if (!contas.length) return { cadencia: CADENCIA_DA_COLETA, contas: [], alguma_atrasada: false };
+  // O estado de cada conta vem pronto do banco (ads_contas_leitura), a mesma fonte do painel.
+  const lerContas = (ligada: boolean) => {
+    let q = db()
+      .from('ads_contas_leitura')
+      .select('external_account_id, client_id, external_id, display_name, estado, ultima_coleta_em, ultima_tentativa_em');
+    q = ligada ? q.neq('estado', 'coleta_desligada') : q.eq('estado', 'coleta_desligada');
+    if (clientId) q = q.eq('client_id', clientId);
+    return q.limit(READ_LIMITS.maxPageSize);
+  };
+  const [ligadas, desligadas] = await Promise.all([lerContas(true), lerContas(false)]);
+  if (ligadas.error) throw new Error(ligadas.error.message);
+  if (desligadas.error) throw new Error(desligadas.error.message);
+  const contas = (ligadas.data || []) as Array<Record<string, unknown>>;
+  // Conta desligada fica numa lista à parte: ela não é coletada, mas o aviso precisa existir.
+  const contas_desligadas = ((desligadas.data || []) as Array<Record<string, unknown>>).map((c) => ({
+    client_id: c.client_id,
+    estado: c.estado,
+    coletado_em: c.ultima_coleta_em ?? null,
+  }));
+  if (!contas.length) return { cadencia: CADENCIA_DA_COLETA, contas: [], alguma_atrasada: false, contas_desligadas };
   const { data: fotos, error: erroFotos } = await db()
     .from('ads_account_snapshot')
-    .select('external_account_id, coletado_em, tentado_em, erro, saldo_disponivel, currency, account_status')
-    .in('external_account_id', contas.map((c) => String(c.id)));
+    .select('external_account_id, client_id, erro, saldo_disponivel, currency, account_status')
+    .in('external_account_id', contas.map((c) => String(c.external_account_id)));
   if (erroFotos) throw new Error(erroFotos.message);
-  const porConta = new Map(((fotos || []) as Array<Record<string, unknown>>).map((f) => [String(f.external_account_id), f]));
+  const chaveDaFoto = (l: Record<string, unknown>) => `${l.client_id}:${l.external_account_id}`;
+  const porConta = new Map(((fotos || []) as Array<Record<string, unknown>>).map((f) => [chaveDaFoto(f), f]));
   const agora = Date.now();
   const lista = contas.map((c) => {
-    const f = porConta.get(String(c.id)) ?? {};
-    const coletadoEm = (f.coletado_em as string | null) ?? null;
+    const f = porConta.get(chaveDaFoto(c)) ?? {};
+    const coletadoEm = (c.ultima_coleta_em as string | null) ?? null;
     const atrasada = !coletadoEm || agora - new Date(coletadoEm).getTime() > ATRASO_MAXIMO_MS;
     return {
       client_id: c.client_id,
       conta: c.external_id,
       nome: c.display_name ?? null,
+      estado: c.estado,
       coletado_em: coletadoEm,
+      tentado_em: c.ultima_tentativa_em ?? null,
       atrasada,
-      // Erro só vale como atual quando a coleta está atrasada; senão é de uma tentativa antiga já superada.
-      erro: atrasada ? ((f.erro as string | null) ?? null) : null,
+      // O coletor limpa o erro quando a conta volta a ser lida: erro gravado é erro atual.
+      erro: atrasada || c.estado === 'leitura_recusada' ? ((f.erro as string | null) ?? null) : null,
       saldo_disponivel: f.saldo_disponivel ?? null,
       moeda: f.currency ?? null,
       account_status: f.account_status ?? null,
     };
   });
-  return { cadencia: CADENCIA_DA_COLETA, contas: lista, alguma_atrasada: lista.some((c) => c.atrasada) };
+  return { cadencia: CADENCIA_DA_COLETA, contas: lista, alguma_atrasada: lista.some((c) => c.atrasada), contas_desligadas };
 }
 
 /**
@@ -161,9 +173,9 @@ export async function listSocialPosts(opts: { client_id?: string; limit?: number
 /** Campanhas do Meta Ads: situação atual, objetivo e verba configurada. */
 export async function listAdsCampaigns(opts: { client_id?: string; only_active?: boolean }) {
   let qb = db()
-    .from('ads_campaigns')
+    .from('ads_campaigns_leitura')
     .select(
-      'client_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at',
+      'client_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at, leitura_estado, leitura_ultima_em, leitura_confirmada, ativa_confirmada',
     )
     .order('updated_at', { ascending: false })
     .limit(READ_LIMITS.maxPageSize);
@@ -172,9 +184,10 @@ export async function listAdsCampaigns(opts: { client_id?: string; only_active?:
     if (!isUuid(opts.client_id)) throw new Error('client_id must be a UUID');
     qb = qb.eq('client_id', opts.client_id);
   }
-  // A situação que vale é a efetiva: campanha marcada como ativa pode estar
-  // parada pela Meta por verba, conta ou reprovação.
-  if (opts.only_active) qb = qb.eq('effective_status', 'ACTIVE');
+  // Ativa = status efetivo ACTIVE, sem fim passado, com a conta ligada e lida há
+  // pouco (regra única em ads_campaigns_leitura, antes do limite). Sem
+  // only_active, o último status visto continua na lista.
+  if (opts.only_active) qb = qb.eq('ativa_confirmada', true);
 
   const { data, error } = await qb;
   if (error) throw new Error(error.message);
@@ -195,7 +208,7 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
   desde.setUTCDate(desde.getUTCDate() - (dias - 1));
 
   let qb = db()
-    .from('ads_campaign_daily')
+    .from('ads_campaign_daily_leitura')
     .select(
       'client_id, campaign_id, campaign_name, objective, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions, cost_per_action, action_values',
     )
@@ -237,7 +250,7 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
   };
   const vendasPorCampanha = new Map<string, { registered: number; revenue: number }>();
   for (const v of vendas) {
-    const chave = String(v.campaign_id ?? '');
+    const chave = `${v.client_id}:${v.campaign_id ?? ''}`;
     const atual = vendasPorCampanha.get(chave) ?? { registered: 0, revenue: 0 };
     atual.registered += Math.max(1, numero(v.quantity));
     atual.revenue += numero(v.value);
@@ -246,14 +259,17 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
 
   const porCampanha = new Map<string, Array<Record<string, unknown>>>();
   for (const linha of linhas) {
-    const chave = String(linha.campaign_id);
+    // Cliente + campanha, o mesmo par da venda manual: ela não diz a conta, então não é atribuída a uma.
+    const chave = `${linha.client_id}:${linha.campaign_id}`;
     const lista = porCampanha.get(chave) || [];
     lista.push(linha);
     porCampanha.set(chave, lista);
   }
 
-  const resumo = [...porCampanha.entries()]
-    .map(([campaignId, lista]) => {
+  let receitaRastreada = 0;
+  const resumo = [...porCampanha.values()]
+    .map((lista) => {
+      const campaignId = String(lista[0].campaign_id);
       let investido = 0;
       let exibicoes = 0;
       let cliquesNoLink = 0;
@@ -279,8 +295,10 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
         }
       }
 
+      receitaRastreada += valorRastreado;
       return {
         campaign_id: campaignId,
+        client_id: lista[0].client_id ?? null,
         campaign_name: lista.find((l) => l.campaign_name)?.campaign_name ?? null,
         objective: lista.find((l) => l.objective)?.objective ?? null,
         days: lista.length,
@@ -294,7 +312,7 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
         // Vendas: registradas a mão no painel + rastreadas pela plataforma
         // (pixel). É o número que paga o anúncio; otimize por ele.
         sales: (() => {
-          const manuais = vendasPorCampanha.get(campaignId) ?? { registered: 0, revenue: 0 };
+          const manuais = vendasPorCampanha.get(`${lista[0].client_id}:${campaignId}`) ?? { registered: 0, revenue: 0 };
           const total = manuais.registered + comprasRastreadas;
           return {
             registered: manuais.registered,
@@ -310,8 +328,7 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
 
   const vendasRegistradas = vendas.reduce((t, v) => t + Math.max(1, numero(v.quantity)), 0);
   const vendasRastreadas = resumo.reduce((t, c) => t + c.sales.tracked, 0);
-  const receita = vendas.reduce((t, v) => t + numero(v.value), 0)
-    + resumo.reduce((t, c) => t + (c.sales.revenue - (vendasPorCampanha.get(c.campaign_id)?.revenue ?? 0)), 0);
+  const receita = vendas.reduce((t, v) => t + numero(v.value), 0) + receitaRastreada;
   const porCanal = new Map<string, number>();
   for (const v of vendas) porCanal.set(String(v.channel ?? 'outro'), (porCanal.get(String(v.channel ?? 'outro')) ?? 0) + Math.max(1, numero(v.quantity)));
   const gastoTotal = Number(resumo.reduce((soma, campanha) => soma + campanha.spend, 0).toFixed(2));
@@ -375,17 +392,17 @@ export async function listAdsCreatives(opts: {
   const desdeIso = desde.toISOString().slice(0, 10);
 
   let fichas = db()
-    .from('ads_creatives')
+    .from('ads_creatives_leitura')
     .select(
-      'client_id, ad_id, ad_name, campaign_id, creative_id, thumbnail_url, image_url, video_id, titulo, corpo, status, effective_status, updated_at',
+      'client_id, external_account_id, ad_id, ad_name, campaign_id, creative_id, thumbnail_url, image_url, video_id, titulo, corpo, status, effective_status, updated_at',
     )
     .order('updated_at', { ascending: false })
     .limit(READ_LIMITS.maxPageSize);
 
   let numeros = db()
-    .from('ads_creative_daily')
+    .from('ads_creative_daily_leitura')
     .select(
-      'client_id, ad_id, ad_name, campaign_id, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions',
+      'client_id, external_account_id, ad_id, ad_name, campaign_id, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions',
     )
     .gte('day', desdeIso)
     .order('day', { ascending: false })
@@ -404,16 +421,17 @@ export async function listAdsCreatives(opts: {
   if (e1) throw new Error(e1.message);
   if (e2) throw new Error(e2.message);
 
+  const chaveDaPeca = (l: Record<string, unknown>) => `${l.client_id}:${l.external_account_id}:${l.ad_id}`;
   const dias_por_peca = new Map<string, Array<Record<string, unknown>>>();
   for (const linha of (diaData || []) as Array<Record<string, unknown>>) {
-    const chave = String(linha.ad_id);
+    const chave = chaveDaPeca(linha);
     const lista = dias_por_peca.get(chave);
     if (lista) lista.push(linha);
     else dias_por_peca.set(chave, [linha]);
   }
 
   const pecas = ((fichaData || []) as Array<Record<string, unknown>>).map((f) => {
-    const seus = dias_por_peca.get(String(f.ad_id)) ?? [];
+    const seus = dias_por_peca.get(chaveDaPeca(f)) ?? [];
     const gasto = soma(seus, 'spend');
     const impressoes = soma(seus, 'impressions');
     const cliques = soma(seus, 'clicks');

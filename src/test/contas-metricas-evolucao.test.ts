@@ -273,7 +273,7 @@ function bancoFalso(tabelas: Record<string, unknown[]>, opcoes: { semColunasNova
       };
       q.range = () => q;
       q.then = (ok: any, erro: any) => {
-        if (opcoes.semColunasNovas && tabela === "ads_creative_daily" && colunas.indexOf("optimization_goal") >= 0) {
+        if (opcoes.semColunasNovas && tabela === "ads_creative_daily_leitura" && colunas.indexOf("optimization_goal") >= 0) {
           return Promise.resolve({ data: null, error: { code: "42703", message: "column ads_creative_daily.adset_id does not exist" } }).then(ok, erro);
         }
         if (opcoes.semColunasNovas && tabela === "ads_account_snapshot") {
@@ -288,11 +288,11 @@ function bancoFalso(tabelas: Record<string, unknown[]>, opcoes: { semColunasNova
 
 describe("desempenho do cliente: orgânico e anúncios juntos", () => {
   const tabelas = {
-    ads_creative_daily: [
+    ads_creative_daily_leitura: [
       { ad_id: "a1", campaign_id: "c1", day: "2026-09-20", spend: 30, impressions: 3000, reach: 2000, clicks: 50, link_clicks: 30, frequency: 1.5, actions: [acao("landing_page_view", 15)] },
     ],
-    ads_creatives: [{ ad_id: "a1", ad_name: "Peça 1", campaign_id: "c1", thumbnail_url: "https://meta.test/t.jpg", image_url: null, video_id: null, updated_at: "2026-09-25T10:00:00Z" }],
-    ads_campaigns: [{ campaign_id: "c1", name: "Tráfego", objective: "OUTCOME_TRAFFIC" }],
+    ads_creatives_leitura: [{ ad_id: "a1", ad_name: "Peça 1", campaign_id: "c1", thumbnail_url: "https://meta.test/t.jpg", image_url: null, video_id: null, updated_at: "2026-09-25T10:00:00Z" }],
+    ads_campaigns_leitura: [{ campaign_id: "c1", name: "Tráfego", objective: "OUTCOME_TRAFFIC" }],
     external_accounts: [{ id: "ig1", handle: "@cliente", display_name: "Cliente", status: "active" }],
     social_metrics_weekly: [
       { external_account_id: "ig1", week_start: "2026-09-08", followers: 100, reach: 500, total_interactions: 20, profile_views: 5, accounts_engaged: 4 },
@@ -320,7 +320,7 @@ describe("desempenho do cliente: orgânico e anúncios juntos", () => {
     const banco = bancoFalso(tabelas, { semColunasNovas: true });
     const d = await lerDesempenhoDoCliente(banco, "cli", { inicio: "2026-09-12", fim: "2026-09-25", dias: 14 });
     expect(d.anuncios.totais.gasto).toBe(30);
-    const diarias = banco.pedidos.filter((p) => p.tabela === "ads_creative_daily").map((p) => p.colunas);
+    const diarias = banco.pedidos.filter((p) => p.tabela === "ads_creative_daily_leitura").map((p) => p.colunas);
     expect(diarias.some((c) => c.indexOf("optimization_goal") >= 0)).toBe(true);
     expect(diarias.some((c) => c.indexOf("optimization_goal") < 0)).toBe(true);
   });

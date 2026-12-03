@@ -34,8 +34,8 @@ const tabelas = {
     { external_account_id: conta, week_start: "2026-10-05", week_end: "2026-10-11", captured_at: "2026-10-12T03:16:00Z", followers: 350, media_count: 30, reach: 4234, profile_views: 103, accounts_engaged: 44, total_interactions: 56 },
     { external_account_id: conta, week_start: "2026-09-28", week_end: "2026-10-04", captured_at: "2026-10-05T03:16:00Z", followers: 315, media_count: 28, reach: 4854, profile_views: 132, accounts_engaged: 50, total_interactions: 73 },
   ],
-  ads_campaigns: [{ name: "MLF | IG DIRECT | QUARTO 01", status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_ENGAGEMENT", daily_budget: 15 }],
-  ads_campaign_daily: [
+  ads_campaigns_leitura: [{ name: "MLF | IG DIRECT | QUARTO 01", ativa_confirmada: true, status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_ENGAGEMENT", daily_budget: 15 }],
+  ads_campaign_daily_leitura: [
     { campaign_id: "k1", campaign_name: "MLF | IG DIRECT | QUARTO 01", objective: "OUTCOME_ENGAGEMENT", day: "2026-10-18", spend: "80", impressions: 3000, clicks: 90, actions: conversa(8) },
     { campaign_id: "k1", campaign_name: "MLF | IG DIRECT | QUARTO 01", objective: "OUTCOME_ENGAGEMENT", day: "2026-10-14", spend: "78", impressions: 2800, clicks: 70, actions: conversa(5) },
     { campaign_id: "k1", campaign_name: "MLF | IG DIRECT | QUARTO 01", objective: "OUTCOME_ENGAGEMENT", day: "2026-10-08", spend: "189", impressions: 7000, clicks: 150, actions: conversa(9) },
@@ -67,7 +67,7 @@ describe("estado real traz os números atuais do Instagram e dos anúncios", () 
   it("campanha de engajamento mostra o resultado pelo objetivo e o custo por resultado", async () => {
     const e = await lerEstadoReal(bancoFalso({
       ...tabelas,
-      ads_campaign_daily: [{ campaign_id: "k2", campaign_name: "Alcance do perfil", objective: "OUTCOME_ENGAGEMENT", day: "2026-10-17", spend: "40", impressions: 4000, clicks: 30, actions: [{ action_type: "post_engagement", value: "200" }] }],
+      ads_campaign_daily_leitura: [{ campaign_id: "k2", campaign_name: "Alcance do perfil", objective: "OUTCOME_ENGAGEMENT", day: "2026-10-17", spend: "40", impressions: 4000, clicks: 30, actions: [{ action_type: "post_engagement", value: "200" }] }],
     }), "c1", { agora });
     const txt = estadoRealComoTexto(e, { ritual: "prova_movimento" });
     expect(txt).toContain("R$ 40 investidos, 0 contatos; resultado pelo objetivo: 200 engajamentos (custo por resultado R$ 0,20); 4.000 impressões e 30 cliques.");

@@ -214,7 +214,7 @@ describe("rituais anteriores lidos do banco", () => {
         { external_account_id: "a", week_start: "2026-09-15", followers: 1200, reach: 3000, total_interactions: 90 },
         { external_account_id: "a", week_start: "2026-09-08", followers: 1150, reach: 2500, total_interactions: 80 },
       ],
-      ads_campaign_daily: new Error("sem permissão"),
+      ads_campaign_daily_leitura: new Error("sem permissão"),
       ads_sales: [],
       tasks: [{ title: "Legenda do reels", due_date: "2026-09-20" }],
       agente_memoria: [{ id: "a1", agente: "geral", area: "geral", categoria: "evitar", texto: "Nunca usar fundo preto", ativa: true, criado_em: "2026-09-01T00:00:00Z" }],

@@ -26,7 +26,9 @@ export type EstadoDeEntrega =
   | "reprovado"
   | "com_problema"
   | "encerrado"
-  | "conta_travada";
+  | "conta_travada"
+  /** Só na coleta: o último status visto é ativo, mas o banco não confirma agora. */
+  | "sem_confirmacao";
 
 export type Entrega = { estado: EstadoDeEntrega; rotulo: string; motivo: string | null };
 
@@ -89,6 +91,8 @@ export type CampanhaLida = {
   orcamento_total_brl: number | null;
   fim: string | null;
   problemas: string[];
+  /** Só na coleta (ads_campaigns_leitura). Ao vivo fica ausente: vale a resposta da Meta. */
+  ativa_confirmada?: boolean;
 };
 
 export type ConjuntoLido = {
@@ -329,6 +333,12 @@ export function hojeDaMeta(bruto: unknown): Map<string, HojeDoNo> {
 const ATIVOS = ["ACTIVE"];
 const EM_ANALISE = ["PENDING_REVIEW", "IN_PROCESS", "PREAPPROVED"];
 
+/** A data final já chegou? Data vazia ou zerada da Meta não encerra nada. */
+function fimPassou(fim: string | null | undefined, agoraMs: number): boolean {
+  const d = dataDaMeta(fim);
+  return !!d && Date.parse(d.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")) <= agoraMs;
+}
+
 const dataCurta = (iso: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   return m ? `${m[3]}/${m[2]}` : iso;
@@ -342,7 +352,7 @@ const dataCurta = (iso: string) => {
  * árvore veio da coleta): aí só dá para dizer "ativo".
  */
 export function entregaDoNo(
-  n: { nivel: NivelDoGerenciador; status: string | null; efetivo: string | null; hojeImpressoes: number | null; filhosAtivos: number | null; fim: string | null; problemas: string[]; revisao: string[] },
+  n: { nivel: NivelDoGerenciador; status: string | null; efetivo: string | null; hojeImpressoes: number | null; filhosAtivos: number | null; fim: string | null; problemas: string[]; revisao: string[]; confirmada?: boolean },
   conta: { travada: boolean; motivo: string | null } | null,
   agoraMs: number,
 ): Entrega {
@@ -360,9 +370,8 @@ export function entregaDoNo(
   if (efetivo === "PAUSED") return { estado: "pausado", rotulo: "Pausado", motivo: null };
   if (ATIVOS.indexOf(efetivo) < 0) return { estado: "pausado", rotulo: efetivo ? efetivo.toLowerCase().replace(/_/g, " ") : "Sem status", motivo: null };
   // Ativo daqui para baixo.
-  const fimQueVale = dataDaMeta(n.fim);
-  const fim = fimQueVale ? Date.parse(fimQueVale.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")) : NaN;
-  if (Number.isFinite(fim) && fim < agoraMs) return { estado: "encerrado", rotulo: "Terminou", motivo: `A data final passou (${dataCurta(n.fim as string)}).` };
+  if (fimPassou(n.fim, agoraMs)) return { estado: "encerrado", rotulo: "Terminou", motivo: `A data final passou (${dataCurta(n.fim as string)}).` };
+  if (n.confirmada === false) return { estado: "sem_confirmacao", rotulo: "Não confirmado", motivo: "O último status visto é ativo, mas a coleta não confirma isso agora." };
   if (conta && conta.travada) return { estado: "conta_travada", rotulo: "Não entrega", motivo: conta.motivo || "A conta de anúncios está travada na Meta." };
   if (n.filhosAtivos === 0) {
     return { estado: "ativo_sem_entrega", rotulo: "Ativo, sem entrega", motivo: n.nivel === "campanha" ? "Nenhum conjunto ativo nesta campanha." : "Nenhum anúncio ativo neste conjunto." };
@@ -380,7 +389,7 @@ export function entregaDoNo(
 
 // ------------------------------------------------------------------ árvore
 
-const ORDEM_DA_ENTREGA: EstadoDeEntrega[] = ["entregando", "ativo", "ativo_sem_entrega", "conta_travada", "com_problema", "reprovado", "em_analise", "pausado", "encerrado"];
+const ORDEM_DA_ENTREGA: EstadoDeEntrega[] = ["entregando", "ativo", "ativo_sem_entrega", "conta_travada", "com_problema", "reprovado", "em_analise", "sem_confirmacao", "pausado", "encerrado"];
 
 function ordenar(a: NoDoGerenciador, b: NoDoGerenciador) {
   const d = ORDEM_DA_ENTREGA.indexOf(a.entrega.estado) - ORDEM_DA_ENTREGA.indexOf(b.entrega.estado);
@@ -396,14 +405,18 @@ const somaHoje = (filhos: NoDoGerenciador[]): HojeDoNo | null => {
   return { gasto: Math.round(com.reduce((s, f) => s + (f.hoje as HojeDoNo).gasto, 0) * 100) / 100, impressoes: com.reduce((s, f) => s + (f.hoje as HojeDoNo).impressoes, 0) };
 };
 
-const ehAtivo = (n: { status: string | null; efetivo: string | null }) => (n.efetivo || n.status || "").toUpperCase() === "ACTIVE";
+/** Conta como ativo: status ACTIVE, dentro do prazo e, na coleta, confirmado. */
+const ehAtivo = (n: NoDoGerenciador) =>
+  (n.efetivo || n.status || "").toUpperCase() === "ACTIVE" && n.entrega.estado !== "encerrado" && n.entrega.estado !== "sem_confirmacao";
 
 /**
  * Monta a árvore campanha, conjunto e anúncio de uma conta. `hoje` null =
  * sem leitura de hoje (entrega fica "ativo", sem afirmar que entrega). As
  * métricas do período vêm por id (campanha, conjunto e anúncio).
+ * `reservadas` são as campanhas desta conta que o painel não mostra: elas e
+ * tudo o que está dentro delas ficam fora da árvore e, por isso, dos totais.
  */
-export function montarArvore(e: {
+export function montarArvore(tudo: {
   conta: string;
   situacao: SituacaoDaConta | null;
   campanhas: CampanhaLida[];
@@ -413,7 +426,20 @@ export function montarArvore(e: {
   metricas: { campanha: Map<string, MetricasDoNo>; conjunto: Map<string, MetricasDoNo>; anuncio: Map<string, MetricasDoNo> };
   marcas: Map<string, MarcaDoNo>;
   agoraMs: number;
+  reservadas?: ReadonlySet<string>;
 }): { campanhas: NoDoGerenciador[]; sem_pai: number } {
+  const reservada = (id: string | null | undefined) => !!id && !!tudo.reservadas && tudo.reservadas.has(id);
+  const conjuntosFora = new Set(tudo.conjuntos.filter((c) => reservada(c.campaign_id)).map((c) => c.id));
+  const e = {
+    ...tudo,
+    campanhas: tudo.campanhas.filter((c) => !reservada(c.id)),
+    conjuntos: tudo.conjuntos.filter((c) => !conjuntosFora.has(c.id)),
+    anuncios: tudo.anuncios.filter((a) => !reservada(a.campaign_id) && !(a.adset_id && conjuntosFora.has(a.adset_id))),
+  };
+  const campanhaPorId = new Map(e.campanhas.map((c) => [c.id, c]));
+  const fimDoConjunto = new Map(e.conjuntos.map((c) => [c.id, c.fim]));
+  /** Terminou por cima: o primeiro fim já passado entre os pais, ou null. */
+  const fimDosPais = (...fins: (string | null | undefined)[]) => fins.find((f) => fimPassou(f, e.agoraMs)) ?? null;
   const conta = e.situacao ? { travada: e.situacao.travada, motivo: e.situacao.motivo } : null;
   const campanhaIds = new Set(e.campanhas.map((c) => c.id));
   const conjuntoDaCampanha = new Map(e.conjuntos.map((c) => [c.id, c.campaign_id]));
@@ -427,6 +453,7 @@ export function montarArvore(e: {
       semPai++;
       continue;
     }
+    const pai = campanhaPorId.get(campanha);
     const hoje = e.hoje ? e.hoje.get(a.id) ?? { gasto: 0, impressoes: 0 } : null;
     const no: NoDoGerenciador = {
       nivel: "anuncio",
@@ -437,7 +464,7 @@ export function montarArvore(e: {
       adset_id: conjunto,
       status: a.status,
       efetivo: a.efetivo,
-      entrega: entregaDoNo({ nivel: "anuncio", status: a.status, efetivo: a.efetivo, hojeImpressoes: hoje ? hoje.impressoes : null, filhosAtivos: null, fim: null, problemas: a.problemas, revisao: a.revisao }, conta, e.agoraMs),
+      entrega: entregaDoNo({ nivel: "anuncio", status: a.status, efetivo: a.efetivo, hojeImpressoes: hoje ? hoje.impressoes : null, filhosAtivos: null, fim: fimDosPais(pai?.fim, fimDoConjunto.get(conjunto)), problemas: a.problemas, revisao: a.revisao, confirmada: pai?.ativa_confirmada }, conta, e.agoraMs),
       objetivo: null,
       otimizacao: null,
       orcamento_diario_brl: null,
@@ -457,6 +484,7 @@ export function montarArvore(e: {
       semPai++;
       continue;
     }
+    const pai = campanhaPorId.get(c.campaign_id);
     const filhos = (anunciosPorConjunto.get(c.id) ?? []).sort(ordenar);
     const hoje = e.hoje ? somaHoje(filhos) ?? { gasto: 0, impressoes: 0 } : null;
     const no: NoDoGerenciador = {
@@ -468,7 +496,7 @@ export function montarArvore(e: {
       adset_id: c.id,
       status: c.status,
       efetivo: c.efetivo,
-      entrega: entregaDoNo({ nivel: "conjunto", status: c.status, efetivo: c.efetivo, hojeImpressoes: hoje ? hoje.impressoes : null, filhosAtivos: filhos.length ? filhos.filter(ehAtivo).length : null, fim: c.fim, problemas: c.problemas, revisao: [] }, conta, e.agoraMs),
+      entrega: entregaDoNo({ nivel: "conjunto", status: c.status, efetivo: c.efetivo, hojeImpressoes: hoje ? hoje.impressoes : null, filhosAtivos: filhos.length ? filhos.filter(ehAtivo).length : null, fim: fimDosPais(pai?.fim) ?? c.fim, problemas: c.problemas, revisao: [], confirmada: pai?.ativa_confirmada }, conta, e.agoraMs),
       objetivo: null,
       otimizacao: c.otimizacao,
       orcamento_diario_brl: c.orcamento_diario_brl,
@@ -494,7 +522,7 @@ export function montarArvore(e: {
       adset_id: null,
       status: c.status,
       efetivo: c.efetivo,
-      entrega: entregaDoNo({ nivel: "campanha", status: c.status, efetivo: c.efetivo, hojeImpressoes: hoje ? hoje.impressoes : null, filhosAtivos: filhos.length ? filhos.filter(ehAtivo).length : null, fim: c.fim, problemas: c.problemas, revisao: [] }, conta, e.agoraMs),
+      entrega: entregaDoNo({ nivel: "campanha", status: c.status, efetivo: c.efetivo, hojeImpressoes: hoje ? hoje.impressoes : null, filhosAtivos: filhos.length ? filhos.filter(ehAtivo).length : null, fim: c.fim, problemas: c.problemas, revisao: [], confirmada: c.ativa_confirmada }, conta, e.agoraMs),
       objetivo: c.objetivo,
       otimizacao: null,
       orcamento_diario_brl: c.orcamento_diario_brl,
@@ -508,6 +536,45 @@ export function montarArvore(e: {
     return no;
   }).sort(ordenar);
   return { campanhas, sem_pai: semPai };
+}
+
+// ------------------------------------------------------------------ regras de leitura
+
+/** Campanhas reservadas por id interno da conta (external_accounts.id). */
+export type RegrasDeLeitura = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** Agrupa por id interno da conta: a mesma campanha em outra conta não é afetada. */
+export function agruparRegras(linhas: { external_account_id: string; campaign_id: string }[]): RegrasDeLeitura {
+  const m = new Map<string, Set<string>>();
+  for (const r of linhas) {
+    const daConta = m.get(r.external_account_id) ?? new Set<string>();
+    daConta.add(String(r.campaign_id));
+    m.set(r.external_account_id, daConta);
+  }
+  return m;
+}
+
+/** A mesma lista dá sempre o mesmo texto, em qualquer ordem. Vai na chave da memória curta. */
+export function assinaturaDasRegras(regras: RegrasDeLeitura): string {
+  const pares: string[] = [];
+  regras.forEach((campanhas, conta) => campanhas.forEach((c) => pares.push(`${conta}/${c}`)));
+  return pares.sort().join(",");
+}
+
+/** As linhas de UMA conta sem as campanhas reservadas dela. */
+export function semReservadas<T extends Record<string, unknown>>(linhas: T[], reservadas: ReadonlySet<string> | undefined): T[] {
+  return reservadas ? linhas.filter((l) => !reservadas.has(String(l.campaign_id ?? ""))) : linhas;
+}
+
+/** O anúncio aberto é de campanha reservada? A conta da Meta vira o id interno pelos vínculos do cliente. */
+export function anuncioReservado(
+  bruto: Record<string, unknown>,
+  vinculos: { id: string; external_id: string | null }[],
+  regras: RegrasDeLeitura,
+): boolean {
+  const semAct = (v: unknown) => String(v ?? "").replace(/^act_/, "");
+  const conta = semAct(bruto.account_id);
+  return !!conta && vinculos.some((v) => semAct(v.external_id) === conta && !!regras.get(v.id)?.has(String(bruto.campaign_id ?? "")));
 }
 
 // ------------------------------------------------------------------ resumo e marcas

@@ -351,7 +351,7 @@ export function caminhoDosInsights(act: string, opcoes: {
   if (opcoes.quebra === "hora") p.push(`breakdowns=${QUEBRA_POR_HORA}`);
   if (opcoes.quebra === "dia") p.push("time_increment=1");
   if (opcoes.campanhas && opcoes.campanhas.length) {
-    p.push(`filtering=${encodeURIComponent(JSON.stringify([{ field: "campaign.id", operator: "IN", value: opcoes.campanhas.slice(0, 200) }]))}`);
+    p.push(`filtering=${encodeURIComponent(JSON.stringify([{ field: "campaign.id", operator: "IN", value: opcoes.campanhas.slice(0, MAX_CAMPANHAS_NO_FILTRO) }]))}`);
   }
   if (opcoes.depois) p.push(`after=${encodeURIComponent(opcoes.depois)}`);
   return `act_${String(act).replace(/^act_/, "")}/insights?${p.join("&")}`;
@@ -404,6 +404,18 @@ export function classificacaoDosConjuntos(linhasDeConjunto: Record<string, unkno
     m.set(id, { ...classificar(objective, otimizacao), gasto, campanha: txt(l.campaign_id), objective, otimizacao });
   }
   return m;
+}
+
+/** Quantas campanhas cabem no filtro de uma leitura de insights. */
+export const MAX_CAMPANHAS_NO_FILTRO = 200;
+
+/**
+ * As campanhas do total exato da conta: null = a conta inteira (sem objetivo e
+ * sem regra); lista = só elas; lista vazia = não há o que perguntar à Meta.
+ */
+export function campanhasDoTotal(classes: ReturnType<typeof classificacaoDosConjuntos>, objetivo: IdDoObjetivo | null, temRegra: boolean): string[] | null {
+  if (!objetivo && !temRegra) return null;
+  return [...new Set([...classes.values()].filter((x) => x.campanha && (!objetivo || x.objetivo === objetivo)).map((x) => String(x.campanha)))];
 }
 
 /** Classificação da campanha: a do conjunto com mais gasto (na falta, o objetivo da campanha). */

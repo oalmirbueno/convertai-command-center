@@ -200,7 +200,7 @@ describe("agente no lead (tela)", () => {
 
 describe("campanhas da Meta e a chave do Mercúrio (tela)", () => {
   it("liga a campanha da Meta pela busca e liga o Mercúrio", async () => {
-    mock.dados.ads_campaigns = [
+    mock.dados.ads_campaigns_leitura = [
       { campaign_id: "120", name: "Leads Aceleriq Outubro", effective_status: "ACTIVE", client_id: "c1" },
       { campaign_id: "121", name: "Black Friday Stop", effective_status: "PAUSED", client_id: "c2" },
     ];

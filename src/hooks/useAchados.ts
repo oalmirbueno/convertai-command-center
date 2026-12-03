@@ -179,7 +179,7 @@ export function useAchados({ clienteEmFoco = null, ativo = true, agora }: { clie
     ...VIVO,
     queryFn: async () => {
       const [diario, verbas] = await Promise.all([
-        ler(db.from("ads_campaign_daily").select("client_id, campaign_id, day, spend, actions").gte("day", seteDiasAtras)),
+        ler(db.from("ads_campaign_daily_leitura").select("client_id, campaign_id, day, spend, actions").gte("day", seteDiasAtras)),
         ler(db.from("ads_wallet").select("client_id, balance")),
       ]);
       return {

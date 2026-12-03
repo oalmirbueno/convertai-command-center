@@ -259,16 +259,16 @@ describe("/anuncios com leads do CRM e frescor", () => {
     mock.tabelas = {
       user_roles: [{ user_id: CLIENTE }],
       profiles: [{ id: CLIENTE, company_name: "Clínica Sintética", full_name: "Clínica", services: ["trafego"] }],
-      ads_campaign_daily: [
+      ads_campaign_daily_leitura: [
         {
           id: "d1", client_id: CLIENTE, external_account_id: "ea-1", captured_at: horasAtras(30), campaign_id: CAMPANHA, campaign_name: "Cadastros",
           objective: "OUTCOME_LEADS", day: dia(2), spend: "80", impressions: 4000, reach: 2000, clicks: 90, link_clicks: 70, ctr: "2", cpc: "1", cpm: "20",
           frequency: "1.5", actions: [{ action_type: "lead", value: "4" }], cost_per_action: null,
         },
       ],
-      ads_campaigns: [{ id: "k1", client_id: CLIENTE, external_account_id: "ea-1", campaign_id: CAMPANHA, name: "Cadastros", status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_LEADS", daily_budget: null, lifetime_budget: null, start_time: null, stop_time: null, updated_at: horasAtras(30) }],
-      ads_creatives: [{ ad_id: ANUNCIO, ad_name: "Criativo V1", campaign_id: CAMPANHA, thumbnail_url: null, image_url: null, video_id: null, titulo: null, corpo: null, status: "ACTIVE", effective_status: "ACTIVE" }],
-      ads_creative_daily: [{ ad_id: ANUNCIO, day: dia(2), spend: 80, impressions: 4000, reach: 2000, clicks: 90, link_clicks: 70 }],
+      ads_campaigns_leitura: [{ id: "k1", client_id: CLIENTE, external_account_id: "ea-1", campaign_id: CAMPANHA, name: "Cadastros", status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_LEADS", daily_budget: null, lifetime_budget: null, start_time: null, stop_time: null, updated_at: horasAtras(30) }],
+      ads_creatives_leitura: [{ ad_id: ANUNCIO, ad_name: "Criativo V1", campaign_id: CAMPANHA, thumbnail_url: null, image_url: null, video_id: null, titulo: null, corpo: null, status: "ACTIVE", effective_status: "ACTIVE" }],
+      ads_creative_daily_leitura: [{ ad_id: ANUNCIO, day: dia(2), spend: 80, impressions: 4000, reach: 2000, clicks: 90, link_clicks: 70 }],
       commercial_leads: [
         { ...lead({ id: "l1", name: "Ana Quente", stage: "proposta", origem_clique: { utm_source: "meta", utm_content: ANUNCIO } }), archived_at: null },
         { ...lead({ id: "l2", name: "Bruno Novo", origem_clique: { ad_id: ANUNCIO, campaign_id: CAMPANHA } }), archived_at: null },

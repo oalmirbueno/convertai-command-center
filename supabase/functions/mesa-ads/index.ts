@@ -285,6 +285,11 @@ import {
   type ProjetoParaRelatorio,
   qualidadeDaMeta,
   videoDaMeta,
+  agruparRegras,
+  anuncioReservado,
+  assinaturaDasRegras,
+  type RegrasDeLeitura,
+  semReservadas,
 } from "./gerenciador.ts";
 import { leituraGravadaRecente } from "./guarda-do-gerenciador.ts";
 import { montarRelatorioDeAnuncios, type MetricasParaRelatorio } from "./relatorio-ads.ts";
@@ -383,6 +388,7 @@ import {
   CAMPOS_DO_TEMPO,
   CAMPOS_DOS_INSIGHTS,
   caminhoDosInsights,
+  campanhasDoTotal,
   type Classificacao,
   classificacaoDosConjuntos,
   classificar,
@@ -394,6 +400,7 @@ import {
   itemDaLinha,
   type ItemDaMetrica,
   linhasDaColeta,
+  MAX_CAMPANHAS_NO_FILTRO,
   melhorHorario,
   METRICAS,
   NIVEIS,
@@ -1219,7 +1226,7 @@ async function lerDiarias(
   if (opcoes.adIds && opcoes.adIds.length === 0) return [];
   const saida: Diaria[] = [];
   for (let pagina = 0; pagina < 30; pagina++) {
-    let q = servico.from("ads_creative_daily").select(COLUNAS_DIARIA).eq("client_id", clientId);
+    let q = servico.from("ads_creative_daily_leitura").select(COLUNAS_DIARIA).eq("client_id", clientId);
     if (opcoes.adIds && !filtrarNoCodigo) q = q.in("ad_id", opcoes.adIds);
     if (opcoes.desde) q = q.gte("day", opcoes.desde);
     if (opcoes.ate) q = q.lte("day", opcoes.ate);
@@ -1263,7 +1270,7 @@ type AnuncioMeta = {
 /** comRaw: traz o anúncio inteiro da Meta (copy, CTA, destino); pesado, só quando a ação precisa. */
 async function lerAnunciosDoCliente(servico: SupabaseClient, clientId: string, comRaw = false): Promise<AnuncioMeta[]> {
   const { data, error } = await servico
-    .from("ads_creatives")
+    .from("ads_creatives_leitura")
     .select(`ad_id, ad_name, titulo, corpo, destino, effective_status, image_url, thumbnail_url, video_id, campaign_id, updated_at${comRaw ? ", raw" : ""}`)
     .eq("client_id", clientId)
     .order("updated_at", { ascending: false })
@@ -2814,7 +2821,7 @@ async function desempenhoDosEstilos(servico: SupabaseClient, clientId: string, n
       if (alvo.length) {
         const linhas: (Diaria & { client_id: string })[] = [];
         for (let pagina = 0; pagina < 3; pagina++) {
-          const { data, error } = await servico.from("ads_creative_daily").select(`client_id, ${COLUNAS_DIARIA}`)
+          const { data, error } = await servico.from("ads_creative_daily_leitura").select(`client_id, ${COLUNAS_DIARIA}`)
             .in("ad_id", [...new Set(alvo.map((c) => c.ad_id))]).gte("day", desde).order("day").range(pagina * 1000, pagina * 1000 + 999);
           if (error) break;
           const lote = (data ?? []) as (Diaria & { client_id: string })[];
@@ -5637,7 +5644,7 @@ async function lerContaAoVivo(servico: SupabaseClient, clientId: string, diasBru
   const antesInicio = somarDias(inicio, -periodo.dias);
   const [contas, campanhasQ, anuncios, diariasBrutas, anterioresBrutas, briefing, refsQ, saldos, ligadosQ] = await Promise.all([
     servico.from("external_accounts").select("id, status").eq("client_id", clientId).eq("platform", "meta_ads"),
-    servico.from("ads_campaigns").select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, updated_at").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(300),
+    servico.from("ads_campaigns_leitura").select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, updated_at, leitura_estado, ativa_confirmada").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(300),
     lerAnunciosDoCliente(servico, clientId, false),
     lerDiariasAds(servico, clientId, inicio, fim).catch((e) => { registrarFalha("mesa-ads: lerDiariasAds falhou", e); throw new ErroHttp(503, "metricas_indisponiveis", "Não foi possível ler as métricas dos anúncios."); }),
     lerDiariasAds(servico, clientId, antesInicio, antesFim).catch((e) => (registrarFalha("mesa-ads: lerDiariasAds falhou", e), [] as LinhaDiariaAds[])),
@@ -5649,7 +5656,7 @@ async function lerContaAoVivo(servico: SupabaseClient, clientId: string, diasBru
   ]);
   if (campanhasQ.error) throw new ErroHttp(503, "campanhas_indisponiveis", "Não foi possível ler as campanhas do cliente.");
   const diarias = diariasBrutas as unknown as Diaria[];
-  const campanhasLidas = (campanhasQ.data as { campaign_id: string; name: string | null; effective_status: string | null; objective: string | null; daily_budget: number | string | null; lifetime_budget: number | string | null; updated_at: string | null }[] | null) ?? [];
+  const campanhasLidas = (campanhasQ.data as { campaign_id: string; name: string | null; effective_status: string | null; objective: string | null; daily_budget: number | string | null; lifetime_budget: number | string | null; updated_at: string | null; leitura_estado?: string | null; ativa_confirmada?: boolean | null }[] | null) ?? [];
   const refs = (refsQ.data as { id: string; ad_id: string; storage_path: string | null }[] | null) ?? [];
   const refPorAd = new Map(refs.map((r) => [r.ad_id, r]));
   const conectada = ((contas.data as unknown[] | null) ?? []).length > 0 || anuncios.length > 0 || campanhasLidas.length > 0;
@@ -5690,6 +5697,8 @@ async function lerContaAoVivo(servico: SupabaseClient, clientId: string, diasBru
       campaign_id: id,
       nome: c?.name ?? null,
       status: c?.effective_status ?? null,
+      leitura_estado: c?.leitura_estado ?? null,
+      ativa_confirmada: c?.ativa_confirmada === true,
       objetivo: c?.objective ?? null,
       orcamento_diario: c?.daily_budget != null ? Number(c.daily_budget) : null,
       orcamento_total: c?.lifetime_budget != null ? Number(c.lifetime_budget) : null,
@@ -6772,7 +6781,7 @@ async function vinculosAutomaticos(servico: SupabaseClient, chamador: Chamador, 
     lerDiarias(servico, clientId, { desde }),
     servico.from("ads_criativos").select("id, nome, copy, criado_em, ad_id, plano_id, angulo_id, trabalho_id, formato, status").eq("client_id", clientId).order("criado_em", { ascending: false }).limit(300),
     servico.from("ads_planos").select("id, nome, angulos").eq("client_id", clientId).limit(100),
-    servico.from("ads_campaigns").select("campaign_id, name").eq("client_id", clientId).limit(300),
+    servico.from("ads_campaigns_leitura").select("campaign_id, name").eq("client_id", clientId).limit(300),
     lerDecisoesDeVinculo(servico, clientId),
     servico.from("ads_referencias").select("ad_id, storage_path").eq("client_id", clientId).not("ad_id", "is", null),
   ]);
@@ -9492,7 +9501,7 @@ async function memoriaMontada(servico: SupabaseClient, clientId: string, e: {
     preenchidas: e.memoria.preenchidas,
     financas: e.memoria.financas,
     mapa: {
-      campanhas_ativas: e.conta.campanhas.filter((c) => c.status === "ACTIVE").slice(0, 8).map((c) => `${c.nome ?? c.campaign_id}${c.orcamento_diario !== null ? ` (verba diária ${reais(c.orcamento_diario)})` : ""}`),
+      campanhas_ativas: e.conta.campanhas.filter((c) => c.ativa_confirmada).slice(0, 8).map((c) => `${c.nome ?? c.campaign_id}${c.orcamento_diario !== null ? ` (verba diária ${reais(c.orcamento_diario)})` : ""}`),
       pausados_recentes: anuncios.filter((a) => a.status !== "ACTIVE" && a.metricas.gasto > 0).slice(0, 6).map((a) => a.nome ?? "anúncio"),
       feito_recente: e.feito.slice(0, 6).map((f) => `${f.quando.slice(0, 10)}: ${f.resumo}`),
       ofertas_arquivadas: ((ofertasQ.data as { nome: string | null }[] | null) ?? []).map((o) => o.nome ?? "oferta").filter(Boolean),
@@ -9571,7 +9580,7 @@ async function coletaDaConta(servico: SupabaseClient, clientId: string): Promise
   const desde = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
   const [ultimaQ, acoesQ] = await Promise.all([
     servico.from("ads_creative_daily").select("captured_at").eq("client_id", clientId).order("captured_at", { ascending: false }).limit(1),
-    servico.from("ads_creative_daily").select("actions").eq("client_id", clientId).gte("day", desde).limit(400),
+    servico.from("ads_creative_daily_leitura").select("actions").eq("client_id", clientId).gte("day", desde).limit(400),
   ]);
   const ultima = ((ultimaQ.data as { captured_at: string }[] | null) ?? [])[0]?.captured_at ?? null;
   const tipos = new Set<string>();
@@ -10126,9 +10135,11 @@ async function estruturaDaColeta(
   motivo: string,
 ): Promise<EstruturaDaConta> {
   const [campQ, adsQ] = await Promise.all([
-    servico.from("ads_campaigns").select("campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, stop_time").eq("client_id", clientId).eq("external_account_id", externa.id).limit(300),
-    servico.from("ads_creatives").select("ad_id, ad_name, campaign_id, adset_id, adset_name, status, effective_status").eq("client_id", clientId).eq("external_account_id", externa.id).limit(800),
+    servico.from("ads_campaigns_leitura").select("campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, stop_time, ativa_confirmada").eq("client_id", clientId).eq("external_account_id", externa.id).limit(300),
+    servico.from("ads_creatives_leitura").select("ad_id, ad_name, campaign_id, adset_id, adset_name, status, effective_status").eq("client_id", clientId).eq("external_account_id", externa.id).limit(800),
   ]);
+  // Erro de banco nunca vira lista vazia: a tela precisa saber que não houve leitura.
+  if (campQ.error || adsQ.error) throw new ErroHttp(503, "coleta_indisponivel", "Não foi possível ler a coleta desta conta agora. Tente de novo em instantes.");
   const reais = (v: unknown) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) || Number(v) <= 0 ? null : Number(v));
   const ID = /^[0-9]{3,30}$/;
   const campanhas: CampanhaLida[] = ((campQ.data as Record<string, unknown>[] | null) ?? []).filter((c) => ID.test(String(c.campaign_id ?? ""))).map((c) => ({
@@ -10141,6 +10152,7 @@ async function estruturaDaColeta(
     orcamento_total_brl: reais(c.lifetime_budget),
     fim: dataDaMeta(c.stop_time),
     problemas: [],
+    ativa_confirmada: c.ativa_confirmada === true,
   }));
   const ads = ((adsQ.data as Record<string, unknown>[] | null) ?? []).filter((a) => ID.test(String(a.ad_id ?? "")));
   const anuncios: AnuncioLido[] = ads.map((a) => ({
@@ -10193,12 +10205,12 @@ async function estruturaDaColeta(
 async function metricasDoGerenciador(servico: SupabaseClient, clientId: string, periodo: { inicio: string; fim: string }, paisDoAnuncio: Map<string, { campanha: string | null; conjunto: string | null }>) {
   const [diarias, campQ] = await Promise.all([
     lerDiariasAds(servico, clientId, periodo.inicio, periodo.fim).catch((e) => (registrarFalha("mesa-ads: lerDiariasAds falhou", e), null)),
-    servico.from("ads_campaigns").select("campaign_id, objective, updated_at").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(500),
+    servico.from("ads_campaigns_leitura").select("campaign_id, objective, updated_at").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(500),
   ]);
   const campanhasLidas = (campQ.data as { campaign_id: string; objective: string | null; updated_at: string | null }[] | null) ?? [];
   const sincronizadoEm = campanhasLidas.length ? campanhasLidas[0].updated_at : null;
   const vazio = { campanha: new Map<string, MetricasDoNo>(), conjunto: new Map<string, MetricasDoNo>(), anuncio: new Map<string, MetricasDoNo>() };
-  if (!diarias) return { metricas: vazio, sincronizadoEm, lidas: false };
+  if (!diarias || campQ.error) return { metricas: vazio, sincronizadoEm, lidas: false };
   const objetivos = new Map(campanhasLidas.map((c) => [c.campaign_id, c.objective]));
   const tipos = tiposPorAnuncio(diarias, objetivos);
   const grupos = { campanha: new Map<string, LinhaDiariaAds[]>(), conjunto: new Map<string, LinhaDiariaAds[]>(), anuncio: new Map<string, LinhaDiariaAds[]>() };
@@ -10225,6 +10237,13 @@ async function metricasDoGerenciador(servico: SupabaseClient, clientId: string, 
   return { metricas: { campanha: calcular(grupos.campanha), conjunto: calcular(grupos.conjunto), anuncio: calcular(grupos.anuncio) }, sincronizadoEm, lidas: true };
 }
 
+/** As regras de leitura ativas do cliente. Sem elas nada pode ser mostrado: avisa a falha em vez de mostrar dado sem filtro. */
+async function regrasDeLeitura(servico: SupabaseClient, clientId: string): Promise<RegrasDeLeitura> {
+  const { data, error } = await servico.from("ads_regras_de_leitura").select("external_account_id, campaign_id").eq("client_id", clientId).eq("ativa", true);
+  if (error) throw new ErroHttp(503, "regras_de_leitura_indisponiveis", "Não foi possível ler as regras de leitura dos anúncios agora. Tente de novo em instantes.");
+  return agruparRegras((data as { external_account_id: string; campaign_id: string }[] | null) ?? []);
+}
+
 /** A leitura inteira do gerenciador de um cliente (sem gravar). */
 /** Teto da leitura ao vivo de uma conta: passou, cai na coleta do painel (com o aviso) e responde. */
 const TETO_DA_LEITURA_AO_VIVO_MS = 20_000;
@@ -10234,13 +10253,15 @@ async function lerGerenciador(servico: SupabaseClient, clientId: string, periodo
   // Frente AD (teste real 28/09): o tempo de cada etapa vai na resposta, para medir onde está a demora.
   const tempos: Record<string, number> = {};
   const marcar = (etapa: string, desde: number) => { tempos[etapa] = Date.now() - desde; };
-  const [extQ, acesso, fotosQ, marcasQ] = await Promise.all([
+  const [extQ, acesso, fotosQ, marcasQ, reservadas] = await Promise.all([
     servico.from("external_accounts").select("id, platform, external_id, display_name, status").eq("client_id", clientId).in("platform", PLATAFORMAS_DE_ANUNCIO.map((p) => p.plataforma)),
     acessoDeGestao(servico, clientId).catch((e) => (registrarFalha("mesa-ads: acessoDeGestao falhou", e), null)),
     servico.from("ads_account_snapshot").select("external_account_id, account_status, balance, amount_spent, currency, coletado_em").eq("client_id", clientId),
     servico.from("ads_rotina_acoes").select("id, origem, tipo, estado, alvo, resumo, criado_em, desfazer, prova").eq("client_id", clientId)
       .gte("criado_em", new Date(agoraMs - 7 * 86400_000).toISOString()).order("criado_em", { ascending: false }).limit(150),
+    regrasDeLeitura(servico, clientId),
   ]);
+  if (extQ.error) throw new ErroHttp(503, "contas_indisponiveis", "Não foi possível ler as contas de anúncios agora. Tente de novo em instantes.");
   const externas = ((extQ.data as { id: string; platform: string; external_id: string | null; display_name: string | null; status: string | null }[] | null) ?? [])
     .filter((x) => x.status !== "inactive" && x.status !== "disconnected");
   const metas = externas.filter((x) => x.platform === "meta_ads" && /^(act_)?[0-9]{3,30}$/.test(String(x.external_id ?? "")))
@@ -10284,10 +10305,11 @@ async function lerGerenciador(servico: SupabaseClient, clientId: string, periodo
   const contas: ContaNoGerenciador[] = [];
   let campanhas: NoDoGerenciador[] = [];
   let semPai = 0;
-  for (const e of estruturas) {
+  for (const [i, e] of estruturas.entries()) {
     contas.push(e.conta);
     avisos.push(...e.avisos);
-    const arvore = montarArvore({ conta: e.conta.id, situacao: e.conta.situacao, campanhas: e.campanhas, conjuntos: e.conjuntos, anuncios: e.anuncios, hoje: e.hoje, metricas: m.metricas, marcas, agoraMs });
+    // estruturas sai de metas, na mesma ordem.
+    const arvore = montarArvore({ conta: e.conta.id, situacao: e.conta.situacao, campanhas: e.campanhas, conjuntos: e.conjuntos, anuncios: e.anuncios, hoje: e.hoje, metricas: m.metricas, marcas, agoraMs, reservadas: reservadas.get(metas[i].id) });
     campanhas = campanhas.concat(arvore.campanhas);
     semPai += arvore.sem_pai;
   }
@@ -10420,8 +10442,8 @@ const OBJETIVO_VALIDO = (v: unknown): IdDoObjetivo | null => (objetivoDe(String(
 /** Nomes da coleta (campanha e anúncio) para a leitura sem Meta. */
 async function nomesDaColeta(servico: SupabaseClient, clientId: string) {
   const [c, a] = await Promise.all([
-    servico.from("ads_campaigns").select("campaign_id, name").eq("client_id", clientId).limit(500),
-    servico.from("ads_creatives").select("ad_id, ad_name").eq("client_id", clientId).limit(1500),
+    servico.from("ads_campaigns_leitura").select("campaign_id, name").eq("client_id", clientId).limit(500),
+    servico.from("ads_creatives_leitura").select("ad_id, ad_name").eq("client_id", clientId).limit(1500),
   ]);
   return {
     campanhas: new Map(((c.data as { campaign_id: string; name: string | null }[] | null) ?? []).map((x) => [String(x.campaign_id), String(x.name ?? "")])),
@@ -10429,7 +10451,7 @@ async function nomesDaColeta(servico: SupabaseClient, clientId: string) {
   };
 }
 
-async function lerMetricasDaConta(servico: SupabaseClient, clientId: string, periodo: { inicio: string; fim: string; dias: number }, nivel: NivelDaMetrica, objetivo: IdDoObjetivo | null) {
+async function lerMetricasDaConta(servico: SupabaseClient, clientId: string, periodo: { inicio: string; fim: string; dias: number }, nivel: NivelDaMetrica, objetivo: IdDoObjetivo | null, regras: RegrasDeLeitura) {
   const [contas, acesso, diarias] = await Promise.all([
     contasMetaParaMetricas(servico, clientId),
     acessoDeGestao(servico, clientId).catch((e) => (registrarFalha("mesa-ads: acessoDeGestao falhou (métricas)", e), null)),
@@ -10442,26 +10464,32 @@ async function lerMetricasDaConta(servico: SupabaseClient, clientId: string, per
   const nivelLido: Record<string, unknown>[] = [];
   const totaisDasContas: Record<string, unknown>[] = [];
   const especificacoes: unknown[] = [];
+  // Com regra e lista cortada (ou grande demais para o filtro), o total sairia pela metade: fica sem alcance.
+  let alcanceIncompleto = false;
   if (grafo && contas.length) {
     try {
       await comTetoDaMeta(Promise.all(contas.map(async (c) => {
+        const reservadas = regras.get(c.id);
         const base = { inicio: periodo.inicio, fim: periodo.fim };
         const [conj, doNivel, specs] = await Promise.all([
           insightsDaMeta(grafo, c.act, { ...base, nivel: "conjunto" }, CAMPOS_DOS_INSIGHTS),
           nivel === "campanha" || nivel === "anuncio" ? insightsDaMeta(grafo, c.act, { ...base, nivel }, CAMPOS_DOS_INSIGHTS) : Promise.resolve(null),
-          grafo.ler(`act_${c.act}/adsets?limit=300`, "id,attribution_spec").catch(() => null),
+          grafo.ler(`act_${c.act}/adsets?limit=300`, "id,campaign_id,attribution_spec").catch(() => null),
         ]);
         if (conj.cortada || (doNivel && doNivel.cortada)) avisos.push("A Meta mandou muitas linhas: a lista pode ter vindo cortada.");
-        conjuntosLidos.push(...conj.linhas);
-        if (doNivel) nivelLido.push(...doNivel.linhas);
-        for (const s of paginaDosInsights(specs).linhas) if (Array.isArray(s.attribution_spec)) especificacoes.push(s.attribution_spec);
-        // O total exato (alcance não soma entre linhas): a conta inteira, ou só as campanhas do objetivo.
-        const classes = classificacaoDosConjuntos(conj.linhas);
-        const campanhasDoObjetivo = objetivo
-          ? [...new Set([...classes.values()].filter((x) => x.objetivo === objetivo && x.campanha).map((x) => String(x.campanha)))]
-          : null;
-        if (campanhasDoObjetivo && !campanhasDoObjetivo.length) return;
-        const total = await insightsDaMeta(grafo, c.act, { ...base, nivel: "conta", campanhas: campanhasDoObjetivo }, CAMPOS_DOS_INSIGHTS);
+        // As campanhas reservadas DESTA conta saem antes de classificar, somar, ordenar e cortar.
+        const linhasDosConjuntos = semReservadas(conj.linhas, reservadas);
+        conjuntosLidos.push(...linhasDosConjuntos);
+        if (doNivel) nivelLido.push(...semReservadas(doNivel.linhas, reservadas));
+        for (const s of semReservadas(paginaDosInsights(specs).linhas, reservadas)) if (Array.isArray(s.attribution_spec)) especificacoes.push(s.attribution_spec);
+        // O total exato (alcance não soma entre linhas): a conta inteira, ou só as campanhas permitidas (objetivo e regra).
+        const campanhas = campanhasDoTotal(classificacaoDosConjuntos(linhasDosConjuntos), objetivo, !!reservadas);
+        if (campanhas && reservadas && (conj.cortada || campanhas.length > MAX_CAMPANHAS_NO_FILTRO)) {
+          alcanceIncompleto = true;
+          return;
+        }
+        if (campanhas && !campanhas.length) return;
+        const total = await insightsDaMeta(grafo, c.act, { ...base, nivel: "conta", campanhas }, CAMPOS_DOS_INSIGHTS);
         totaisDasContas.push(...total.linhas);
       })), TETO_DAS_METRICAS_MS, "A Meta");
     } catch (e) {
@@ -10491,7 +10519,7 @@ async function lerMetricasDaConta(servico: SupabaseClient, clientId: string, per
   const objetivos = totaisPorObjetivo(conjuntos);
   const doObjetivo = (i: ItemDaMetrica) => !objetivo || i.objetivo === objetivo;
   const base = conjuntos.filter(doObjetivo);
-  const alcanceExato = totaisDasContas.length ? totaisDasContas.reduce((s, l) => s + (Number(l.reach) || 0), 0) : null;
+  const alcanceExato = totaisDasContas.length && !alcanceIncompleto ? totaisDasContas.reduce((s, l) => s + (Number(l.reach) || 0), 0) : null;
   const total = somarNumeros(base.map((i) => ({ numeros: i.numeros, resultado: i.resultado })), alcanceExato);
   const itens = (nivel === "conjunto" ? conjuntos : nivel === "conta" ? [] : nivelLido.map((l) => itemDaLinha(nivel, l, classes)).filter((i): i is ItemDaMetrica => !!i))
     .filter(doObjetivo)
@@ -10547,13 +10575,15 @@ async function metricasMeta(servico: SupabaseClient, chamador: Chamador, corpo: 
   const periodo = periodoDoPedido({ dias: corpo.dias, inicio: corpo.inicio, fim: corpo.fim }, DIAS_CONTA, 14, hojeSaoPaulo());
   const nivel = NIVEL_VALIDO(corpo.nivel);
   const objetivo = OBJETIVO_VALIDO(corpo.objetivo);
-  const chave = `m:${clientId}:${periodo.inicio}:${periodo.fim}:${nivel}:${objetivo ?? ""}`;
+  // As regras são lidas antes da memória curta e entram na chave: ligar ou desligar uma regra vale na hora.
+  const regras = await regrasDeLeitura(servico, clientId);
+  const chave = `m:${clientId}:${periodo.inicio}:${periodo.fim}:${nivel}:${objetivo ?? ""}:${assinaturaDasRegras(regras)}`;
   if (corpo.ao_vivo === true) leiturasDasMetricas.esquecer(`m:${clientId}:`);
-  const r = await leiturasDasMetricas.obter(chave, () => lerMetricasDaConta(servico, clientId, periodo, nivel, objetivo) as unknown as Promise<Record<string, unknown>>);
+  const r = await leiturasDasMetricas.obter(chave, () => lerMetricasDaConta(servico, clientId, periodo, nivel, objetivo, regras) as unknown as Promise<Record<string, unknown>>);
   return json({ ...r, custo_usd: 0 });
 }
 
-async function lerMetricasNoTempo(servico: SupabaseClient, clientId: string, periodo: { inicio: string; fim: string; dias: number }, objetivo: IdDoObjetivo | null, campanha: string | null) {
+async function lerMetricasNoTempo(servico: SupabaseClient, clientId: string, periodo: { inicio: string; fim: string; dias: number }, objetivo: IdDoObjetivo | null, campanha: string | null, regras: RegrasDeLeitura) {
   const [contas, acesso] = await Promise.all([
     contasMetaParaMetricas(servico, clientId),
     acessoDeGestao(servico, clientId).catch((e) => (registrarFalha("mesa-ads: acessoDeGestao falhou (horário)", e), null)),
@@ -10573,9 +10603,10 @@ async function lerMetricasNoTempo(servico: SupabaseClient, clientId: string, per
           insightsDaMeta(grafo, c.act, { ...base, quebra: "hora" }, CAMPOS_DO_TEMPO),
           insightsDaMeta(grafo, c.act, { ...base, quebra: "dia" }, CAMPOS_DO_TEMPO),
         ]);
-        conj.push(...a.linhas);
-        horas.push(...b.linhas);
-        dias.push(...d.linhas);
+        const reservadas = regras.get(c.id);
+        conj.push(...semReservadas(a.linhas, reservadas));
+        horas.push(...semReservadas(b.linhas, reservadas));
+        dias.push(...semReservadas(d.linhas, reservadas));
       })), TETO_DAS_METRICAS_MS, "A Meta");
     } catch (e) {
       registrarFalha("mesa-ads: leitura por horário na Meta falhou", e);
@@ -10627,9 +10658,10 @@ async function metricasPorHora(servico: SupabaseClient, chamador: Chamador, corp
   const periodo = periodoDoPedido({ dias: corpo.dias, inicio: corpo.inicio, fim: corpo.fim }, DIAS_CONTA, 14, hojeSaoPaulo());
   const objetivo = OBJETIVO_VALIDO(corpo.objetivo);
   const campanha = typeof corpo.campanha_id === "string" && /^[0-9]{3,30}$/.test(corpo.campanha_id) ? corpo.campanha_id : null;
-  const chave = `h:${clientId}:${periodo.inicio}:${periodo.fim}:${objetivo ?? ""}:${campanha ?? ""}`;
+  const regras = await regrasDeLeitura(servico, clientId);
+  const chave = `h:${clientId}:${periodo.inicio}:${periodo.fim}:${objetivo ?? ""}:${campanha ?? ""}:${assinaturaDasRegras(regras)}`;
   if (corpo.ao_vivo === true) leiturasDasMetricas.esquecer(`h:${clientId}:`);
-  const r = await leiturasDasMetricas.obter(chave, () => lerMetricasNoTempo(servico, clientId, periodo, objetivo, campanha) as unknown as Promise<Record<string, unknown>>);
+  const r = await leiturasDasMetricas.obter(chave, () => lerMetricasNoTempo(servico, clientId, periodo, objetivo, campanha, regras) as unknown as Promise<Record<string, unknown>>);
   return json({ ...r, custo_usd: 0 });
 }
 
@@ -10842,13 +10874,18 @@ async function gerenciadorAnuncio(servico: SupabaseClient, chamador: Chamador, c
   if (!/^[0-9]{3,30}$/.test(adId)) throw new ErroHttp(400, "anuncio_invalido", "Anúncio da Meta inválido.");
   const periodo = periodoDoPedido({ dias: corpo.dias, inicio: corpo.inicio, fim: corpo.fim }, DIAS_CONTA, 14, hojeSaoPaulo());
   const inicioDoPedido = Date.now();
-  const anuncio = await anunciosAbertos.obter(`${clientId}:${adId}:${periodo.inicio}:${periodo.fim}`, async () => {
-    const [acesso, contas, coletaQ] = await Promise.all([
+  const regras = await regrasDeLeitura(servico, clientId);
+  const anuncio = await anunciosAbertos.obter(`${clientId}:${adId}:${periodo.inicio}:${periodo.fim}:${assinaturaDasRegras(regras)}`, async () => {
+    const [acesso, contas, coletaQ, vinculosQ] = await Promise.all([
       acessoDeGestao(servico, clientId).catch((e) => (registrarFalha("mesa-ads: acessoDeGestao falhou", e), null)),
       contasMetaDoCliente(servico, clientId),
-      servico.from("ads_creatives").select("ad_id, ad_name, raw, titulo, corpo, destino, image_url, thumbnail_url, video_id").eq("client_id", clientId).eq("ad_id", adId)
+      servico.from("ads_creatives_leitura").select("ad_id, ad_name, raw, titulo, corpo, destino, image_url, thumbnail_url, video_id").eq("client_id", clientId).eq("ad_id", adId)
         .order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+      regras.size ? servico.from("external_accounts").select("id, external_id").eq("client_id", clientId).eq("platform", "meta_ads") : Promise.resolve(null),
     ]);
+    // Sem os vínculos não dá para saber se a regra vale para esta conta: não mostra.
+    if (vinculosQ && vinculosQ.error) throw new ErroHttp(503, "contas_indisponiveis", "Não foi possível ler as contas de anúncios agora. Tente de novo em instantes.");
+    const vinculos = (vinculosQ ? vinculosQ.data as { id: string; external_id: string | null }[] | null : null) ?? [];
     const coleta = (coletaQ.data ?? null) as Record<string, unknown> | null;
     const grafo = acesso ? acesso.grafo : null;
     let bruto: Record<string, unknown> | null = null;
@@ -10868,6 +10905,7 @@ async function gerenciadorAnuncio(servico: SupabaseClient, chamador: Chamador, c
     if (bruto) {
       const fora = foraDasContas(bruto, contas);
       if (fora) throw new ErroHttp(403, "anuncio_de_outra_conta", fora.replace(" Nada foi feito.", ""));
+      if (anuncioReservado(bruto, vinculos, regras)) throw new ErroHttp(404, "anuncio_nao_encontrado", "Este anúncio não está disponível nas leituras deste cliente.");
     } else if (!coleta) {
       throw new ErroHttp(404, "anuncio_nao_encontrado", "Não achei este anúncio na Meta nem na coleta do painel. Clique em Atualizar agora.");
     }

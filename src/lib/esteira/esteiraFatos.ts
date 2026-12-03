@@ -101,9 +101,9 @@ export async function lerFatosDaEsteira(
     db.from("editorial_posts").select("id, client_id, title, production_status, primary_file_id, default_caption, created_at, editorial_publications(status, scheduled_at, published_at)").in("client_id", ids).is("archived_at", null),
     db.from("projects").select("id, client_id, tasks(id, status, due_date, assigned_to, title, source, updated_at)").in("client_id", ids).is("deleted_at", null).is("tasks.deleted_at", null),
     db.from("projects").select("id, client_id, milestones(id, title, status, target_date)").in("client_id", ids).is("deleted_at", null).is("milestones.deleted_at", null),
-    db.from("ads_campaigns").select("id, campaign_id, client_id, external_account_id, name, effective_status, status").in("client_id", ids),
+    db.from("ads_campaigns_leitura").select("id, campaign_id, client_id, external_account_id, name, effective_status, status, ativa_confirmada").in("client_id", ids),
     db.from("ads_wallet").select("client_id, balance").in("client_id", ids),
-    db.from("ads_campaign_daily").select("client_id, campaign_id, campaign_name, day, spend, actions, action_values, frequency").in("client_id", ids).gte("day", desde14),
+    db.from("ads_campaign_daily_leitura").select("client_id, external_account_id, campaign_id, campaign_name, day, spend, actions, action_values, frequency").in("client_id", ids).gte("day", desde14),
     db.from("external_account_connections").select("client_id, provider, connection_status").in("client_id", ids),
     db.from("social_metrics_weekly").select("client_id, external_account_id, week_start, week_end, captured_at, reach, followers, total_interactions").in("client_id", ids).gte("week_start", desde5sem),
     db.from("briefings").select("client_id").in("client_id", ids).eq("submitted", true),
@@ -190,13 +190,14 @@ export async function lerFatosDaEsteira(
     const s = mapa.get(String(c.client_id));
     if (!s) continue;
     const idExterno = String(c.campaign_id ?? c.id);
-    const camp: CampanhaFato = { id: idExterno, nome: String(c.name ?? "Campanha"), ativa: String(c.effective_status ?? c.status ?? "").toUpperCase() === "ACTIVE", plataforma: plataformaDaConta.get(String(c.external_account_id)) ?? "meta_ads", diario: [] };
+    const camp: CampanhaFato = { id: idExterno, nome: String(c.name ?? "Campanha"), ativa: c.ativa_confirmada === true, plataforma: plataformaDaConta.get(String(c.external_account_id)) ?? "meta_ads", diario: [] };
     s.campanhas.push(camp);
-    campPorChave.set(`${c.client_id}:${idExterno}`, camp);
-    campPorChave.set(`${c.client_id}:nome:${camp.nome}`, camp);
+    // A conta entra na chave: campanha de mesmo id ou nome em outra conta não se mistura.
+    campPorChave.set(`${c.client_id}:${c.external_account_id}:${idExterno}`, camp);
+    campPorChave.set(`${c.client_id}:${c.external_account_id}:nome:${camp.nome}`, camp);
   }
   for (const d of (adsDiario.data ?? []) as Array<Record<string, any>>) {
-    const camp = campPorChave.get(`${d.client_id}:${d.campaign_id}`) ?? campPorChave.get(`${d.client_id}:nome:${d.campaign_name}`);
+    const camp = campPorChave.get(`${d.client_id}:${d.external_account_id}:${d.campaign_id}`) ?? campPorChave.get(`${d.client_id}:${d.external_account_id}:nome:${d.campaign_name}`);
     if (!camp) continue;
     camp.diario.push({ day: String(d.day), spend: num(d.spend), leads: contarLeads(d.actions), frequency: d.frequency == null ? null : num(d.frequency), compras: valorDaCompra(d.actions), valorCompras: valorDaCompra(d.action_values) });
   }

@@ -170,8 +170,8 @@ describe("estado real do cliente (leitor único no servidor)", () => {
     editorial_publications: [{ id: "e1", platform: "instagram", status: "published", published_at: "2026-09-25T15:00:00Z", editorial_posts: { title: "Reels do mouse" } }],
     editorial_posts: [],
     mesa_campanhas: [{ id: "mc1", nome: "Mouse em Giro", status: "gravada", objetivo: "consultas", periodo_inicio: "2026-09-24", periodo_fim: "2026-10-15", atualizado_em: "2026-09-24T00:00:00Z" }],
-    ads_campaigns: [{ name: "Conversas | WhatsApp", status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_ENGAGEMENT", daily_budget: 20 }],
-    ads_campaign_daily: [
+    ads_campaigns_leitura: [{ name: "Conversas | WhatsApp", ativa_confirmada: true, status: "ACTIVE", effective_status: "ACTIVE", objective: "OUTCOME_ENGAGEMENT", daily_budget: 20 }],
+    ads_campaign_daily_leitura:[
       { campaign_name: "Conversas | WhatsApp", day: "2026-09-26", spend: 70, actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: 7 }] },
       { campaign_name: "Conversas | WhatsApp", day: "2026-09-18", spend: 70, actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: 4 }] },
     ],
@@ -216,7 +216,7 @@ describe("estado real do cliente (leitor único no servidor)", () => {
   });
 
   it("fonte que falha vira aviso; tabela nova ainda não instalada não é erro", async () => {
-    const e = await lerEstadoReal(bancoFalso({ ...tabelas, ads_campaign_daily: new Error("sem permissão"), social_metas_seguidores: [] }), "c1", { agora });
+    const e = await lerEstadoReal(bancoFalso({ ...tabelas, ads_campaign_daily_leitura:new Error("sem permissão"), social_metas_seguidores: [] }), "c1", { agora });
     expect(e.avisos.some((a) => a.startsWith("anúncios por dia"))).toBe(true);
     expect(periodosDe(agora).mesAnterior.de).toBe("2026-07-31");
   });

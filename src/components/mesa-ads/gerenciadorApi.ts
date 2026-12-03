@@ -9,7 +9,7 @@ import { chamarAds } from "./adsApi";
 import { chaveDoPeriodo, corpoDoPeriodo, type PeriodoDaConsulta } from "./periodoDaConta";
 
 export type NivelNoGerenciador = "campanha" | "conjunto" | "anuncio";
-export type EstadoDaEntrega = "entregando" | "ativo_sem_entrega" | "ativo" | "pausado" | "em_analise" | "reprovado" | "com_problema" | "encerrado" | "conta_travada";
+export type EstadoDaEntrega = "entregando" | "ativo_sem_entrega" | "ativo" | "pausado" | "em_analise" | "reprovado" | "com_problema" | "encerrado" | "conta_travada" | "sem_confirmacao";
 export type FiltroDoGerenciador = "entregando" | "ativos" | "todos";
 
 export interface MetricasNoGerenciador {
@@ -113,7 +113,7 @@ const obj = (v: unknown): Record<string, any> => (v && typeof v === "object" && 
 const lista = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const txt = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || typeof v === "boolean" || !isFinite(Number(v)) ? null : Number(v));
-const ESTADOS: EstadoDaEntrega[] = ["entregando", "ativo_sem_entrega", "ativo", "pausado", "em_analise", "reprovado", "com_problema", "encerrado", "conta_travada"];
+const ESTADOS: EstadoDaEntrega[] = ["entregando", "ativo_sem_entrega", "ativo", "pausado", "em_analise", "reprovado", "com_problema", "encerrado", "conta_travada", "sem_confirmacao"];
 const NIVEIS: NivelNoGerenciador[] = ["campanha", "conjunto", "anuncio"];
 const ORIGENS = ["rotina", "agente", "equipe"];
 
@@ -231,7 +231,10 @@ export function normalizarGerenciador(bruto: unknown): LeituraDoGerenciador {
   };
 }
 
-const ehAtivo = (n: NoNoGerenciador) => (n.efetivo || n.status || "").toUpperCase() === "ACTIVE" || n.entrega.estado === "entregando";
+/** Terminado ou sem confirmação não é ativo, mesmo com o último status ACTIVE. */
+const ehAtivo = (n: NoNoGerenciador) =>
+  n.entrega.estado !== "encerrado" && n.entrega.estado !== "sem_confirmacao"
+  && ((n.efetivo || n.status || "").toUpperCase() === "ACTIVE" || n.entrega.estado === "entregando");
 
 /**
  * Filtro da árvore: "entregando" (só o que a Meta está entregando hoje), "ativos" (ligados, entregando
@@ -375,7 +378,7 @@ export function totalDaLista(nos: NoNoGerenciador[]): TotalDaLista {
   const comCliques = ms.filter((m) => m.cliques_link !== null);
   const cliques = comCliques.reduce((s, m) => s + (m.cliques_link || 0), 0);
   const impComCliques = comCliques.reduce((s, m) => s + m.impressoes, 0);
-  const ativos = nos.filter((n) => (n.efetivo || n.status || "").toUpperCase() === "ACTIVE" && n.orcamento_diario_brl !== null);
+  const ativos = nos.filter((n) => ehAtivo(n) && n.orcamento_diario_brl !== null);
   const comHoje = nos.filter((n) => n.hoje);
   return {
     quantos: nos.length,

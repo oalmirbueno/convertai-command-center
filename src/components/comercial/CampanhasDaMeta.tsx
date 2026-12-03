@@ -30,7 +30,7 @@ export default function CampanhasDaMeta({
   mercurioAtivo: boolean;
   aoMudarMercurio: (v: boolean) => void;
 }) {
-  const consulta = useQuery({ queryKey: ["comercial-campanhas-da-meta"], queryFn: listarCampanhasDaMeta, staleTime: 60_000 });
+  const consulta = useQuery({ queryKey: ["comercial-campanhas-da-meta"], queryFn: listarCampanhasDaMeta, staleTime: 60_000, refetchInterval: 60_000 });
   const [busca, setBusca] = useState("");
   const lista = consulta.data || [];
   const porId = useMemo(() => {

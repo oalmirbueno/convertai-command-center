@@ -234,11 +234,11 @@ describe("vínculo opcional com Ads", () => {
     expect(vinculo.briefing.oferta).toBe("30% no plano anual");
 
     const vinculada = { ...campanha, briefing: vinculo.briefing } as Campanha;
-    mock.tabelas.ads_campaign_daily = [
+    mock.tabelas.ads_campaign_daily_leitura = [
       { day: "2026-10-20", spend: 12.5, actions: [{ action_type: "onsite_conversion.lead_grouped", value: "3" }, { action_type: "lead", value: "3" }], captured_at: "2026-10-21T10:00:00Z" },
       { day: "2026-10-21", spend: 7.5, actions: [{ action_type: "lead", value: "2" }], captured_at: "2026-10-22T09:00:00Z" },
     ];
-    expect(numerosDoAds(mock.tabelas.ads_campaign_daily as any)).toEqual({ gasto: 20, leads: 5, dias: 2, lidoEm: "2026-10-22T09:00:00Z" });
+    expect(numerosDoAds(mock.tabelas.ads_campaign_daily_leitura as any)).toEqual({ gasto: 20, leads: 5, dias: 2, lidoEm: "2026-10-22T09:00:00Z" });
     montarComRota(h(CampanhaAds, { campanha: vinculada }));
     expect(await screen.findByText(/20,00 gastos · 5 leads/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Abrir na Mesa Ads" }).getAttribute("href")).toContain(`campanha_mesa=${CAMPANHA_ID}`);

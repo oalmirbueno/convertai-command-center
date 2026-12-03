@@ -25,6 +25,9 @@ export interface AdsCampaign {
   start_time: string | null;
   stop_time: string | null;
   updated_at: string;
+  /** Da view ads_campaigns_leitura: o banco confirma se está ativa agora. */
+  leitura_estado?: string | null;
+  ativa_confirmada?: boolean | null;
 }
 
 export interface AdsDaily extends AdsDailyRow {
@@ -41,9 +44,9 @@ export function useAdsCampaigns(clientId?: string) {
     queryKey: ["ads-campaigns", user?.id, clientId ?? "all"],
     queryFn: async () => {
       let query = (supabase as any)
-        .from("ads_campaigns")
+        .from("ads_campaigns_leitura")
         .select(
-          "id, client_id, external_account_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at",
+          "id, client_id, external_account_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at, leitura_estado, ativa_confirmada",
         )
         .order("updated_at", { ascending: false })
         .limit(500);
@@ -54,6 +57,8 @@ export function useAdsCampaigns(clientId?: string) {
     },
     enabled: !!user,
     staleTime: 60_000,
+    // Sem isto, "ativo" ficaria na tela depois de a confirmação vencer.
+    refetchInterval: 60_000,
   });
 }
 
@@ -71,7 +76,7 @@ export function useAdsDaily(clientId?: string, dias = 30) {
       const iso = `${desde.getFullYear()}-${String(desde.getMonth() + 1).padStart(2, "0")}-${String(desde.getDate()).padStart(2, "0")}`;
 
       let query = (supabase as any)
-        .from("ads_campaign_daily")
+        .from("ads_campaign_daily_leitura")
         .select("*")
         .gte("day", iso)
         .order("day", { ascending: false })
@@ -137,6 +142,7 @@ export async function collectAdsMetricsNow() {
 }
 
 export interface CriativoBruto {
+  external_account_id?: string | null;
   ad_id: string;
   ad_name: string | null;
   campaign_id: string | null;
@@ -167,15 +173,15 @@ export function useAdsCreatives(clientId?: string, dias = 30) {
       const desdeIso = desde.toISOString().slice(0, 10);
 
       let fichas = (supabase as any)
-        .from("ads_creatives")
+        .from("ads_creatives_leitura")
         .select(
-          "ad_id, ad_name, campaign_id, thumbnail_url, image_url, video_id, titulo, corpo, status, effective_status",
+          "external_account_id, ad_id, ad_name, campaign_id, thumbnail_url, image_url, video_id, titulo, corpo, status, effective_status",
         )
         .order("updated_at", { ascending: false })
         .limit(300);
       let numeros = (supabase as any)
-        .from("ads_creative_daily")
-        .select("ad_id, day, spend, impressions, reach, clicks, link_clicks")
+        .from("ads_creative_daily_leitura")
+        .select("external_account_id, ad_id, day, spend, impressions, reach, clicks, link_clicks")
         .gte("day", desdeIso)
         .limit(2000);
 
@@ -188,7 +194,7 @@ export function useAdsCreatives(clientId?: string, dias = 30) {
       // esta peça", que é a primeira pergunta de quem olha vinte artes
       // seguidas sem saber a qual frente cada uma pertence.
       let campanhas = (supabase as any)
-        .from("ads_campaigns")
+        .from("ads_campaigns_leitura")
         .select("campaign_id, name")
         .limit(500);
       if (clientId) campanhas = campanhas.eq("client_id", clientId);
@@ -201,15 +207,18 @@ export function useAdsCreatives(clientId?: string, dias = 30) {
       );
 
       const porPeca = new Map<string, any[]>();
+      // Conta + anúncio: o mesmo id em outra conta não se soma.
+      const chaveDaPeca = (l: { external_account_id?: string | null; ad_id: string }) => `${l.external_account_id}:${l.ad_id}`;
       for (const linha of (n.data || []) as any[]) {
-        const lista = porPeca.get(linha.ad_id);
+        const chave = chaveDaPeca(linha);
+        const lista = porPeca.get(chave);
         if (lista) lista.push(linha);
-        else porPeca.set(linha.ad_id, [linha]);
+        else porPeca.set(chave, [linha]);
       }
       const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 
       return ((f.data || []) as CriativoBruto[]).map((peca) => {
-        const seus = porPeca.get(peca.ad_id) ?? [];
+        const seus = porPeca.get(chaveDaPeca(peca)) ?? [];
         const gasto = seus.reduce((t, l) => t + num(l.spend), 0);
         const impressoes = seus.reduce((t, l) => t + num(l.impressions), 0);
         const cliques = seus.reduce((t, l) => t + num(l.clicks), 0);

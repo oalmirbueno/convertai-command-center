@@ -232,7 +232,7 @@ export async function lerContextoDoRitual(db: BancoDoRitual, clientId: string, o
     seguro("ciclo", () => db.from("cycle_rituals").select("week_start").eq("client_id", clientId).gte("week_start", new Date(agora.getTime() - 13 * 7 * DIA).toISOString().slice(0, 10))),
     seguro("instagram", () => db.from("social_metrics_weekly").select("external_account_id, week_start, followers, reach, total_interactions")
       .eq("client_id", clientId).gte("week_start", desde28).order("week_start", { ascending: false })),
-    seguro("anuncios", () => db.from("ads_campaign_daily").select("day, spend, actions").eq("client_id", clientId).gte("day", desde14)),
+    seguro("anuncios", () => db.from("ads_campaign_daily_leitura").select("day, spend, actions").eq("client_id", clientId).gte("day", desde14)),
     seguro("vendas", () => db.from("ads_sales").select("sold_at, quantity, value").eq("client_id", clientId).gte("sold_at", desde14)),
     // 23/10: o Dia Prioritário do cliente (só o confirmado chega à mensagem; modulos/angulo-e-dia.ts).
     seguro("dia prioritário", () => db.from("cliente_dia_prioritario").select("dia, situacao").eq("client_id", clientId).maybeSingle()

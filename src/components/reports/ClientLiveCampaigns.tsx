@@ -35,14 +35,16 @@ export default function ClientLiveCampaigns({ clientId }: { clientId?: string })
   const porCampanha = useMemo(() => {
     const mapa = new Map<string, AdsDaily[]>();
     for (const row of rows || []) {
-      const dias = mapa.get(row.campaign_id) || [];
+      const chave = `${row.external_account_id}:${row.campaign_id}`;
+      const dias = mapa.get(chave) || [];
       dias.push(row);
-      mapa.set(row.campaign_id, dias);
+      mapa.set(chave, dias);
     }
     return [...mapa.entries()]
-      .map(([id, dias]) => ({
+      .map(([chave, dias]) => ({
+        chave,
         resumo: summarizeCampaign(dias)!,
-        ficha: (campaigns || []).find((item) => item.campaign_id === id),
+        ficha: (campaigns || []).find((item) => `${item.external_account_id}:${item.campaign_id}` === chave),
       }))
       .filter((item) => item.resumo && item.resumo.investido > 0)
       .sort((a, b) => b.resumo.investido - a.resumo.investido);
@@ -71,10 +73,10 @@ export default function ClientLiveCampaigns({ clientId }: { clientId?: string })
       </StatGrid>
 
       <ul className={juntar(superficie.painel, "mt-4 min-w-0 divide-y divide-border/70 px-2 py-2 sm:mt-5 sm:px-3")} aria-label="Campanhas">
-        {porCampanha.map(({ resumo, ficha }) => {
-          const situacao = statusLabel(ficha?.status, ficha?.effective_status, (ficha as { stop_time?: string | null } | undefined)?.stop_time);
+        {porCampanha.map(({ chave, resumo, ficha }) => {
+          const situacao = statusLabel(ficha?.status, ficha?.effective_status, ficha?.stop_time, undefined, ficha?.ativa_confirmada === true);
           return (
-            <li key={resumo.campaignId} className="flex min-w-0 items-start px-3 py-4">
+            <li key={chave} className="flex min-w-0 items-start px-3 py-4">
               <Bolha tom={situacao.noAr ? "solido" : "neutro"} className="mr-4"><Megaphone className="h-4 w-4" /></Bolha>
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center">

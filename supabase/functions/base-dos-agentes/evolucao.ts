@@ -197,7 +197,7 @@ export async function evolucaoDoCliente(db: SupabaseClient, clientId: string, ho
 
   const diarias = await lerEmPaginas<Diaria>(
     (de, ate) =>
-      db.from("ads_creative_daily")
+      db.from("ads_creative_daily_leitura")
         .select("ad_id, day, spend, impressions, reach, clicks, link_clicks, frequency, actions")
         .eq("client_id", clientId)
         .gte("day", `${lista[0]}-01`)

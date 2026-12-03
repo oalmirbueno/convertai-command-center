@@ -913,7 +913,7 @@ export async function lerDiariasAds(banco: Banco, clientId: string, inicio: stri
   let colunas = COLUNAS_DIARIA_NOVAS;
   const saida: LinhaDiariaAds[] = [];
   for (let pagina = 0; pagina < 40; pagina++) {
-    const { data, error } = await banco.from("ads_creative_daily").select(colunas).eq("client_id", clientId)
+    const { data, error } = await banco.from("ads_creative_daily_leitura").select(colunas).eq("client_id", clientId)
       .gte("day", inicio).lte("day", fim).order("day").order("ad_id").range(pagina * 1000, pagina * 1000 + 999);
     if (error && colunas !== COLUNAS_DIARIA_BASE && colunaFaltando(error)) {
       colunas = COLUNAS_DIARIA_BASE;
@@ -1117,8 +1117,8 @@ export async function lerDesempenhoDoCliente(banco: Banco, clientId: string, per
     lerOrganico(banco, clientId, periodo.inicio, periodo.fim),
     lerDiariasAds(banco, clientId, periodo.inicio, periodo.fim),
     lerDiariasAds(banco, clientId, antesInicio, antesFim),
-    banco.from("ads_creatives").select("ad_id, ad_name, campaign_id, thumbnail_url, image_url, video_id, updated_at").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(500),
-    banco.from("ads_campaigns").select("campaign_id, name, objective").eq("client_id", clientId).limit(500),
+    banco.from("ads_creatives_leitura").select("ad_id, ad_name, campaign_id, thumbnail_url, image_url, video_id, updated_at").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(500),
+    banco.from("ads_campaigns_leitura").select("campaign_id, name, objective").eq("client_id", clientId).limit(500),
     lerSaldosDasContas(banco, clientId),
   ]);
   const objetivos = new Map<string, string | null>(((campanhasQ.data as { campaign_id: string; objective: string | null }[] | null) ?? []).map((c) => [c.campaign_id, c.objective]));
