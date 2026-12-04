@@ -377,7 +377,9 @@ const QUALIDADE_OPENAI: Record<Qualidade, string> = { baixa: "low", media: "medi
 const SAIDA_ESTIMADA: Record<string, number> = {
   none: 3_000, minimal: 3_000, low: 4_000, medium: 8_000, high: 16_000, xhigh: 24_000, max: 32_000,
 };
-const TOKENS_POR_IMAGEM_ENTRADA = 1_600;
+// Exportadas (04/12/2026) para o orçamento da lâmina do Estúdio estimar como o motor estima.
+export const TOKENS_POR_IMAGEM_ENTRADA = 1_600;
+export const CARACTERES_POR_TOKEN = 3.5;
 const TOKENS_BUSCA_WEB_ESTIMADOS = 10_000;
 const BUSCAS_ESTIMADAS = 3;
 
@@ -1295,7 +1297,7 @@ function validarRaciocinio(m: ModeloIa, raciocinio?: string) {
 function estimarEntradaTexto(e: EntradaTexto): number {
   const caracteres = sistemaCompleto(e).length + e.mensagens.reduce((s, msg) => s + msg.conteudo.length, 0);
   const imagens = e.mensagens.reduce((s, msg) => s + (msg.imagens?.length ?? 0), 0);
-  return Math.ceil(caracteres / 3.5) + imagens * TOKENS_POR_IMAGEM_ENTRADA + (e.pesquisaWeb ? TOKENS_BUSCA_WEB_ESTIMADOS : 0);
+  return Math.ceil(caracteres / CARACTERES_POR_TOKEN) + imagens * TOKENS_POR_IMAGEM_ENTRADA + (e.pesquisaWeb ? TOKENS_BUSCA_WEB_ESTIMADOS : 0);
 }
 
 /**
@@ -1666,7 +1668,7 @@ export async function chamarImagem(e: EntradaImagem): Promise<SaidaImagem> {
     return estimarComModelo(mod, {
       imagens: 1,
       qualidade: e.qualidade,
-      tokensEntrada: Math.ceil(e.prompt.length / 3.5) + enviadas * TOKENS_POR_IMAGEM_ENTRADA,
+      tokensEntrada: Math.ceil(e.prompt.length / CARACTERES_POR_TOKEN) + enviadas * TOKENS_POR_IMAGEM_ENTRADA,
       resolucao: e.resolucao ? resolucaoParaModelo(capacidadesDoModelo(mod), e.resolucao).resolucao : null,
       imagensEntrada: enviadas,
       tamanho: e.tamanho,
