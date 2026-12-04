@@ -375,10 +375,9 @@ describe("personalização da empresa", () => {
       for (const c of CORES_DA_EMPRESA) {
         const r = contrasteDaCor(c.id, tema);
         expect(r.botao, `${c.id} ${tema} botão`).toBeGreaterThanOrEqual(4.5);
-        // Exceção do Almir (19/11, 15h14): o verde do claro é o do painel (145 80% 38%), 2,59:1 e 2,91:1.
-        const excecaoDoDono = c.id === "verde" && tema === "light";
-        expect(r.fundo, `${c.id} ${tema} fundo`).toBeGreaterThanOrEqual(excecaoDoDono ? 2.5 : 3);
-        expect(r.cartao, `${c.id} ${tema} cartão`).toBeGreaterThanOrEqual(excecaoDoDono ? 2.5 : 3);
+        // 19/11 o verde do claro era exceção (2,59 e 2,91); a paleta 2027 (02/12, preview) põe ônix no claro e não sobra exceção.
+        expect(r.fundo, `${c.id} ${tema} fundo`).toBeGreaterThanOrEqual(3);
+        expect(r.cartao, `${c.id} ${tema} cartão`).toBeGreaterThanOrEqual(3);
         expect(r.texto, `${c.id} ${tema} texto`).toBeGreaterThanOrEqual(4.5);
         expect(["AA", "AAA"]).toContain(r.notaBotao);
       }
@@ -386,10 +385,11 @@ describe("personalização da empresa", () => {
   });
 
   it("contrasteDaCor mede o que a tela mostra", () => {
+    // Paleta 2027: no claro o "verde" (padrão do painel) é botão ônix com texto lima.
     const verdeClaro = contrasteDaCor("verde", "light");
-    expect(verdeClaro.fundo).toBeCloseTo(2.59, 1);
-    expect(verdeClaro.cartao).toBeCloseTo(2.91, 1);
-    expect(verdeClaro.notaBotao).toBe("AA");
+    expect(verdeClaro.fundo).toBeCloseTo(15.97, 1);
+    expect(verdeClaro.cartao).toBeCloseTo(18.88, 1);
+    expect(verdeClaro.notaBotao).toBe("AAA");
     expect(contrasteDaCor(undefined, "dark")).toEqual(contrasteDaCor("verde", "dark"));
     expect(contrasteDaCor("verde", "dark").notaBotao).toBe("AAA");
   });

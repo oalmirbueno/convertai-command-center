@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
 import { DataScopeError } from '../../_shared/mcp-auth.ts';
+import { baseDoTitulo } from './base-do-titulo.ts';
 import { criarPostDeArquivo, type DependenciasDoPost, postDeArquivoSchema } from './agenda-post-de-arquivo.ts';
 import { bancoFalso, type Linha, type Tabelas, trilhaDeAuditoria, umaVezFalso } from './banco-falso-de-arquivos_test_util.ts';
 
@@ -198,4 +199,120 @@ Deno.test('P1-A: simulação com a chave não vira replay; confirmar=true com a 
   assertEquals(de_novo.replay, true);
   assertEquals(itens.length, 1, 'não cria de novo');
   assertEquals(rpcs.length, 1);
+});
+
+const ANTIGO = '22222222-2222-4222-8222-222222222222';
+const postAntigo = (extra: Linha = {}): Linha => ({ id: ANTIGO, version: 1, title: 'Promo de verão', content_type: 'carousel', production_status: 'ready', project_id: PROJETO, primary_file_id: id(9), client_id: CLIENTE_A, archived_at: null, created_at: '2026-11-10T10:00:00Z', ...extra });
+
+Deno.test('03/12: título igual fora o (v2) não vira segundo post', async () => {
+  assertEquals(baseDoTitulo('Promo de verão (v2)'), baseDoTitulo('Promo de verão'));
+  assertEquals(baseDoTitulo('stop-1512-presente-tech-v3-1'), 'stop-1512-presente-tech');
+  const t = tabelas({ editorial_posts: [postAntigo()] });
+  const { deps, rpcs, itens } = montar(t);
+  await assertRejects(() => criarPostDeArquivo({ ...base, titulo: 'Promo de verão (v2)' }, ctx, deps), Error, ANTIGO);
+  assertEquals(rpcs.length + itens.length, 0);
+  const r = await criarPostDeArquivo({ ...base, titulo: 'Promo de verão (v2)', criar_outro: true }, ctx, deps);
+  assertEquals(r.simulacao, true);
+});
+
+Deno.test('03/12: substitui_post_id vira revisão na mesma tarefa, sem item novo', async () => {
+  const t = tabelas({ editorial_posts: [postAntigo()], editorial_publications: [{ id: 'p1', post_id: ANTIGO, status: 'cancelled' }], editorial_post_internal: [{ post_id: ANTIGO, task_id: TASK }] } as Partial<Tabelas>);
+  const { deps, rpcs, itens } = montar(t);
+  await criarPostDeArquivo({ ...base, titulo: 'Promo de verão (v2)', substitui_post_id: ANTIGO, confirmar: true, idempotency_key: 'subst-0001' }, ctx, deps);
+  assertEquals(itens.length, 0);
+  const p = rpcs[0].args.p_payload as Record<string, unknown>;
+  assertEquals(p.revision_of_post_id, ANTIGO);
+  assertEquals(p.task_id, TASK);
+});
+
+Deno.test('03/12: post antigo agendado não é substituído (os dois sairiam)', async () => {
+  const t = tabelas({ editorial_posts: [postAntigo()], editorial_publications: [{ id: 'p1', post_id: ANTIGO, status: 'scheduled' }], editorial_post_internal: [{ post_id: ANTIGO, task_id: TASK }] } as Partial<Tabelas>);
+  const { deps, rpcs } = montar(t);
+  await assertRejects(() => criarPostDeArquivo({ ...base, substitui_post_id: ANTIGO }, ctx, deps), Error, 'Cancele');
+  assertEquals(rpcs.length, 0);
+});
+
+// ─── INF-14 (03/12/2026): Story/Reel desde a criação e post_version ───
+
+/** Banco + RPC como o real: o save grava o post (caminho comum: formato do payload; aprovado: o da mídia). */
+function montarComPost(t: Tabelas, opcoes: { aprovado?: boolean; ajusteFalha?: string } = {}) {
+  const m = montar(t);
+  m.deps.rpc = (nome, args) => {
+    m.rpcs.push({ nome, args: structuredClone(args) });
+    if (nome === 'save_editorial_post') {
+      const p = args.p_payload as Record<string, unknown>;
+      const canonico = String((t.files[0].mime_type as string).startsWith('video/') ? 'video' : 'static');
+      t.editorial_posts.push({ id: POST, version: 1, title: p.title, project_id: p.project_id, client_id: p.client_id, primary_file_id: p.primary_file_id,
+        content_type: opcoes.aprovado ? canonico : p.content_type, production_status: 'ready', archived_at: null });
+      return Promise.resolve({ post_id: POST, version: 1 });
+    }
+    if (opcoes.ajusteFalha) return Promise.reject(new Error(`mesa:rpc_recusada ajustar_formato_publicacao_aprovada: ${opcoes.ajusteFalha}`));
+    const post = t.editorial_posts.find((x) => x.id === POST)!;
+    if (args.p_expected_version !== post.version) return Promise.reject(new Error('mesa:rpc_recusada Este conteúdo mudou.'));
+    post.content_type = args.p_content_type;
+    post.version = Number(post.version) + 1;
+    return Promise.resolve({ post_id: POST, changed: true, version: post.version });
+  };
+  return m;
+}
+
+const storeLinha = (extra: Linha = {}) => arquivo(1, { file_name: 'story_1080x1920.jpg', file_type: 'story', mime_type: 'image/jpeg', extension: 'jpg', ...extra });
+const confirmado = { ...base, confirmar: true as const, idempotency_key: 'post-story-01' };
+
+Deno.test('INF-14: arquivo story ainda não aprovado nasce Story (tarefa e post), sem ajuste, com post_version', async () => {
+  const t = tabelas({ files: [storeLinha()] });
+  const { deps, rpcs, itens } = montarComPost(t);
+  const r = await criarPostDeArquivo(confirmado, ctx, deps);
+  assertEquals(itens[0].format, 'story');
+  assertEquals((rpcs[0].args.p_payload as Linha).content_type, 'story');
+  assertEquals(rpcs.map((x) => x.nome), ['save_editorial_post']);
+  assertEquals(r.content_type, 'story');
+  assertEquals(r.post_version, 1);
+  assertEquals(r.formato_pendente, undefined);
+  assert((r.avisos as string[]).some((a) => a.includes('Stickers')));
+});
+
+Deno.test('INF-14: arquivo já aprovado com formato story: nasce static e é ajustado na mesma chamada com a versão do banco', async () => {
+  const t = tabelas({ files: [storeLinha({ file_type: null, visibility: 'approval', agency_approval_status: 'approved', approval_status: 'approved', locked_at: '2026-12-03T10:00:00Z' })] });
+  const { deps, rpcs, itens } = montarComPost(t, { aprovado: true });
+  const r = await criarPostDeArquivo({ ...confirmado, formato: 'story' }, ctx, deps);
+  assertEquals(itens[0].format, 'static', 'a tarefa nasce no formato que o banco grava');
+  assertEquals(rpcs.map((x) => x.nome), ['save_editorial_post', 'ajustar_formato_publicacao_aprovada']);
+  assertEquals(rpcs[1].args.p_expected_version, 1);
+  assertEquals(rpcs[1].args.p_content_type, 'story');
+  assertEquals(r.formato_ajustado, { formato_antes: 'static', formato: 'story' });
+  assertEquals(r.post_version, 2);
+});
+
+Deno.test('INF-14: ajuste do arquivo aprovado que falha devolve formato_pendente (o post fica criado)', async () => {
+  const t = tabelas({ files: [storeLinha({ visibility: 'client_shared', agency_approval_status: 'approved', locked_at: '2026-12-03T10:00:00Z' })] });
+  const { deps } = montarComPost(t, { aprovado: true, ajusteFalha: 'Este conteúdo não está aprovado' });
+  const r = await criarPostDeArquivo(confirmado, ctx, deps);
+  assertEquals(r.post_id, POST);
+  assertEquals(r.formato_pendente, 'story');
+  assertStringIncludes(String(r.aviso_formato), 'aceleriq_criar_publicacao_de_aprovado');
+});
+
+Deno.test('INF-14: formato explícito que não cabe é recusado; file_type reel em imagem fica static com aviso', async () => {
+  const t = tabelas({ files: [storeLinha({ file_type: null })] });
+  await assertRejects(() => criarPostDeArquivo({ ...base, formato: 'reel' }, ctx, montarComPost(t).deps), Error, 'formato reel não serve');
+  const t2 = tabelas({ files: [storeLinha({ file_type: 'REEL', file_name: 'arte.jpg' })] });
+  const sim = await criarPostDeArquivo(base, ctx, montarComPost(t2).deps);
+  const plano = sim.plano as Linha;
+  assertEquals(plano.content_type, 'static');
+  assert((plano.avisos as string[]).some((a) => a.includes('marcado como reel')));
+  const tv = tabelas({ files: [arquivo(1, { file_name: 'reel.mp4', file_type: 'reel', mime_type: 'video/mp4', extension: 'mp4' })] });
+  const simV = await criarPostDeArquivo(base, ctx, montarComPost(tv).deps);
+  assertEquals((simV.plano as Linha).content_type, 'reel');
+});
+
+Deno.test('INF-14: post que já existia devolve post_version e o formato pendente', async () => {
+  const t = tabelas({
+    files: [storeLinha()],
+    editorial_posts: [{ id: POST, version: 5, title: 'Story', content_type: 'static', production_status: 'ready', project_id: PROJETO, primary_file_id: id(1), client_id: CLIENTE_A, archived_at: null }],
+  });
+  const r = await criarPostDeArquivo(base, ctx, montarComPost(t).deps);
+  assertEquals(r.ja_existia, true);
+  assertEquals(r.post_version, 5);
+  assertEquals(r.formato_pendente, 'story');
 });

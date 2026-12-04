@@ -25,28 +25,33 @@ describe("project-specific read-only deployment ledger", () => {
     const observed = loadReviewedProjectBaseline({
       projectRef: reviewedProjectRef,
     }).document.entries;
-    expect(observed).toHaveLength(494);
-    expect(new Set(observed.map((entry) => entry.version)).size).toBe(494);
+    expect(observed).toHaveLength(504);
+    expect(new Set(observed.map((entry) => entry.version)).size).toBe(504);
     expect(observed[483]).toEqual({
       version: "20261125180000",
       name: "intermediador_varios_marcados",
       statements_sha256: "b47507e2b228a3f143e56582add217d51eb329bb1e9f53ef3dea64f2c0b7bdd7",
     });
     // Observed fingerprints (ledger stability only), not a replay promise.
-    expect(observed.at(-1)).toEqual({
+    expect(observed[493]).toEqual({
       version: "20261127220000",
       name: "financeiro_corte_de_custos",
       statements_sha256: "ff81970f2b48da55d41d31a0e9ee0f9f2efcf1f78fabd820218ef4c4a49f4528",
     });
+    expect(observed.at(-1)).toEqual({
+      version: "20261203225935",
+      name: "post_novo_nasce_story_ou_reel",
+      statements_sha256: "cea94125e0e068d62bc72d499e5068195e946136c275b1ddc3b1a67d39324b8d",
+    });
     const expected = listProjectLedgerEntries({ projectRef: reviewedProjectRef });
-    expect(expected).toHaveLength(497);
-    expect(expected.slice(-3).map((entry) => entry.version)).toEqual([
-      "20261128232000",
-      "20261128232100",
-      "20261128232200",
+    expect(expected).toHaveLength(506);
+    expect(expected.slice(-2).map((entry) => entry.version)).toEqual([
+      "20261204130611",
+      "20261204130614",
     ]);
-    for (const origin of ["20261125202100", "20261125202200", "20261125211700"])
-      expect(expected.some((entry) => entry.version === origin)).toBe(false);
+    // The historical Corte sources and Meta are neither observed nor pending.
+    for (const version of ["20261125202100", "20261125202200", "20261125211700"])
+      expect(expected.some((entry) => entry.version === version)).toBe(false);
     expect(observed.find((entry) => entry.version === "20261021154113")).toEqual({
       version: "20261021154113",
       name: "membros_crm_renovacao_manual",

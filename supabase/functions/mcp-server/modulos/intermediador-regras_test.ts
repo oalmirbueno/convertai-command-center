@@ -54,7 +54,7 @@ Deno.test('escolherPessoa: "dono"/vazio = quem mais fala; nome casa sem acento; 
 
 Deno.test('perguntasAoJev: uma Choice, um Noul por item, humano e quem_e', () => {
   const q = perguntasAoJev(['abre dia 24', 'horário']);
-  assertEquals(Object.keys(q).sort(), ['humano', 'item_0', 'item_1', 'quem_e', 'relacao']);
+  assertEquals(Object.keys(q).sort(), ['alcada', 'encerra', 'humano', 'item_0', 'item_1', 'quem_e', 'relacao']);
   assertEquals(q.relacao.type, 'choice');
   assertEquals(q.item_0.type, 'noul');
 });
@@ -78,12 +78,28 @@ Deno.test('decidir: sem pergunta de volta disponível fecha em parte', () => {
 
 Deno.test('decidir: humano tem prioridade; quem_e responde; vai ver, reação e outro assunto esperam', () => {
   assertEquals(decidir(base, notas({ humano: 0.8 })).acao, 'humano');
-  assertEquals(decidir(base, notas({ relacao: 'pergunta_ao_assistente', itens: [0.1, 0.1, 0.1], humano: 0.3 })).acao, 'responder');
+  assertEquals(decidir(base, notas({ relacao: 'pergunta_ao_assistente', itens: [0.1, 0.1, 0.1], humano: 0.3, alcada: 0.9 })).acao, 'responder');
+  // 2.49: sem nota alta de alçada, não responde no grupo.
+  assertEquals(decidir(base, notas({ relacao: 'pergunta_ao_assistente', itens: [0.1, 0.1, 0.1], humano: 0.3, alcada: 0.6 })).acao, 'fora_da_alcada');
   assertEquals(decidir(base, notas({ relacao: 'pergunta_ao_assistente', itens: [0.1, 0.1, 0.1], humano: 0.8 })).acao, 'humano');
   assertEquals(decidir(base, notas({ relacao: 'outro_assunto', itens: [0.1, 0.1, 0.1], quem_e: 0.9 })).acao, 'quem_e');
   for (const relacao of ['vai_ver', 'reacao', 'outro_assunto'] as const) {
     assertEquals(decidir(base, notas({ relacao, itens: [0.1, 0.1, 0.1] })).acao, 'esperar');
   }
+  // 2.49: outro assunto com pedido ao Almir não fecha este assunto: só avisa o Almir.
+  assertEquals(decidir(base, notas({ relacao: 'outro_assunto', itens: [0.1, 0.1, 0.1], humano: 0.83 })).acao, 'avisar_almir');
+});
+
+Deno.test('2.49 decidir: quem já deu o quadro que tem não é perguntado de novo (Mirante "não fechou nenhuma"; Skyfleet "ainda é cedo")', () => {
+  const resultado = { o_que_conta: ['quantos viraram cotação', 'quantos fecharam (e valor)', 'motivo de não avançar'], pode_perguntar_de_volta: true, perguntou_de_volta: false, envios_ao_cliente: 1 };
+  // Mirante 30/11: notas reais 0,17/0,85/0,19 → antes saía a de volta "quantos pediram cotação?".
+  assertEquals(decidir(resultado, notas({ relacao: 'responde_parte', itens: [0.17, 0.85, 0.19] })).acao, 'de_volta');
+  assertEquals(decidir(resultado, notas({ relacao: 'responde_parte', itens: [0.17, 0.85, 0.19], encerra: 0.85 })).acao, 'fechar_parcial');
+  // Skyfleet 30/11: notas reais 0,08/0,08/0,14 → antes ficava esperando para sempre.
+  assertEquals(decidir(resultado, notas({ relacao: 'responde_parte', itens: [0.08, 0.08, 0.14] })).acao, 'esperar');
+  assertEquals(decidir(resultado, notas({ relacao: 'responde_parte', itens: [0.08, 0.08, 0.14], encerra: 0.8 })).acao, 'fechar_parcial');
+  // "Vou ver" não encerra, mesmo com nota alta.
+  assertEquals(decidir(resultado, notas({ relacao: 'vai_ver', itens: [0.1, 0.1, 0.1], encerra: 0.9 })).acao, 'esperar');
 });
 
 Deno.test('combinarNotas: mediana dos nouls e maioria da choice', () => {

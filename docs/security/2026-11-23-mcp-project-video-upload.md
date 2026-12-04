@@ -59,24 +59,24 @@ mesmo `status` e o mesmo `assigned_to`. Qualquer mudança nega finalizar e pedir
   exato, `sha256` declarado e cabeçalho `ftyp` de MP4. A revisão e as repetições exigem o mesmo ID e versão validados. Teto 100 MiB.
 - A URL só existe na resposta de `preparar`: não vai para banco, cache, auditoria, log ou mensagem de erro.
 
-## Ordem real no banco e reemissão (28/11/2026)
+## Candidatos aditivos e ordem real no banco (04/12/2026)
 
-A leitura de 28/11 (BRT) no `jjjtkowvxemvituvywvf` confirmou as 484 entradas do registro anterior
-e outras 10 já aplicadas até `20261127220000`. Os objetos e os registros das três migrações
-pendentes ainda estavam ausentes. O plano oficial gera `20261128232000` para as concessões do
-Corte, `20261128232100` para o upload e `20261128232200` para a Meta. O campo `reissued_from`
-vincula cada versão de publicação à sua fonte canônica em
-`supabase/deployment-baselines/jjjtkowvxemvituvywvf.json`. A CI aplica os mesmos arquivos SQL
-na ordem prevista para a publicação.
+O registro de `jjjtkowvxemvituvywvf` lido em 04/12 tem 504 versões, terminando em `20261203225935`.
+As 494 anteriores conferem com a baseline revisada (versão, nome e hash). As 10 novas entram com os
+hashes observados; nenhuma é das concessões, do upload ou da Meta. Os históricos `20261125202100` e
+`20261125202200` nunca foram registrados e continuam no repositório sem alteração.
 
-O registro usa os hashes observados no banco. Sete dos 10 batem com os arquivos inteiros.
-Os hashes de `20261126130551` e `20261127142626` batem após retirar espaços e quebras de linha
-no início e no fim dos arquivos. No caso do áudio (`20261126153016`), as 434 linhas de SQL
-coincidem após excluir os comentários, as linhas vazias e o `BEGIN` e o `COMMIT` externos.
+A view do projeto executa apenas `20261204130611_mcp_project_grants_aditivo.sql` e
+`20261204130614_mcp_project_video_upload_aditivo.sql`, depois da última versão aplicada. Eles
+derivam dos dois históricos (nome e SHA-256 na primeira linha), criam os mesmos objetos sem
+`OR REPLACE`/`IF NOT EXISTS` e abortam sem alterar nada se algum objeto homônimo já existir.
+Na recriação descartável da CI, os dois históricos substituídos saem antes do replay e voltam
+depois, para validar a operação aditiva sem criar a mesma função duas vezes. A Meta
+(`20261125211700`) não está pendente nesta view e segue no replay da CI.
 
 ## Ativação (manual, fora deste lote, depois de aprovada)
 
-1. Aplicar `20261128232000` e `20261128232100` (reemissões de `20261125202100` e `20261125202200`) pelo workflow do banco (backup confirmado). O mesmo push leva `20261128232200` (Meta), pendente na mesma view.
+1. Aplicar `20261204130611` e `20261204130614` (aditivos de `20261125202100` e `20261125202200`) pelo workflow do banco (backup restaurável confirmado).
 2. Admin cria e bloqueia a conta dedicada ao Corte, define o marcador técnico e registra o atestado. O perfil recebe papel `design` e só a carteira autorizada.
 3. Admin insere o vínculo em `mcp_operator_author_profiles` (`configured_by` = o próprio admin).
 4. Emitir chave nova `mcp:project`; o administrador do banco (papel PostgreSQL administrativo, não `service_role`) cria a concessão em `mcp_project_grants` com `allow_video_upload = true`. O `service_role` do MCP não tem INSERT nessa tabela: só lê e revoga.

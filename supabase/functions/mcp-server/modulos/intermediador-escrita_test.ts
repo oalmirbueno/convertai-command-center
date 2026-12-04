@@ -121,3 +121,38 @@ Deno.test('o contexto que o agente mandou no pedido chega ao escritor', () => {
   const { usuario } = pedidoAoEscritor({ ...base, tipo: 'pergunta', contexto_do_agente: 'A promo anterior foi Frango + Coca 69,90.' });
   assert(usuario.includes('O que o time já sabe') && usuario.includes('69,90'));
 });
+
+// ─── 2.49 (30/11): mensagens em partes curtas, com até 3 itens ────
+
+Deno.test('2.49 partes: o texto real da Mirante (325 caracteres num bloco, 3 perguntas) não sai mais', () => {
+  const real = '@{pessoa}, pra gente entender quais contatos realmente avançam e ajustar os anúncios desta semana: dos contatos que chegaram pelo Instagram e WhatsApp na semana passada, quantos pediram cotação de datas e quantos fecharam reserva? Se puder, conta também o valor aproximado das reservas e o principal motivo de quem não avançou.';
+  const r = limparTexto(real, 'pergunta', 'Simone');
+  assert(r.problema?.includes('mensagem longa demais'), r.problema ?? 'sem problema');
+});
+
+Deno.test('2.49 partes: contexto, pergunta principal e até 3 itens passam; "-" vira "•"', () => {
+  const bom = '@{pessoa}, bom dia! Tô fechando o planejamento dos anúncios desta semana.\n///\nDos contatos da semana passada, algum virou reserva?\n///\nSe tiver na mão:\n- quantos pediram cotação\n- valor aproximado\n- por que os outros não fecharam';
+  const r = limparTexto(bom, 'pergunta', 'Simone');
+  assertEquals(r.problema, null);
+  const partes = r.texto.split(PARTE);
+  assertEquals(partes.length, 3);
+  assert(partes[0].startsWith(MARCA));
+  assertEquals(partes[2], 'Se tiver na mão:\n• quantos pediram cotação\n• valor aproximado\n• por que os outros não fecharam');
+});
+
+Deno.test('2.49 partes: mais de 3 itens, item longo e duas perguntas na mesma mensagem são recusados; "tudo bem?" não conta', () => {
+  assert(limparTexto('@{pessoa} oi!\n///\nComo foi a semana?\n///\n• a\n• b\n• c\n• d', 'pergunta', 'Ana').problema?.includes('itens demais'));
+  assert(limparTexto(`@{pessoa} oi!\n///\nComo foi a semana?\n///\n• ${'x'.repeat(95)}`, 'pergunta', 'Ana').problema?.includes('item longo'));
+  assert(limparTexto('@{pessoa} oi! Quantos fecharam? E qual o valor?', 'pergunta', 'Ana').problema?.includes('mais de uma pergunta'));
+  assertEquals(limparTexto('@{pessoa} oi, tudo bem? Algum contato da semana virou venda?', 'pergunta', 'Ana').problema, null);
+});
+
+Deno.test('2.49 escritor: pede 2 ou 3 mensagens com itens •, limite por mensagem, e recebe o que o cliente contou da última vez', () => {
+  const { sistema, usuario } = pedidoAoEscritor({ ...base, tipo: 'pergunta', semana_passada: 'semana de 16/11 a 22/11: 6 contatos, 1 serviço fechado de R$ 900.' });
+  assert(sistema.includes('160 caracteres'));
+  assert(sistema.includes('semana passada vocês tinham comentado'));
+  assert(usuario.includes('2 ou 3 mensagens curtas separadas por ///'));
+  assert(usuario.includes('UMA só'));
+  assert(usuario.includes('O que o cliente contou da última vez') && usuario.includes('R$ 900'));
+  assert(!pedidoAoEscritor({ ...base, tipo: 'pergunta' }).usuario.includes('O que o cliente contou da última vez'));
+});

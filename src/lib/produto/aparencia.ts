@@ -38,10 +38,11 @@ const QUASE_PRETO = "0 0% 5%";
 const BRANCO = "0 0% 100%";
 
 export const CORES_DA_EMPRESA: CorDaPaleta[] = [
-  // Verde é o do painel (src/index.css): no claro, preenchimento vivo com texto quase preto e um tom mais fundo para texto.
-  { id: "verde", nome: "Verde", escuro: "145 100% 50%", claro: "145 80% 38%", textoNoEscuro: QUASE_PRETO, textoNoClaro: "150 30% 4%", tomDoTextoNoClaro: "145 85% 23%" },
+  // Verde é o padrão do painel (src/index.css). Paleta 2027 (02/12/2026, preview): no escuro, lima #C4FF41
+  // com texto ônix; no claro, botão ônix com texto lima e o ônix também como texto. O id segue "verde" (o banco valida).
+  { id: "verde", nome: "Verde", escuro: "78.6 100% 62.7%", claro: "0 0% 6.7%", textoNoEscuro: "0 0% 6.7%", textoNoClaro: "78.6 100% 62.7%", tomDoTextoNoClaro: "0 0% 6.7%" },
   { id: "azul", nome: "Azul", escuro: "212 100% 62%", claro: "216 88% 48%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO, tomDoTextoNoClaro: "216 88% 44%" },
-  { id: "roxo", nome: "Roxo", escuro: "262 92% 70%", claro: "262 70% 52%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO },
+  { id: "roxo", nome: "Roxo", escuro: "262 92% 72%", claro: "262 70% 52%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO },
   { id: "laranja", nome: "Laranja", escuro: "26 100% 56%", claro: "22 92% 46%", textoNoEscuro: QUASE_PRETO, textoNoClaro: QUASE_PRETO, tomDoTextoNoClaro: "22 92% 36%" },
   { id: "rosa", nome: "Rosa", escuro: "336 92% 64%", claro: "336 78% 48%", textoNoEscuro: QUASE_PRETO, textoNoClaro: BRANCO, tomDoTextoNoClaro: "336 78% 40%" },
   { id: "ciano", nome: "Ciano", escuro: "188 92% 48%", claro: "190 90% 34%", textoNoEscuro: QUASE_PRETO, textoNoClaro: QUASE_PRETO, tomDoTextoNoClaro: "190 90% 28%" },
@@ -49,8 +50,8 @@ export const CORES_DA_EMPRESA: CorDaPaleta[] = [
 
 /** Fundo (60%) e cartão (30%) de cada tema, iguais aos de src/index.css (o teste confere). */
 export const SUPERFICIES_DO_TEMA: Record<"dark" | "light", { fundo: string; cartao: string }> = {
-  dark: { fundo: "240 4% 4.5%", cartao: "240 5% 8.6%" },
-  light: { fundo: "140 8% 94.5%", cartao: "0 0% 100%" },
+  dark: { fundo: "158 78% 5.5%", cartao: "158 78% 9%" },
+  light: { fundo: "220 8.1% 92.7%", cartao: "0 0% 100%" },
 };
 
 /**
@@ -59,8 +60,8 @@ export const SUPERFICIES_DO_TEMA: Record<"dark" | "light", { fundo: string; cart
  * (--primary-foreground do .ds-ink). No escuro ele é claro; no claro, escuro.
  */
 export const SUPERFICIES_DA_TINTA: Record<"dark" | "light", { cartao: string; poco: string; textoNoBotao: string }> = {
-  dark: { cartao: "240 6% 94%", poco: "240 5% 87%", textoNoBotao: BRANCO },
-  light: { cartao: "240 6% 10%", poco: "240 5% 16%", textoNoBotao: "150 30% 4%" },
+  dark: { cartao: "220 8.1% 92.7%", poco: "220 8% 87%", textoNoBotao: BRANCO },
+  light: { cartao: "0 0% 6.7%", poco: "0 0% 13%", textoNoBotao: "0 0% 6.7%" },
 };
 
 export interface TonsDaCor {

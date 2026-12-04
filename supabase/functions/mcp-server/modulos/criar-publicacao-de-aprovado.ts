@@ -21,6 +21,7 @@
  * (reabrir é ação humana na Agenda, igual ao reagendar).
  */
 
+import { baseDoTitulo } from './base-do-titulo.ts';
 import { z } from 'https://esm.sh/zod@3.23.8';
 import type { ToolDefinition } from '../../_shared/mcp-tools.ts';
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
@@ -31,6 +32,16 @@ import { rpcComoPessoa, umaVez } from './mcp-mesas-acoes.ts';
 import { payloadComPerfis, uuidEstavel, type PostExistente } from '../../estudio-arte/modulos/entrega-na-agenda.ts';
 import { audioDaEntrada, ESQUEMA_AUDIO_CONFIGURATION, gravarAudioDaPublicacao } from './audio-instagram.ts';
 import { problemaDoAudioNoConteudo } from './audio-instagram-regras.ts';
+import {
+  aplicarFormato,
+  avisosDoStory,
+  escolherFormato,
+  formatoInferidoDoArquivo,
+  type FormatoDoPost,
+  textoDoErroDoAjuste,
+  versoesDoPost,
+} from './formato-do-post.ts';
+import { tipoDoPostDoArquivo } from './carrossel-de-arquivos.ts';
 
 const UUID = z.string().uuid();
 const ESCRITA = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false };
@@ -46,6 +57,11 @@ export const criarPublicacaoSchema = z.object({
   idempotency_key: z.string().trim().min(8).max(120),
   // MCP 2.39.3: opcional, só Reel do Instagram (regras em audio-instagram-regras.ts). Ausente = igual a antes.
   audio_configuration: z.unknown().optional(),
+  // INF-14: formato da peça única antes de criar a publicação (ajusta com a versão relida).
+  content_type: z.enum(['story', 'reel', 'static', 'video']).optional(),
+  // INF-14 (03/12): admin/gestor marca de novo uma conta cancelada de propósito numa versão anterior (cadeia de revisões).
+  // Post substituto (revision_of_post_id) já vale como pedido; esta marca cobre os demais casos. O banco confere o papel.
+  reabrir_conta_cancelada: z.boolean().optional(),
 }).strict();
 
 export type PedidoDeCriarPublicacao = z.infer<typeof criarPublicacaoSchema>;
@@ -114,9 +130,36 @@ export function sementesDaCriacao(postId: string, contaId: string) {
  * O scheduled_at nulo sai do payload: o banco lê ausente igual a nulo e a
  * ferramenta nunca manda data.
  */
+type PostParaComparar = { id: string; title: string; client_id: string; created_at?: string | null };
+
+/** A versão mais nova deste post: revisão ligada a ele, ou post vivo mais recente com o mesmo título e a marca (vN). */
+export async function versaoMaisNova(
+  // deno-lint-ignore no-explicit-any
+  banco: { from(tabela: string): any },
+  post: PostParaComparar,
+): Promise<{ id: string; title: string } | null> {
+  const filhas = (lido<Array<{ post_id: string }> | null>(
+    await banco.from('editorial_post_internal').select('post_id').eq('revision_of_post_id', post.id),
+    'as revisões do post',
+  ) ?? []).map((f) => f.post_id);
+  const vivos = (lido<Array<PostParaComparar & { archived_at?: string | null }> | null>(
+    await banco.from('editorial_posts').select('id, title, client_id, created_at, archived_at').eq('client_id', post.client_id),
+    'os posts da Agenda',
+  ) ?? []).filter((p) => !p.archived_at);
+  const eu = vivos.find((p) => p.id === post.id);
+  const base = baseDoTitulo(post.title || '');
+  const achada = vivos.find((p) =>
+    p.id !== post.id && (filhas.includes(p.id) ||
+      (base.length >= 8 && /\(v[0-9][^)]*\)\s*$/i.test(p.title) && baseDoTitulo(p.title) === base &&
+        !!eu?.created_at && String(p.created_at) > String(eu.created_at)))
+  );
+  return achada ? { id: achada.id, title: achada.title } : null;
+}
+
 export async function payloadDaCriacao(
   post: PostExistente,
   conta: Pick<ContaExterna, 'id' | 'platform'>,
+  reabrirCancelada = false,
 ): Promise<{ payload: Record<string, unknown>; mutationId: string }> {
   const sementes = sementesDaCriacao(post.id, conta.id);
   const mutationId = await uuidEstavel(sementes.mutacao);
@@ -127,6 +170,7 @@ export async function payloadDaCriacao(
     quando: null,
     mutationId,
     assetFileIds: null,
+    reabrir: reabrirCancelada ? [conta.id] : null,
   });
   const publicacoes = (bruto.publications as Record<string, unknown>[]).map((p) => {
     const { scheduled_at: _semData, delivery_mode: _semModo, asset_file_ids: _semLaminas, ...resto } = p;
@@ -145,7 +189,7 @@ export function traduzirErroDaCriacao(bruto: unknown): string {
   if (/client access denied|access denied/i.test(m)) return 'A pessoa conectada não tem permissão na Agenda deste cliente.';
   if (/not linked to the project|account is inactive/i.test(m)) return 'A conta não está ativa ou não está ligada ao projeto deste post.';
   if (/cancelled publication stays cancelled/i.test(m)) {
-    return 'Esta conta foi cancelada de propósito numa versão anterior do post. Um admin ou gestor marca a conta de novo na Agenda.';
+    return 'Esta conta foi cancelada de propósito numa versão anterior do post. Se este post substitui a versão cancelada, repita com reabrir_conta_cancelada=true (só admin ou gestor); a publicação cancelada antiga não é reaberta.';
   }
   if (/media is unavailable|outside the project|already linked to another content/i.test(m)) {
     return 'O arquivo aprovado não está disponível para este post na Agenda.';
@@ -166,8 +210,8 @@ type Consulta = any;
 export interface DependenciasDaCriacao {
   /** Chave de serviço: só leitura. */
   banco: { from(tabela: string): Consulta };
-  /** Escrita como a pessoa conectada (auth.uid() = ela). */
-  rpc: (nome: 'save_editorial_post', args: Record<string, unknown>, ctx: AuthContext) => Promise<unknown>;
+  /** Escrita como a pessoa conectada (auth.uid() = ela). INF-14: também o ajuste de formato. */
+  rpc: (nome: 'save_editorial_post' | 'ajustar_formato_publicacao_aprovada', args: Record<string, unknown>, ctx: AuthContext) => Promise<unknown>;
   umaVez: typeof umaVez;
   /** MCP 2.39.3: RPC do áudio do Reel, como a pessoa conectada. Só é chamada com audio_configuration. */
   rpcAudio?: (nome: string, args: Record<string, unknown>, ctx: AuthContext) => Promise<unknown>;
@@ -193,7 +237,37 @@ const paraResposta = (p: PublicacaoLida) => ({
 });
 
 const proximoPasso = (p: PublicacaoLida) =>
-  `Para agendar, chame aceleriq_reagendar_publicacao com publication_id ${p.id} e expected_version ${p.version} (scheduled_at com fuso, confirmar=true e uma idempotency_key nova). Esta ferramenta não agenda nem publica.`;
+  `Para agendar, chame aceleriq_reagendar_publicacao com publication_id ${p.id} e expected_version ${p.version} (a versão da publicação, publication_version; scheduled_at com fuso, confirmar=true e uma idempotency_key nova). Esta ferramenta não agenda nem publica.`;
+
+type ArquivoComFormato = ArquivoDaAprovacao & {
+  file_type?: string | null;
+  file_name?: string | null;
+  mime_type?: string | null;
+  extension?: string | null;
+  extracted_metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * INF-14: o formato que a publicação precisa ter. Pedido explícito (content_type) manda e tem que caber
+ * na mídia; sem pedido, o file_type story/reel do arquivo só vale se o post ainda está no formato
+ * canônico da mídia (static/video): formato explícito já salvo no post não é sobrescrito.
+ * null = deixa o post como está.
+ */
+export function formatoAlvo(
+  pedido: FormatoDoPost | undefined,
+  arquivo: ArquivoComFormato | null,
+  atual: string,
+): FormatoDoPost | null {
+  if (!pedido) return formatoInferidoDoArquivo(arquivo, atual);
+  if (atual === 'carousel') {
+    if (pedido && pedido !== atual) throw new Error('Invalid input: carrossel não troca de formato (Story e Reel são de peça única).');
+    return null;
+  }
+  const canonico = arquivo ? tipoDoPostDoArquivo({ file_name: arquivo.file_name ?? '', mime_type: arquivo.mime_type, extension: arquivo.extension, file_type: arquivo.file_type }, []) : null;
+  if (!canonico) return pedido ?? null;
+  const escolha = escolherFormato(canonico, pedido, arquivo?.file_type);
+  return escolha.formato === atual ? null : escolha.formato;
+}
 
 // ------------------------------------------------------------------ handler
 
@@ -218,8 +292,6 @@ export async function criarPublicacaoDeAprovado(
   if (post.archived_at) {
     throw new Error('Post arquivado na Agenda: não nasce publicação nele. Use o post atual do conteúdo (a revisão mais nova).');
   }
-  // MCP 2.39.3: audio_configuration opcional, validado antes de qualquer escrita (Reel-only, volumes 1..100).
-  const audio = audioDaEntrada(input.audio_configuration, { content_type: post.content_type });
   const rpcAudio = deps.rpcAudio ?? (rpcComoPessoa as unknown as NonNullable<DependenciasDaCriacao['rpcAudio']>);
 
   const [internoRes, pubsRes, arquivoRes] = await Promise.all([
@@ -232,14 +304,31 @@ export async function criarPublicacaoDeAprovado(
       .eq('post_id', post.id),
     post.primary_file_id
       ? banco.from('files')
-        .select('id, parent_file_id, archived_at, status, agency_approval_status, locked_at, visibility, approval_status, client_decided_at')
+        .select('id, parent_file_id, archived_at, status, agency_approval_status, locked_at, visibility, approval_status, client_decided_at, file_type, file_name, mime_type, extension, extracted_metadata')
         .eq('id', post.primary_file_id)
         .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
   const interno = lido<(PostExistente['internal'] & { approval_fingerprint: string | null }) | null>(internoRes, 'o estado interno do post');
   const pubs = lido<PublicacaoLida[] | null>(pubsRes, 'as publicações do post') ?? [];
-  const arquivo = lido<ArquivoDaAprovacao | null>(arquivoRes, 'o arquivo principal do post');
+  const arquivo = lido<ArquivoComFormato | null>(arquivoRes, 'o arquivo principal do post');
+  // INF-14: formato pedido (content_type ou file_type story/reel do arquivo), validado antes de escrever.
+  const alvo = formatoAlvo(input.content_type, arquivo, post.content_type);
+  const formatoFinal = alvo ?? post.content_type;
+  // MCP 2.39.3: audio_configuration opcional, validado antes de qualquer escrita (Reel-only, volumes 1..100).
+  const audio = audioDaEntrada(input.audio_configuration, { content_type: formatoFinal });
+  const avisos = formatoFinal === 'story' && arquivo ? avisosDoStory({ ...arquivo, file_name: arquivo.file_name ?? '' }) : [];
+  /** Ajusta o formato com a versão relida; erro vira recusa clara e nada é criado. */
+  const ajustar = async (): Promise<Record<string, unknown> | null> => {
+    if (!alvo) return null;
+    try {
+      const a = await aplicarFormato(banco, deps.rpc as never, ctx, post.id, alvo);
+      return { formato_antes: a.formato_antes, formato: a.formato };
+    } catch (e) {
+      if (e instanceof Error && /^mesa:(dono_da_chave|exige_oauth|configuracao)\s/.test(e.message)) throw e;
+      throw new Error(`mesa:rpc_recusada O formato não pôde ser ajustado para ${alvo} (${textoDoErroDoAjuste(e)}). Nenhuma publicação foi criada.`);
+    }
+  };
 
   // Aprovação real: a mesma do painel. O banco ainda confere o fingerprint
   // contra editorial_compute_approval_fingerprint (a função não abre para a
@@ -249,22 +338,43 @@ export async function criarPublicacaoDeAprovado(
   }
 
   const vivas = pubs.filter((p) => p.status !== 'cancelled');
+  // 03/12/2026: versão antiga de um post que já tem versão mais nova não entra na fila (sairiam as duas).
+  if (!vivas.length) {
+    const maisNova = await versaoMaisNova(banco, post);
+    if (maisNova) {
+      throw new Error(`Este post já tem uma versão mais nova na Agenda: "${maisNova.title}" (${maisNova.id}). Agende a versão nova quando o cliente aprovar; a antiga não é agendada para não saírem as duas.`);
+    }
+  }
   if (vivas.length) {
     const daConta = vivas.find((p) => p.external_account_id === input.external_account_id);
     const principal = daConta || vivas[0];
     let audioDaExistente: Record<string, unknown> | null = null;
+    // INF-14: publicação já existe e o formato pedido é outro: ajusta (uma vez por idempotency_key).
+    let ajusteDaExistente: Record<string, unknown> | null = null;
+    if (alvo) {
+      const r = await deps.umaVez(NOME, ctx, input.idempotency_key, async () => {
+        if (ctx.resultRefHolder) ctx.resultRefHolder.value = `editorial_posts:${post.id}`;
+        return { ref: `editorial_posts:${post.id}`, resultado: { formato_ajustado: await ajustar() } };
+      }, { post_id: input.post_id, external_account_id: input.external_account_id }) as Record<string, unknown>;
+      ajusteDaExistente = (r.formato_ajustado as Record<string, unknown> | undefined) ?? null;
+    }
     if (audio) {
-      const problemaAudio = daConta ? problemaDoAudioNoConteudo({ content_type: post.content_type, platform: daConta.platform }) : null;
+      const problemaAudio = daConta ? problemaDoAudioNoConteudo({ content_type: formatoFinal, platform: daConta.platform }) : null;
       audioDaExistente = !daConta
         ? { gravado: false, audio_configuration: audio, mensagem: 'O áudio não foi gravado: a publicação existente é de outra conta.' }
         : problemaAudio
         ? { gravado: false, audio_configuration: audio, mensagem: problemaAudio }
         : await gravarAudioDaPublicacao(daConta.id, audio, ctx, rpcAudio);
     }
+    const versoesExistente = await versoesDoPost(banco, post.id, principal.id);
     return {
       ok: true,
       ja_existia: true,
       ...(audioDaExistente ? { audio: audioDaExistente } : {}),
+      ...(ajusteDaExistente ? { formato_ajustado: ajusteDaExistente } : {}),
+      ...(avisos.length ? { avisos } : {}),
+      post_version: versoesExistente.post_version,
+      publication_version: versoesExistente.publication_version ?? principal.version,
       publicacao: paraResposta(principal),
       ...(vivas.length > 1 ? { publicacoes: vivas.map(paraResposta) } : {}),
       ...(daConta ? {} : {
@@ -295,7 +405,7 @@ export async function criarPublicacaoDeAprovado(
   const problema = problemaNaConta(conta, post.client_id, ligacoes.length > 0);
   if (problema) throw new Error(problema);
   if (audio) {
-    const problemaAudio = problemaDoAudioNoConteudo({ content_type: post.content_type, platform: conta!.platform });
+    const problemaAudio = problemaDoAudioNoConteudo({ content_type: formatoFinal, platform: conta!.platform });
     if (problemaAudio) throw new Error(`Invalid input: ${problemaAudio}`);
   }
 
@@ -312,12 +422,23 @@ export async function criarPublicacaoDeAprovado(
       : null,
     publications: [],
   };
-  const { payload } = await payloadDaCriacao(postParaSalvar, conta!);
-
   return await deps.umaVez(NOME, ctx, input.idempotency_key, async () => {
     if (ctx.resultRefHolder) ctx.resultRefHolder.value = `editorial_posts:${post.id}`;
+    // INF-14: formato antes da publicação; se o ajuste falha, nada é criado. Depois, o post relido (versão e formato novos).
+    const ajuste = await ajustar();
+    let paraSalvar = postParaSalvar;
+    if (ajuste) {
+      const relido = lido<{ version: number; content_type: string } | null>(
+        await banco.from('editorial_posts').select('id, version, content_type').eq('id', post.id).maybeSingle(),
+        'o post depois do ajuste de formato',
+      );
+      if (relido) paraSalvar = { ...postParaSalvar, version: Number(relido.version), content_type: relido.content_type };
+    }
+    // Substituto (revisão de outro post) libera publicação nova na conta; a cancelada antiga fica cancelada.
+    const reabrirConta = input.reabrir_conta_cancelada === true || !!interno?.revision_of_post_id;
+    const { payload } = await payloadDaCriacao(paraSalvar, conta!, reabrirConta);
     try {
-      await deps.rpc('save_editorial_post', { p_payload: payload, p_expected_version: post.version }, ctx);
+      await deps.rpc('save_editorial_post', { p_payload: payload, p_expected_version: paraSalvar.version }, ctx);
     } catch (e) {
       // Falha de infraestrutura (sessão do dono, OAuth, configuração) sobe intacta para o agente ver o código e o transitorio.
       if (e instanceof Error && /^mesa:(dono_da_chave|exige_oauth|configuracao)\s/.test(e.message)) throw e;
@@ -331,11 +452,19 @@ export async function criarPublicacaoDeAprovado(
       'a publicação criada',
     ) ?? [];
     const criada = relidas.find((p) => p.status !== 'cancelled') || null;
+    const versoes = await versoesDoPost(banco, post.id, criada?.id ?? null);
+    const extras = {
+      post_version: versoes.post_version,
+      ...(criada ? { publication_version: versoes.publication_version ?? criada.version } : {}),
+      ...(ajuste ? { formato_ajustado: ajuste } : {}),
+      ...(avisos.length ? { avisos } : {}),
+    };
     if (!criada) {
       return {
         ref: `editorial_posts:${post.id}`,
         resultado: {
           ja_existia: false,
+          ...extras,
           publicacao: null,
           post_id: post.id,
           client_id: post.client_id,
@@ -347,6 +476,7 @@ export async function criarPublicacaoDeAprovado(
       ref: `editorial_publications:${criada.id}`,
       resultado: {
         ja_existia: false,
+        ...extras,
         publicacao: paraResposta(criada),
         post_id: post.id,
         client_id: post.client_id,
@@ -361,7 +491,7 @@ const tool: ToolDefinition = {
   name: NOME,
   title: 'Criar publicação de post aprovado',
   description:
-    'Cria a publicação planejada, sem data, de um post da Agenda já aprovado pelo cliente que ainda não tem publicação (o caso de peça aprovada sem publication_id), na conta pedida (external_account_id: Instagram ou Facebook ativo, do cliente e ligado ao projeto do post). Usa o mesmo caminho do painel (save_editorial_post como a pessoa conectada). Não aprova, não agenda e não publica. Se o post já tem publicação viva, não cria nada e devolve a existente (ja_existia true); só cancelada recusa (reabrir é ação humana na Agenda). Devolve publicacao {id, version, status, external_account_id, platform} e proximo_passo: agendar com aceleriq_reagendar_publicacao (publication_id e expected_version=version). audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação (aceleriq_definir_audio_reel). Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
+    'Cria a publicação planejada, sem data, de um post da Agenda já aprovado pelo cliente que ainda não tem publicação (o caso de peça aprovada sem publication_id), na conta pedida (external_account_id: Instagram ou Facebook ativo, do cliente e ligado ao projeto do post). Usa o mesmo caminho do painel (save_editorial_post como a pessoa conectada). Não aprova, não agenda e não publica. Se o post já tem publicação viva, não cria nada e devolve a existente (ja_existia true); só cancelada recusa (reabrir é ação humana na Agenda). Devolve publicacao {id, version, status, external_account_id, platform} e proximo_passo: agendar com aceleriq_reagendar_publicacao (publication_id e expected_version=version). audio_configuration opcional (2.39.3): só Reel do Instagram, grava o áudio da Meta na publicação (aceleriq_definir_audio_reel). reabrir_conta_cancelada (opcional): um post substituto (revisão de outro) já cria publicação nova mesmo que a versão anterior tenha publicação cancelada de propósito na conta, sem reabrir a cancelada; nos demais casos mande true. Só admin ou gestor (o banco confere; sem o papel a recusa continua). content_type opcional (2.53.0): story, reel, static ou video; sem ele, file_type story ou reel do arquivo vale como pedido. Se o post está em outro formato, ajusta ANTES de criar a publicação, com a versão lida do banco (você não manda versão); se o ajuste falhar, nada é criado. Devolve post_version (editorial_posts.version) e publication_version (editorial_publications.version, a que o reagendar pede). Story: avisos de 9:16 e de imagem que não é JPEG; stickers (enquete, pergunta, link, local) não são publicados pela API da Meta. Exige confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {
@@ -374,6 +504,8 @@ const tool: ToolDefinition = {
       confirmar: { type: 'boolean', const: true, description: 'Tem que ser true: cria a publicação que o cliente pode ver na Agenda.' },
       idempotency_key: { type: 'string', description: 'Chave estável de 8 a 120 caracteres. Repetir não cria de novo.' },
       audio_configuration: ESQUEMA_AUDIO_CONFIGURATION,
+      content_type: { type: 'string', enum: ['story', 'reel', 'static', 'video'], description: 'Opcional. Formato da peça única antes de criar a publicação. Ausente: file_type story/reel do arquivo, senão o atual do post.' },
+      reabrir_conta_cancelada: { type: 'boolean', description: 'Opcional, só admin ou gestor. Libera publicação nova na conta cancelada de propósito numa versão anterior (cadeia de revisões). Post substituto já vale como pedido. A publicação cancelada antiga não é reaberta.' },
     },
   },
   handler: async (input, ctx) => {

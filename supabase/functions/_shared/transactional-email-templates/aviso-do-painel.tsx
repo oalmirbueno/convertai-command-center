@@ -61,10 +61,10 @@ const AvisoDoPainelEmail = ({ name, message, kind, link, when }: AvisoDoPainelPr
     <Html lang="pt-BR" dir="ltr">
       <Head />
       <Preview>{message ? message.slice(0, 120) : rotulo}</Preview>
-      <Body style={{ backgroundColor: '#0D0D0D', fontFamily: 'Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}>
-        <Container style={{ backgroundColor: '#161616', borderRadius: 12, maxWidth: 520, margin: '0 auto', padding: '28px 28px 24px' }}>
+      <Body style={{ backgroundColor: '#111111', fontFamily: 'Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}>
+        <Container style={{ backgroundColor: '#05291C', borderRadius: 12, maxWidth: 520, margin: '0 auto', padding: '28px 28px 24px' }}>
           <Img src={EMAIL_LOGO_URL} alt="AcelerIQ" width="132" style={{ display: 'block', marginBottom: 20 }} />
-          <Text style={{ color: '#00B84A', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', margin: '0 0 6px', fontWeight: 700 }}>
+          <Text style={{ color: '#C4FF41', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', margin: '0 0 6px', fontWeight: 700 }}>
             {rotulo}
           </Text>
           <Heading as="h1" style={{ color: '#FFFFFF', fontSize: 20, lineHeight: '28px', margin: '0 0 14px' }}>
@@ -74,17 +74,17 @@ const AvisoDoPainelEmail = ({ name, message, kind, link, when }: AvisoDoPainelPr
           </Heading>
           <Text style={{ color: '#E6E6E6', fontSize: 15, lineHeight: '24px', margin: '0 0 8px' }}>{message}</Text>
           {when && (
-            <Text style={{ color: '#8A8A8A', fontSize: 12, margin: '0 0 20px' }}>Registrado no painel em {when}.</Text>
+            <Text style={{ color: '#A5B6B0', fontSize: 12, margin: '0 0 20px' }}>Registrado no painel em {when}.</Text>
           )}
           <Section style={{ margin: '8px 0 22px' }}>
-            <Button href={destino} style={{ backgroundColor: '#00B84A', color: '#0D0D0D', borderRadius: 8, fontSize: 14, fontWeight: 700, padding: '12px 20px', textDecoration: 'none' }}>
+            <Button href={destino} style={{ backgroundColor: '#C4FF41', color: '#111111', borderRadius: 8, fontSize: 14, fontWeight: 700, padding: '12px 20px', textDecoration: 'none' }}>
               Abrir no painel
             </Button>
           </Section>
-          <Hr style={{ borderColor: '#2A2A2A', margin: '0 0 14px' }} />
-          <Text style={{ color: '#6E6E6E', fontSize: 11, lineHeight: '17px', margin: 0 }}>
+          <Hr style={{ borderColor: '#14503A', margin: '0 0 14px' }} />
+          <Text style={{ color: '#9AABA5', fontSize: 11, lineHeight: '17px', margin: 0 }}>
             Você recebe este e-mail porque é administrador do painel AcelerIQ. O mesmo aviso está no sino em{' '}
-            <Link href={EMAIL_APP_URL} style={{ color: '#00B84A' }}>{EMAIL_APP_URL.replace(/^https?:\/\//, '')}</Link>.
+            <Link href={EMAIL_APP_URL} style={{ color: '#C4FF41' }}>{EMAIL_APP_URL.replace(/^https?:\/\//, '')}</Link>.
           </Text>
         </Container>
       </Body>

@@ -72,8 +72,10 @@ import { FERRAMENTAS_DAS_REGRAS } from '../mcp-server/modulos/regras-permanentes
 import { FERRAMENTAS_DAS_AUTOMACOES } from '../mcp-server/modulos/automacoes.ts';
 import { FERRAMENTA_DO_DONO_NO_ESCRITORIO } from '../mcp-server/modulos/escritorio-dono.ts';
 import { FERRAMENTAS_DO_INTERMEDIADOR } from '../mcp-server/modulos/intermediador.ts';
+import { FERRAMENTAS_DOS_GRUPOS } from '../mcp-server/modulos/grupos-leitura.ts';
 import { FERRAMENTAS_DA_AUDITORIA_DE_ASSINATURAS } from '../mcp-server/modulos/auditoria-assinaturas.ts';
 import { FERRAMENTA_DE_REAGENDAR } from '../mcp-server/modulos/reagendar-publicacao.ts';
+import { FERRAMENTA_DE_CANCELAR } from '../mcp-server/modulos/cancelar-publicacao.ts';
 import { FERRAMENTA_DE_CRIAR_PUBLICACAO } from '../mcp-server/modulos/criar-publicacao-de-aprovado.ts';
 import { FERRAMENTA_DE_APROVACAO_INTERNA } from '../mcp-server/modulos/registrar-aprovacao-interna.ts';
 import { comAudioEMusica, FERRAMENTAS_DE_AUDIO_INSTAGRAM } from '../mcp-server/modulos/audio-instagram.ts';
@@ -346,6 +348,8 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_workspace_link_arquivo: 'workspace:read',
   aceleriq_workspace_retirar_aprovacao: 'files:write',
   aceleriq_reagendar_publicacao: 'editorial:write',
+  // MCP 2.53.0 (INF-14): desagenda sem apagar (cancel e, por padrão, reopen para planejada sem data).
+  aceleriq_cancelar_publicacao: 'editorial:write',
   // MCP 2.30 (18/11/2026): publicação planejada de post já aprovado, para depois o reagendar.
   aceleriq_criar_publicacao_de_aprovado: 'editorial:write',
   // MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno AcelerIQ.
@@ -2116,7 +2120,7 @@ const getAdsCampaignsTool: ToolDefinition = {
 const getAdsPerformanceTool: ToolDefinition = {
   name: 'aceleriq_get_ads_performance',
   title: 'Meta Ads — desempenho por dia e por campanha',
-  description: 'O desempenho REAL das campanhas: investimento, alcance, exibições, cliques no link, os resultados por tipo (conversas iniciadas, cadastros, compras) e as VENDAS. Devolve o dia a dia (para ver tendência) E o total já agregado por campanha (para responder quanto rendeu). Vendas: `sales` em cada campanha e no total soma as registradas a mão no painel (WhatsApp, Instagram, balcão: dia, canal, campanha, valor quando se sabe) com as rastreadas pelo pixel, e traz custo por venda. Otimize por venda antes de otimizar por lead: campanha que vendeu recebe verba, campanha que gastou sem vender pausa ou troca criativo, lead sem venda é atendimento/oferta. ATENÇÃO ao ler: alcance NÃO se soma entre dias — a mesma pessoa alcançada em dois dias não são duas pessoas; o campo reach do agregado já é o maior dia, que é o piso honesto. Em results_by_type, qual tipo É o resultado depende do objetivo da campanha. COLETA: a resposta traz `coleta` por conta de anúncios (coletado_em, atrasada, erro, saldo_disponivel); se `atrasada` for true, diga que o número pode estar velho e cite o erro em vez de tratar como atual.',
+  description: 'O desempenho REAL das campanhas: investimento, alcance, exibições, cliques no link, os resultados por tipo (conversas iniciadas, cadastros, compras) e as VENDAS. Devolve o dia a dia (para ver tendência) E o total já agregado por campanha (para responder quanto rendeu). Vendas: `sales` em cada campanha e no total soma as registradas a mão no painel (WhatsApp, Instagram, balcão: dia, canal, campanha, valor quando se sabe) com as rastreadas pelo pixel, e traz custo por venda. Otimize por venda antes de otimizar por lead: campanha que vendeu recebe verba, campanha que gastou sem vender pausa ou troca criativo, lead sem venda é atendimento/oferta. ATENÇÃO ao ler: alcance NÃO se soma entre dias — a mesma pessoa alcançada em dois dias não são duas pessoas; o campo reach do agregado já é o maior dia, que é o piso honesto. Em results_by_type, qual tipo É o resultado depende do objetivo da campanha. COLETA: a resposta traz `coleta` por conta de anúncios (coletado_em, atrasada, erro, saldo_disponivel); se `atrasada` for true, diga que o número pode estar velho e cite o erro em vez de tratar como atual. CRM DO CLIENTE: com client_id vem `crm_do_cliente`, os leads que a equipe do cliente marcou como tráfego pago no CRM da Aceleriq, por campanha, com vendas, valor ganho, gasto, custo por lead e custo por venda de verdade. Antes de dizer que uma campanha vai bem ou mal, confira ali se os leads viraram venda; leads_trafego 0 com gasto alto quer dizer que ninguém marcou a origem no card, não que o anúncio não trouxe nada.',
   scopes: ['reports:read'] as const,
   annotations: READ_ANNOTATIONS,
   inputSchema: {
@@ -3153,7 +3157,7 @@ function makeFileTool(
 
 const prepareUploadTool = makeFileTool(
   'aceleriq_prepare_file_upload', 'Preparar upload de arquivo',
-  'Cria um rascunho interno e devolve URL assinada de upload para o bucket privado mcp-files. Agentes não publicam nem aprovam arquivos. Exige files:write e valida cliente, projeto e MIME.',
+  'Cria um rascunho interno e devolve URL assinada de upload para o bucket privado mcp-files (até 250 MB para vídeo/áudio, 50 MB para o resto; a URL vale 15 min). Vídeo/reel ou arquivo > 8 MB: use prepare → PUT (curl -X PUT --data-binary @arquivo -H \'content-type: <mime>\' \'<upload_url>\') → finalize com a MESMA idempotency_key do prepare. Nova versão de arquivo recusado (ex.: reel grande): mande revision_of_file_id com o id da versão recusada; vale a regra de aceleriq_create_file_version (mesmo cliente, versão = anterior + 1, contrato assinado não, nasce interna e sem aprovação; pasta, projeto e tags vêm do original). Agentes não publicam nem aprovam arquivos. Exige files:write e valida cliente, projeto e MIME.',
   FILES_WRITE, prepareUploadSchema,
   { type: 'object', additionalProperties: false, required: ['client_id','file_name','mime_type','size_bytes','folder','idempotency_key'], properties: {
     client_id: { type: 'string', format: 'uuid' }, project_id: { type: 'string', format: 'uuid' },
@@ -3164,26 +3168,27 @@ const prepareUploadTool = makeFileTool(
     sensitivity: { type: 'string', enum: ['normal','confidential','restricted'] },
     description: { type: 'string' },
     tags: { type: 'array', items: { type: 'string' } },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128 },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'Guarde: o finalize precisa desta MESMA chave.' },
+    revision_of_file_id: { type: 'string', format: 'uuid', description: 'Opcional. Nova versão deste arquivo (recusado e travado), pelo fluxo assinado.' },
   }},
   prepareFileUpload, true,
 );
 
 const finalizeUploadTool = makeFileTool(
   'aceleriq_finalize_file_upload', 'Finalizar upload de arquivo',
-  'Confirma upload no Storage, valida SHA-256 e tamanho, marca status=ready e enfileira extração. Coloca em quarentena se houver divergência.',
+  'Último passo do fluxo assinado (prepare → PUT na upload_url → finalize): confirma o upload no Storage, valida SHA-256 e tamanho, marca status=ready e enfileira extração. Coloca em quarentena se houver divergência. idempotency_key tem que ser a MESMA do aceleriq_prepare_file_upload que criou o file_id; chave diferente volta recusada e o upload continua aberto.',
   FILES_WRITE, finalizeUploadSchema,
   { type: 'object', additionalProperties: false, required: ['file_id','idempotency_key'], properties: {
     file_id: { type: 'string', format: 'uuid' },
     sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128 },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'A MESMA chave usada no aceleriq_prepare_file_upload deste file_id.' },
   }},
   finalizeFileUpload, true,
 );
 
 const inlineUploadTool = makeFileTool(
   'aceleriq_upload_file_inline', 'Upload inline (base64)',
-  'Upload direto por conteúdo Base64. Limite padrão 10 MB. Ideal para anexos pequenos. Não registra Base64 em logs nem devolve na resposta.',
+  'Upload direto por conteúdo Base64. Limite do servidor 10 MB decodificado, mas muitos clientes MCP não passam de ~8 MB em base64. Ideal para anexos pequenos (imagem, PDF). Vídeo/reel ou arquivo > 8 MB: use prepare → PUT (curl -X PUT --data-binary @arquivo -H \'content-type: <mime>\' \'<upload_url>\') → finalize com a MESMA idempotency_key do prepare. Não registra Base64 em logs nem devolve na resposta.',
   FILES_WRITE, inlineUploadSchema,
   { type: 'object', additionalProperties: false, required: ['client_id','file_name','mime_type','content_base64','folder','idempotency_key'], properties: {
     client_id: { type: 'string', format: 'uuid' }, project_id: { type: 'string', format: 'uuid' },
@@ -3253,7 +3258,7 @@ const searchContentTool = makeFileTool(
 
 const updateMetadataTool = makeFileTool(
   'aceleriq_update_file_metadata', 'Atualizar metadados',
-  'Atualiza somente metadados internos permitidos (pasta, sensibilidade, tags e descrição). Nunca publica, aprova, troca client_id, uploaded_by, sha256 ou storage_path.',
+  'Atualiza somente metadados internos permitidos (pasta, sensibilidade, tags e descrição). Nunca publica, aprova, troca client_id, uploaded_by, sha256 ou storage_path. Versão final (aprovada e travada) ou em revisão: só tags e descrição mudam; outro campo é recusado com o nome dele (para mudar conteúdo, crie nova versão). Mandar o mesmo valor que já está não conta como mudança.',
   FILES_WRITE, updateMetadataSchema,
   { type: 'object', additionalProperties: false, required: ['file_id','idempotency_key'], properties: {
     file_id: { type: 'string', format: 'uuid' }, project_id: { type: ['string','null'], format: 'uuid' },
@@ -3269,7 +3274,7 @@ const updateMetadataTool = makeFileTool(
 
 const createVersionTool = makeFileTool(
   'aceleriq_create_file_version', 'Criar nova versão',
-  'Cria uma correção interna ligada por revision_of_file_id. A versão anterior permanece imutável e a nova precisa passar novamente pelas duas aprovações humanas.',
+  'Cria uma correção interna ligada por revision_of_file_id. A versão anterior permanece imutável e a nova precisa passar novamente pelas duas aprovações humanas. Só base64 até 10 MB (na prática ~8 MB): para versão de vídeo/reel ou arquivo maior use aceleriq_prepare_file_upload com revision_of_file_id → PUT na upload_url → aceleriq_finalize_file_upload com a MESMA idempotency_key.',
   FILES_WRITE, createVersionSchema,
   { type: 'object', additionalProperties: false, required: ['parent_file_id','content_base64','mime_type','idempotency_key'], properties: {
     parent_file_id: { type: 'string', format: 'uuid' },
@@ -5095,6 +5100,7 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DE_ANUNCIOS,
   ...FERRAMENTAS_DE_WORKSPACE_E_PERFIS,
   ...FERRAMENTA_DE_REAGENDAR,
+  ...FERRAMENTA_DE_CANCELAR,
   ...FERRAMENTA_DE_CRIAR_PUBLICACAO,
   ...FERRAMENTA_DE_APROVACAO_INTERNA,
   ...FERRAMENTAS_DE_AUDIO_INSTAGRAM,
@@ -5119,6 +5125,8 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTA_DE_ENVIAR_ARQUIVO,
   // MCP 2.39: Intermediador dos grupos de cliente (pergunta ao cliente no grupo e devolve a resposta).
   ...FERRAMENTAS_DO_INTERMEDIADOR,
+  // MCP 2.50: os grupos de WhatsApp dos clientes para qualquer agente ler (conversa, áudio, imagem, situação).
+  ...FERRAMENTAS_DOS_GRUPOS,
   // MCP 2.40: inventário orgânico da Meta (só leitura, só admin irrestrito, debug_token pela credencial exata).
   ...FERRAMENTA_META_CONEXOES_ESTADO,
 ];
