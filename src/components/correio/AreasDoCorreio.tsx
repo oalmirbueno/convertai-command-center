@@ -369,7 +369,7 @@ export function FerramentasDoCorreio({ caixas, master, aoIr }: { caixas: CaixaDo
       ) : (
         <section className={cartao} aria-label="Trazer e-mails antigos">
           <h2 className={texto.tituloSecao}>Trazer seus e-mails antigos</h2>
-          <p className={juntar(texto.auxiliar, "mt-1.5 leading-5")}>Quem administra a empresa copia os e-mails do provedor antigo para a sua caixa, em três passos e sem apagar nada lá.</p>
+          <p className={juntar(texto.auxiliar, "mt-1.5 leading-5")}>Quem administra a empresa copia para a sua caixa os e-mails antigos, sem apagar nada.</p>
         </section>
       ))}
       {aba === "ferramentas" && <ListaDeFerramentas aoIr={aoIr} caixaId={(caixas.find((c) => c.ligado) || caixas[0] || null)?.id ?? null} />}
@@ -497,7 +497,7 @@ function PlanosEPrecos({ caixas, master }: { caixas: CaixaDoCorreio[]; master: b
               <p className="text-[12px] font-semibold text-primary">Para a equipe crescer</p>
               <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.02em]">Mais caixas</h2>
               <p className="mt-3 text-[40px] font-semibold leading-none tabular-nums">{reais(p.email_caixa_extra)}<span className="text-[14px] font-normal text-muted-foreground"> por caixa, por mês</span></p>
-              <p className={juntar(texto.auxiliar, "mt-3 leading-5")}>Uma caixa para cada pessoa ou setor (vendas, financeiro, contato), com o mesmo domínio e as mesmas ferramentas.</p>
+              <p className={juntar(texto.auxiliar, "mt-3 leading-5")}>Uma caixa por pessoa ou setor (vendas, financeiro), com o mesmo domínio e ferramentas.</p>
               <div className="mt-auto pt-5">
                 <div className="flex items-center rounded-lg bg-muted p-1.5" data-contador-de-caixas="">
                   <button type="button" className={contador} onClick={() => setAMais((n) => Math.max(0, n - 1))} disabled={aMais === 0} aria-label="Uma caixa a menos"><Minus className="h-4 w-4" aria-hidden="true" /></button>
