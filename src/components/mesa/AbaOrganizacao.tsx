@@ -14,6 +14,7 @@ import { resolveFileUrl, useResolvedFileUrl } from "@/lib/fileUrls";
 import { openFile } from "@/lib/fileActions";
 import { textoDoErro } from "@/lib/mesa/api";
 import { useFiltroDaMarca, useMarcaDaMesa, useMesa } from "./MesaContexto";
+import LinksDaOrganizacao from "./LinksDaOrganizacao";
 import {
   contagensDasPastas, criarPastaNaOrganizacao, filtrarOrganizacao, itensDaOrganizacao, lerOrganizacao,
   linkDoWorkspaceDaOrganizacao, moverNaOrganizacao, pastasDaOrganizacao,
@@ -152,6 +153,7 @@ export default function AbaOrganizacao({ onAbrirMes }: { onAbrirMes: () => void 
           <Button variant="outline" size="sm" asChild><Link to={linkDoWorkspaceDaOrganizacao(clientId, pastaAtual)}>Workspace<ExternalLink className="ml-1.5 h-3.5 w-3.5" /></Link></Button>
         </div>
       </div>
+      <LinksDaOrganizacao key={clientId} />
       {marca && <div className="flex items-center gap-1.5"><p className={texto.auxiliar}>Arquivos do painel: {marca.nome}</p><AjudaRecolhida rotulo="Pastas compartilhadas entre marcas">As pastas do Workspace são compartilhadas entre as marcas deste cliente.</AjudaRecolhida></div>}
       <div className="grid min-w-0 gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
         {/* 22/10 (dono: "tá rolando inteiro"): no computador a lateral de pastas fica parada; só a galeria rola com a página.

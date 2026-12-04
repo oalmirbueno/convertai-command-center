@@ -21,6 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         };
       }
       q.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: escrita ? banco.atualizado : banco.dados[tabela] || [], error: null }).then(resolve);
+      q.maybeSingle = async () => ({ data: banco.dados[tabela]?.[0] ?? null, error: null });
       return q;
     },
   },
@@ -112,6 +113,24 @@ describe("Organização na Mesa", () => {
     expect(screen.getByRole("link", { name: "Workspace" }).getAttribute("href")).toBe("/workspace?client=cliente-a&pasta=produto");
     fireEvent.click(screen.getByRole("button", { name: "Planejar o mês" }));
     expect(onAbrirMes).toHaveBeenCalledOnce();
+    unmount(); qc.clear();
+  });
+
+  it("abre o Drive do cliente selecionado e não reaproveita o link ao trocar de cliente", async () => {
+    banco.dados.mesa_cliente_drive = [{ client_id: cliente, drive_folder_id: "pasta-teste-a_123" }];
+    const valor: MesaValor = { clientId: cliente, clientName: "Cliente A", userId: "operador", isAdmin: true, podeRecarregar: true, saldoUsd: 10, catalogo: [], catalogoCarregando: false, atualizarCusto: vi.fn(), abrirRecarga: vi.fn(), abrirChaves: vi.fn(), abrirModelos: vi.fn() };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tela = (clientId: string) => <QueryClientProvider client={qc}><MemoryRouter><MesaProvider valor={{ ...valor, clientId }}><AbaOrganizacao onAbrirMes={vi.fn()} /></MesaProvider></MemoryRouter></QueryClientProvider>;
+    const { rerender, unmount } = render(tela(cliente));
+    const link = await screen.findByRole("link", { name: /Pasta no Google Drive/ });
+    expect(link.getAttribute("href")).toBe("https://drive.google.com/drive/folders/pasta-teste-a_123");
+    expect(link.getAttribute("rel")).toContain("noreferrer");
+
+    rerender(tela("cliente-b"));
+    expect(screen.queryByRole("link", { name: /Pasta no Google Drive/ })).toBeNull();
+    await waitFor(() => expect(qc.getQueryState(["mesa-cliente-drive", "operador", "cliente-b"])?.status).toBe("success"));
+    expect(screen.queryByRole("link", { name: /Pasta no Google Drive/ })).toBeNull();
+    expect(banco.chamadas).toContainEqual({ tabela: "mesa_cliente_drive", metodo: "eq", args: ["client_id", "cliente-b"] });
     unmount(); qc.clear();
   });
 
