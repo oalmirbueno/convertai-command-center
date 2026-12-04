@@ -68,11 +68,16 @@ const plan = (entries = baseline().document.entries) =>
 // sources, so two ADDITIVE candidates run after the newest row instead of
 // replaying or reissuing them. The Meta source is no longer part of this release.
 const OBSERVED_COUNT = 504;
-const ADDITIVE_VERSIONS = ["20261204130611", "20261204130614"];
 const ADDITIVE_FILENAMES = [
   "20261204130611_mcp_project_grants_aditivo.sql",
   "20261204130614_mcp_project_video_upload_aditivo.sql",
 ];
+const RELEASE_FILENAMES = [
+  ...ADDITIVE_FILENAMES,
+  "20261204143219_agenda_respeita_aprovacao_dispensada.sql",
+  "20261204151519_estudio_arquivo_de_entregas.sql",
+];
+const RELEASE_VERSIONS = RELEASE_FILENAMES.map((filename) => filename.split("_", 1)[0]);
 // Historical sources superseded by the additive candidates (replay-only staging).
 const SUPERSEDED_SOURCES = [
   "supabase/migrations/20261125202100_mcp_project_grants.sql",
@@ -100,7 +105,7 @@ const sortedByVersion = (entries: LedgerEntry[]) =>
   [...entries].sort((left, right) => left.version.localeCompare(right.version));
 
 describe("reviewed project forward-only migration view", () => {
-  it(`emits exactly the ${OBSERVED_COUNT} observed rows as aborting sentinels and runs only the two additive Corte candidates, last and with identical bytes`, () => {
+  it(`emits exactly the ${OBSERVED_COUNT} observed rows as aborting sentinels and runs only the reviewed Corte, Softy and Estúdio migrations, last and with identical bytes`, () => {
     const observed = current().document.entries;
     expect(observed).toHaveLength(OBSERVED_COUNT);
     expect(observed.slice(-10)).toEqual(LATER_OBSERVED);
@@ -109,12 +114,12 @@ describe("reviewed project forward-only migration view", () => {
     expect(view).toMatchObject({
       status: "pending",
       actual_count: OBSERVED_COUNT,
-      expected_count: OBSERVED_COUNT + 2,
+      expected_count: OBSERVED_COUNT + RELEASE_VERSIONS.length,
       reviewed_count: OBSERVED_COUNT,
       sentinel_count: OBSERVED_COUNT,
-      pending_versions: ADDITIVE_VERSIONS,
+      pending_versions: RELEASE_VERSIONS,
     });
-    expect(view.files).toHaveLength(OBSERVED_COUNT + 2);
+    expect(view.files).toHaveLength(OBSERVED_COUNT + RELEASE_VERSIONS.length);
     const sentinels = view.files.filter((file) => file.kind === "sentinel");
     expect(sentinels.map((file) => file.version)).toEqual(
       observed.map((entry) => entry.version),
@@ -126,13 +131,15 @@ describe("reviewed project forward-only migration view", () => {
       );
     }
     const sources = current().document.pending_migrations;
-    expect(sources.map((entry) => entry.version)).toEqual(ADDITIVE_VERSIONS);
+    expect(sources.map((entry) => entry.version)).toEqual(RELEASE_VERSIONS);
     expect(sources.map((entry) => entry.path)).toEqual(
-      ADDITIVE_FILENAMES.map((name) => `supabase/migrations/${name}`),
+      RELEASE_FILENAMES.map((name) => `supabase/migrations/${name}`),
     );
     expect(sources.map((entry) => entry.name)).toEqual([
       "mcp_project_grants_aditivo",
       "mcp_project_video_upload_aditivo",
+      "agenda_respeita_aprovacao_dispensada",
+      "estudio_arquivo_de_entregas",
     ]);
     // Canonical contract only: no reissue metadata, hashes pinned to the bytes.
     for (const source of sources) {
@@ -144,11 +151,11 @@ describe("reviewed project forward-only migration view", () => {
       expect(sha256(bytes)).toBe(source.local_sha256);
       expect(supabaseStatementsSha256(bytes.toString())).toBe(source.statements_sha256);
     }
-    // Only the two additive candidates execute, after every observed row and in order.
-    expect(view.files.slice(-2).map((file) => file.kind)).toEqual(["pending", "pending"]);
+    // All release migrations run after the observed production history.
+    expect(view.files.slice(-RELEASE_VERSIONS.length).map((file) => file.kind)).toEqual(RELEASE_VERSIONS.map(() => "pending"));
     const pendingFiles = view.files.filter((file) => file.kind === "pending");
-    expect(pendingFiles.map((file) => file.version)).toEqual(ADDITIVE_VERSIONS);
-    expect(pendingFiles.map((file) => file.filename)).toEqual(ADDITIVE_FILENAMES);
+    expect(pendingFiles.map((file) => file.version)).toEqual(RELEASE_VERSIONS);
+    expect(pendingFiles.map((file) => file.filename)).toEqual(RELEASE_FILENAMES);
     for (const [index, file] of pendingFiles.entries()) {
       expect(file).not.toHaveProperty("reissued_from");
       expect(file).not.toHaveProperty("source_path");
@@ -467,17 +474,17 @@ describe("reviewed project forward-only migration view", () => {
 
   it("resumes the additive release after a recorded migration and refuses a gap", () => {
     const observed = current().document.entries;
-    const [grants, upload] = current().expected.slice(-2);
+    const [grants, upload, agenda, arquivo] = current().expected.slice(-RELEASE_VERSIONS.length);
     const resumed = currentPlan([...observed, grants]);
-    expect(resumed.pending_versions).toEqual(ADDITIVE_VERSIONS.slice(1));
+    expect(resumed.pending_versions).toEqual(RELEASE_VERSIONS.slice(1));
     expect(resumed.files.find((file) => file.version === grants.version)).toMatchObject({
       kind: "sentinel",
       filename: grants.version + "_production_ledger_sentinel.sql",
     });
-    expect(currentPlan([...observed, grants, upload])).toMatchObject({
+    expect(currentPlan([...observed, grants, upload, agenda, arquivo])).toMatchObject({
       status: "ready",
       pending_versions: [],
-      sentinel_count: OBSERVED_COUNT + 2,
+      sentinel_count: OBSERVED_COUNT + RELEASE_VERSIONS.length,
     });
     expect(() => currentPlan([...observed, upload])).toThrow(/out of order/);
   });
@@ -496,7 +503,7 @@ describe("reviewed project forward-only migration view", () => {
     }
   });
 
-  it("builds the official package with only the reviewed additive SQL", () => {
+  it("builds the official package with only the reviewed release SQL", () => {
     const root = temporaryRoot();
     const ledgerCsvPath = join(root, "ledger.csv");
     const outputDir = join(root, "view");
@@ -507,16 +514,16 @@ describe("reviewed project forward-only migration view", () => {
       outputDir,
     });
     expect(summary).toMatchObject({
-      pending_versions: ADDITIVE_VERSIONS,
+      pending_versions: RELEASE_VERSIONS,
       sentinel_count: OBSERVED_COUNT,
     });
     const names = readdirSync(outputDir);
-    expect(names).toHaveLength(OBSERVED_COUNT + 2);
+    expect(names).toHaveLength(OBSERVED_COUNT + RELEASE_VERSIONS.length);
     for (const origin of ABSENT_HISTORICAL_VERSIONS) {
       expect(names.some((name) => name.startsWith(origin))).toBe(false);
     }
     for (const [index, source] of current().document.pending_migrations.entries()) {
-      expect(readFileSync(join(outputDir, ADDITIVE_FILENAMES[index]))).toEqual(
+      expect(readFileSync(join(outputDir, RELEASE_FILENAMES[index]))).toEqual(
         readFileSync(resolve(repoRoot, source.path)),
       );
     }

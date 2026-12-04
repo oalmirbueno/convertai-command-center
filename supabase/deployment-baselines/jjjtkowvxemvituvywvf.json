@@ -2545,6 +2545,14 @@
       "hash_mode": "supabase_cli_split"
     },
     {
+      "version": "20261204143219",
+      "name": "agenda_respeita_aprovacao_dispensada",
+      "path": "supabase/migrations/20261204143219_agenda_respeita_aprovacao_dispensada.sql",
+      "local_sha256": "0d32d7ba55b9bc043d37373bda069942c8bb5dc138f7d3179aaf47d5c6a2f8f3",
+      "statements_sha256": "ca5d12cc9bd8aa9babace5c95fdaea50884da23fca697af58aa82cb6100f82c7",
+      "hash_mode": "supabase_cli_split"
+    },
+    {
       "version": "20261204151519",
       "name": "estudio_arquivo_de_entregas",
       "path": "supabase/migrations/20261204151519_estudio_arquivo_de_entregas.sql",
