@@ -50,7 +50,7 @@ vi.mock("@/components/mesa/GerarVideoDaCampanha", () => ({ default: (p: { item: 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MesaProvider, type MesaValor } from "@/components/mesa/MesaContexto";
 import CampanhaNova from "@/components/mesa/CampanhaNova";
-import CampanhaLinhaDoTempo, { EditorDaLinha, linhaPrevista } from "@/components/mesa/CampanhaLinhaDoTempo";
+import CampanhaLinhaDoTempo, { EditorDaLinha, esquemaDaNova, linhaDaCampanha, linhaPrevista } from "@/components/mesa/CampanhaLinhaDoTempo";
 import CampanhaStories from "@/components/mesa/CampanhaStories";
 import CampanhaVideos from "@/components/mesa/CampanhaVideos";
 import CampanhaMudanca from "@/components/mesa/CampanhaMudanca";
@@ -64,6 +64,7 @@ import { calcularLinhaDoTempo, faseNaData, vagasDasPecas } from "../../supabase/
 import { itensDaReorganizacao, reorganizarPecas } from "../../supabase/functions/agente-calendario/modulos/reorganizar-campanha";
 import { aplicarMudanca, itensDaMudanca, pecasComApelido } from "../../supabase/functions/agente-calendario/modulos/mudanca-da-campanha";
 import { direcaoDoRoteiro, normalizarRoteiroDeVideo } from "../../supabase/functions/agente-calendario/modulos/roteiro-de-video";
+import { esquemaDaCampanha, esquemaPorId } from "../../supabase/functions/agente-calendario/modulos/esquemas-de-campanha";
 
 const CLIENTE = "11111111-1111-1111-1111-111111111111";
 const CAMPANHA_ID = "d7140376-0000-4000-8000-000000000001";
@@ -355,6 +356,192 @@ describe("período da campanha sem dias antes: null é ausência, não zero", ()
     expect(fonte).toContain('if (diasEntre(inicio, fim) > 62) throw new ErroHttp(400, "periodo_longo", "Campanha de até 2 meses por vez.");');
     const modulo = readFileSync(resolve(__dirname, "../../supabase/functions/agente-calendario/modulos/linha-do-tempo.ts"), "utf8");
     expect(modulo).toContain("p.diasAntes !== undefined && p.diasAntes !== null && Number.isFinite(Number(p.diasAntes))");
+  });
+});
+
+// ------------------------------------------------------------------ ocasião do título vale sobre a do pedido (04/12/2026)
+
+describe("ocasião nomeada no título vale sobre a citada no pedido (casos sintéticos do Fred)", () => {
+  const HOJE = "2026-12-01";
+  // O que a criação faz sem data do evento e sem dias antes: o esquema pelo título e o texto, a linha com evento = fim.
+  const criar = (nome: string, pedido: string, inicio: string, fim: string, diasAntes: number | null = null) => {
+    const esquema = esquemaDaCampanha(`${nome} ${pedido} `, null, nome, pedido).id;
+    return { esquema, linha: calcularLinhaDoTempo({ esquema, evento: fim, diasAntes, inicio, fim, hoje: HOJE }) };
+  };
+  const fases = (l: ReturnType<typeof calcularLinhaDoTempo>) => l.fases.map((f) => [f.fase, f.inicio, f.fim]);
+  const vagas = (l: ReturnType<typeof calcularLinhaDoTempo>, n: number) => vagasDasPecas(l, n, { porDia: 1 });
+
+  const NATAL = { nome: "Natal na medida", pedido: "Natal sintético: presentes sob medida. Depois da Black anterior, o público quer o presente certo." };
+  const ANO = { nome: "Ano ligado", pedido: "Campanha sintética de começo de ano: rotina e organização para o ano ligado." };
+
+  it("Natal na medida (01/12 a 24/12, 4 peças, sem dias antes): esquema Natal com as cinco fases, não Black com duas", () => {
+    const { esquema, linha } = criar(NATAL.nome, NATAL.pedido, "2026-12-01", "2026-12-24");
+    expect(esquema).toBe("natal");
+    expect(linha).toMatchObject({ esquema: "natal", evento: "2026-12-24", inicio: "2026-12-01", fim: "2026-12-24", dias_antes: 23, comprimida: false });
+    expect(linha.avisos).toEqual([]);
+    expect(fases(linha)).toEqual([
+      ["aquecimento", "2026-12-01", "2026-12-07"],
+      ["lancamento", "2026-12-08", "2026-12-12"],
+      ["sustentacao", "2026-12-13", "2026-12-19"],
+      ["urgencia", "2026-12-20", "2026-12-23"],
+      ["encerramento", "2026-12-24", "2026-12-24"],
+    ]);
+    expect(linha.fases.map((f) => f.nome)).toEqual(["Guia de presentes", "Oferta de Natal", "Presente por perfil", "Último dia de entrega", "Véspera"]);
+    const { vagas: v, avisos } = vagas(linha, 4);
+    expect(v.map((x) => [x.data, x.fase])).toEqual([
+      ["2026-12-01", "aquecimento"],
+      ["2026-12-04", "aquecimento"],
+      ["2026-12-16", "sustentacao"],
+      ["2026-12-24", "encerramento"],
+    ]);
+    expect(avisos).toEqual([]);
+  });
+
+  it("o defeito de antes, sem o título: o pedido com Black reduzia a janela a duas fases (o mesmo cálculo de linha)", () => {
+    const semTitulo = esquemaDaCampanha(`${NATAL.nome} ${NATAL.pedido} `, null).id;
+    expect(semTitulo).toBe("black_friday");
+    const linha = calcularLinhaDoTempo({ esquema: semTitulo, evento: "2026-12-24", diasAntes: null, inicio: "2026-12-01", fim: "2026-12-24", hoje: HOJE });
+    expect(fases(linha)).toEqual([["aquecimento", "2026-12-01", "2026-12-23"], ["lancamento", "2026-12-24", "2026-12-24"]]);
+  });
+
+  it("Ano ligado (04/01 a 26/02/2027, 6 peças, fim como evento): título sem ocasião, segue a regra de antes (promoção)", () => {
+    const { esquema, linha } = criar(ANO.nome, ANO.pedido, "2027-01-04", "2027-02-26");
+    expect(esquema).toBe("promocional");
+    expect(esquema).toBe(esquemaDaCampanha(`${ANO.nome} ${ANO.pedido} `, null).id);
+    expect(linha).toMatchObject({ evento: "2027-02-26", inicio: "2027-01-04", fim: "2027-02-26", dias_antes: 53, comprimida: false });
+    expect(linha.avisos).toEqual([]);
+    expect(fases(linha)).toEqual([
+      ["aquecimento", "2027-01-04", "2027-01-18"],
+      ["lancamento", "2027-01-19", "2027-01-26"],
+      ["sustentacao", "2027-01-27", "2027-02-10"],
+      ["urgencia", "2027-02-11", "2027-02-25"],
+      ["encerramento", "2027-02-26", "2027-02-26"],
+    ]);
+    const { vagas: v, avisos } = vagas(linha, 6);
+    expect(v.map((x) => [x.data, x.fase])).toEqual([
+      ["2027-01-04", "aquecimento"],
+      ["2027-01-12", "aquecimento"],
+      ["2027-01-22", "lancamento"],
+      ["2027-02-03", "sustentacao"],
+      ["2027-02-18", "urgencia"],
+      ["2027-02-26", "encerramento"],
+    ]);
+    expect(avisos).toEqual([]);
+  });
+
+  it("sem título ou com título sem ocasião, a classificação não muda (fallback legado, inclusive o tipo)", () => {
+    const texto = `${NATAL.nome} ${NATAL.pedido} `;
+    expect(esquemaDaCampanha(texto, null, "").id).toBe("black_friday");
+    expect(esquemaDaCampanha(texto, null, null).id).toBe("black_friday");
+    // O título não nomeia ocasião: vale o texto todo, como antes (aqui, Black do pedido).
+    expect(esquemaDaCampanha("Ano ligado depois da Black", null, "Ano ligado").id).toBe("black_friday");
+    expect(esquemaDaCampanha(`${ANO.nome} ${ANO.pedido} `, "lancamento", ANO.nome).id).toBe("lancamento");
+    expect(esquemaDaCampanha(`${ANO.nome} ${ANO.pedido} `, "lancamento", ANO.nome).id).toBe(esquemaDaCampanha(`${ANO.nome} ${ANO.pedido} `, "lancamento").id);
+    // A prévia da tela usa a mesma regra.
+    expect(esquemaDaNova(texto, null, NATAL.nome)).toBe("natal");
+    expect(esquemaDaNova(texto, null)).toBe("black_friday");
+  });
+
+  it("zero explícito continua zero com o título de Natal: começa no dia do evento, comprimida e com o aviso", () => {
+    const { esquema, linha } = criar(NATAL.nome, NATAL.pedido, "2026-12-01", "2026-12-24", 0);
+    expect(esquema).toBe("natal");
+    expect(linha).toMatchObject({ inicio: "2026-12-24", fim: "2026-12-24", dias_antes: 0, comprimida: true });
+    expect(linha.avisos.join(" ")).toContain("Começa só 0 dia(s) antes do evento");
+    // Pela tela (dias antes sempre numérico), 23 dias antes dá a mesma linha que o período sem dias antes.
+    expect(fases(linhaPrevista({ evento: "2026-12-24", diasAntes: 23, fim: null }, "natal", HOJE))).toEqual(fases(criar(NATAL.nome, NATAL.pedido, "2026-12-01", "2026-12-24").linha));
+  });
+
+  it("campanha já gravada com a linha Black: reabrir mostra a gravada e Reorganizar não a conserta nem move as peças da Agenda", () => {
+    // Registro antigo sintético: esquema e linha gravados como Black; as 4 peças já na Agenda (task_id).
+    const gravada = calcularLinhaDoTempo({ esquema: "black_friday", evento: "2026-12-24", diasAntes: null, inicio: "2026-12-01", fim: "2026-12-24", hoje: HOJE });
+    const antiga = { nome: NATAL.nome, pedido: NATAL.pedido, periodo_inicio: "2026-12-01", periodo_fim: "2026-12-24", briefing: { esquema: "black_friday", linha_do_tempo: gravada } } as any;
+    expect(linhaDaCampanha(antiga)).toEqual(gravada);
+    const naAgenda = [
+      { tema_id: "c1", data: "2026-12-01", formato: "estatico", etapa: "aquecimento", tema: "Guia de presentes", gancho: "Para quem", cards: [], task_id: "t-1" },
+      { tema_id: "c2", data: "2026-12-14", formato: "estatico", etapa: "aquecimento", tema: "Presente por perfil", gancho: "Quem é quem", cards: [], task_id: "t-2" },
+      { tema_id: "c3", data: "2026-12-24", formato: "estatico", etapa: "lançamento", tema: "Kit de Natal", gancho: "Kit pronto", cards: [], task_id: "t-3" },
+      { tema_id: "c4", data: "2026-12-24", formato: "estatico", etapa: "lançamento", tema: "Véspera", gancho: "Chega hoje", cards: [], task_id: "t-4" },
+    ];
+    // O que campanhaReorganizar recalcula sem evento novo: o esquema gravado, os dias antes e o fim gravados.
+    const linha = calcularLinhaDoTempo({ esquema: "black_friday", evento: gravada.evento, diasAntes: gravada.dias_antes, fim: gravada.fim, hoje: HOJE });
+    expect(fases(linha)).toEqual(fases(gravada));
+    const pecas = pecasComApelido(naAgenda as any, new Set(), new Set());
+    expect(pecas.every((p) => p.protegida)).toBe(true);
+    const ocupacao = { "2026-12-01": 1, "2026-12-14": 1, "2026-12-24": 2 };
+    const r = reorganizarPecas({ linha, pecas, porDia: 1, ocupacao });
+    expect(r.movimentos).toEqual([]);
+    const lista = itensDaReorganizacao(gravada, linha, r, r.novas.map(() => ({ tema: "Peça nova", gancho: "g", laminas: ["l"], cta: "c", legenda: "" })));
+    expect(lista.some((i) => i.operacao === "linha_do_tempo")).toBe(false);
+    expect(lista.some((i) => i.operacao === "alterar_peca" || i.operacao === "alterar_peca_protegida")).toBe(false);
+    // Só acrescenta peça (falta encerramento na série Black): não é reparo do registro antigo.
+    expect(lista).toHaveLength(1);
+    expect(lista[0].operacao).toBe("nova_peca");
+  });
+
+  // Pedido real sem nome (a rota MCP não aceita nome): a ocasião vem declarada no começo do briefing.
+  const SEM_NOME = "Campanha de Natal da loja (Curitiba), sucessora da Black anterior. Presentes sob medida até a véspera.";
+
+  it("sem nome, 'Campanha de Natal ...' no começo do pedido vale sobre a Black citada depois (01/12 a 24/12, cinco fases)", () => {
+    const { esquema, linha } = criar("", SEM_NOME, "2026-12-01", "2026-12-24");
+    expect(esquema).toBe("natal");
+    expect(fases(linha).map((f) => f[0])).toEqual(["aquecimento", "lancamento", "sustentacao", "urgencia", "encerramento"]);
+    expect(linha).toMatchObject({ inicio: "2026-12-01", fim: "2026-12-24", dias_antes: 23, comprimida: false });
+    // O defeito reproduzido: sem a precedência, a menção à Black ganhava.
+    expect(esquemaDaCampanha(` ${SEM_NOME} `, null, "").id).toBe("black_friday");
+  });
+
+  it("só o padrão ancorado com ocasião nomeada conta; o resto segue o fallback de antes", () => {
+    const comoAntes = (pedido: string, tipo: string | null = null) => expect(esquemaDaCampanha(` ${pedido} `, tipo, "", pedido).id).toBe(esquemaDaCampanha(` ${pedido} `, tipo).id);
+    comoAntes("Presentes de Natal para a loja, sucessora da Black anterior"); // menção solta: Black, como antes
+    comoAntes("Nova campanha de Natal depois da Black"); // não ancorado no começo
+    comoAntes("Campanha de lançamento da coleção, depois da Black"); // genérica não é declaração
+    comoAntes("Campanha de verão com cupom", "lancamento"); // sem ocasião nomeada: tipo manda
+    expect(esquemaDaCampanha(" Campanha da Black Friday, com aquecimento no Natal ", null, null, "Campanha da Black Friday, com aquecimento no Natal").id).toBe("black_friday");
+    expect(esquemaDaCampanha(" Campanha do Dia das Mães depois da Black ", null, null, "  Campanha do Dia das Mães depois da Black").id).toBe("maes_pais_criancas");
+    // O título com ocasião vem antes da declaração do pedido.
+    expect(esquemaDaCampanha(` Black final ${SEM_NOME} `, null, "Black final", SEM_NOME).id).toBe("black_friday");
+    // A prévia da tela usa a mesma regra.
+    expect(esquemaDaNova(` ${SEM_NOME} `, null, "", SEM_NOME)).toBe("natal");
+  });
+
+  it("esquema gravado vale ao reabrir: só id do catálogo; inválido ou ausente cai na inferência de antes", () => {
+    expect(esquemaPorId("natal")?.id).toBe("natal");
+    expect(esquemaPorId("black_friday")?.id).toBe("black_friday");
+    expect(esquemaPorId("natal_x")).toBeNull();
+    expect(esquemaPorId("")).toBeNull();
+    expect(esquemaPorId(undefined)).toBeNull();
+    expect(esquemaPorId(7)).toBeNull();
+  });
+
+  it("zero explícito continua zero no pedido sem nome: começa no dia do evento, comprimida e com o aviso", () => {
+    const { esquema, linha } = criar("", SEM_NOME, "2026-12-01", "2026-12-24", 0);
+    expect(esquema).toBe("natal");
+    expect(linha).toMatchObject({ inicio: "2026-12-24", fim: "2026-12-24", dias_antes: 0, comprimida: true });
+  });
+
+  it("na tela: sem nome, o pedido 'Campanha de Natal ...' com Black citada mostra a prévia de Natal", () => {
+    montar(h(CampanhaNova, { onCriada: vi.fn() }));
+    fireEvent.change(screen.getByLabelText("Pedido da campanha"), { target: { value: SEM_NOME } });
+    const evento = new Date(Date.parse(`${hojeIso()}T12:00:00Z`) + 40 * 86400000).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText("Data do evento"), { target: { value: evento } });
+    fireEvent.change(screen.getByLabelText("Dias antes do evento"), { target: { value: "23" } });
+    const lista = screen.getByRole("list", { name: "Fases da linha do tempo" });
+    expect(lista.querySelectorAll("li").length).toBe(5);
+    expect(lista.textContent).not.toContain("Pré-Black");
+  });
+
+  it("na tela: o título Natal com Black no pedido mostra a prévia de Natal", () => {
+    montar(h(CampanhaNova, { onCriada: vi.fn() }));
+    fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: NATAL.nome } });
+    fireEvent.change(screen.getByLabelText("Pedido da campanha"), { target: { value: NATAL.pedido } });
+    const evento = new Date(Date.parse(`${hojeIso()}T12:00:00Z`) + 40 * 86400000).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText("Data do evento"), { target: { value: evento } });
+    fireEvent.change(screen.getByLabelText("Dias antes do evento"), { target: { value: "23" } });
+    const lista = screen.getByRole("list", { name: "Fases da linha do tempo" });
+    expect(lista.querySelectorAll("li").length).toBe(5);
+    expect(lista.textContent).toContain("Guia de presentes");
+    expect(lista.textContent).not.toContain("Pré-Black");
+    expect(screen.getByRole("button", { name: /Usar o padrão de Natal/ })).toBeTruthy();
   });
 });
 
