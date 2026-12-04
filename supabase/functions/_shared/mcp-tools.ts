@@ -3343,7 +3343,7 @@ const financeOverviewTool = makeFinanceRead(
     properties: { mode: MODO_JSON, competence: COMPETENCIA_JSON },
     additionalProperties: false,
   },
-  (input) => getFinanceOverview(input),
+  (input, ctx) => getFinanceOverview(input, ctx),
 );
 
 const financeEntriesTool = makeFinanceRead(
@@ -3372,7 +3372,7 @@ const financeEntriesTool = makeFinanceRead(
     },
     additionalProperties: false,
   },
-  (input) => listFinanceEntries(input),
+  (input, ctx) => listFinanceEntries(input, ctx),
 );
 
 const financeClientSummariesTool = makeFinanceRead(
@@ -3385,7 +3385,7 @@ const financeClientSummariesTool = makeFinanceRead(
     properties: { client_id: { type: 'string', description: 'UUID do cliente, para trazer só ele.' } },
     additionalProperties: false,
   },
-  (input) => listFinanceClientSummaries(input),
+  (input, ctx) => listFinanceClientSummaries(input, ctx),
 );
 
 const financePlansTool = makeFinanceRead(

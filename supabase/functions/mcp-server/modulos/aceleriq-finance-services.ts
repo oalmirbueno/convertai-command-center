@@ -34,6 +34,17 @@
  */
 
 import { db, isUuid, pageMeta, READ_LIMITS } from './aceleriq-read-services.ts';
+import type { AuthContext } from '../../_shared/mcp-auth.ts';
+import { rpcLeituraComoPessoa } from './mcp-mesas-acoes.ts';
+
+/**
+ * INF-20: as RPCs financial_*_v2 são SECURITY INVOKER e filtram com
+ * has_role(auth.uid(), admin|manager). Chamá-las com a service role
+ * (auth.uid() nulo) devolve 0 linhas, como se não houvesse cliente.
+ * É o mesmo caso da vista do motor em 2.53.0: a leitura vai como a pessoa.
+ */
+export type RpcLeituraFinanceira = typeof rpcLeituraComoPessoa;
+
 
 /** Os três olhares do Financeiro, iguais aos da tela. */
 export type FinanceMode = 'cash' | 'accrual' | 'forecast';
@@ -305,16 +316,18 @@ export async function getFinanceBilling(opts: {
  * "net: -3200" e anunciar prejuízo quando faltam duas semanas de recebimento
  * no mês.
  */
-export async function getFinanceOverview(opts: { mode?: string; competence?: string }) {
+export async function getFinanceOverview(
+  opts: { mode?: string; competence?: string },
+  ctx: AuthContext,
+  rpc: RpcLeituraFinanceira = rpcLeituraComoPessoa,
+) {
   const mode = normalizarModo(opts.mode);
   const competence = normalizarCompetencia(opts.competence);
 
-  const [retrato, cobranca] = await Promise.all([
-    comPrazo(db().rpc('financial_overview_v2', { p_mode: mode, p_competence: competence })),
+  const [data, cobranca] = await Promise.all([
+    comPrazo(rpc('financial_overview_v2', { p_mode: mode, p_competence: competence }, ctx)),
     lerCobranca(competence),
   ]);
-  const { data, error } = retrato;
-  if (error) throw new Error(`financial_overview_v2: ${error.message}`);
 
   const linha = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
 
@@ -424,7 +437,7 @@ export async function listFinanceEntries(opts: {
   client_id?: string;
   limit?: number;
   offset?: number;
-}) {
+}, ctx: AuthContext, rpc: RpcLeituraFinanceira = rpcLeituraComoPessoa) {
   const mode = normalizarModo(opts.mode);
   const competence = normalizarCompetencia(opts.competence);
   const limit = Math.min(Math.max(Number(opts.limit) || READ_LIMITS.defaultPageSize, 1), READ_LIMITS.maxPageSize);
@@ -437,10 +450,9 @@ export async function listFinanceEntries(opts: {
     throw new Error('client_id must be a UUID');
   }
 
-  const { data, error } = await comPrazo(
-    db().rpc('financial_cash_flow_v2', { p_mode: mode, p_competence: competence }),
+  const data = await comPrazo(
+    rpc('financial_cash_flow_v2', { p_mode: mode, p_competence: competence }, ctx),
   );
-  if (error) throw new Error(`financial_cash_flow_v2: ${error.message}`);
 
   let linhas = linhasDe(data).map((linha) => ({
     id: texto(linha.id),
@@ -512,13 +524,16 @@ export async function listFinanceEntries(opts: {
  * É a leitura que responde "quem está pagando em dia" e "quem dá lucro" —
  * as duas perguntas que decidem renovação e reajuste.
  */
-export async function listFinanceClientSummaries(opts: { client_id?: string }) {
+export async function listFinanceClientSummaries(
+  opts: { client_id?: string },
+  ctx: AuthContext,
+  rpc: RpcLeituraFinanceira = rpcLeituraComoPessoa,
+) {
   if (opts.client_id && !isUuid(opts.client_id)) {
     throw new Error('client_id must be a UUID');
   }
 
-  const { data, error } = await comPrazo(db().rpc('financial_client_summaries_v2'));
-  if (error) throw new Error(`financial_client_summaries_v2: ${error.message}`);
+  const data = await comPrazo(rpc('financial_client_summaries_v2', {}, ctx));
 
   let linhas = linhasDe(data).map((linha) => ({
     cliente_id: texto(linha.client_id),

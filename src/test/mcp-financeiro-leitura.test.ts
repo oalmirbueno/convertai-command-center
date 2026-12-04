@@ -288,6 +288,19 @@ describe("os números vêm da mesma fonte da tela do dono", () => {
     expect(servicos).toContain("'financial_client_summaries_v2'");
   });
 
+  it("INF-20: as RPCs v2 rodam como a pessoa, não com a service role", () => {
+    // financial_*_v2 filtra has_role(auth.uid(), admin|manager). Com a
+    // service role, auth.uid() é nulo e a tool devolve 0 clientes.
+    // É o mesmo conserto da vista do motor em 2.53.0 (motorComoPessoa).
+    expect(servicos).toContain("rpcLeituraComoPessoa");
+    expect(servicos).not.toMatch(/db\(\)\.rpc\('financial_client_summaries_v2'/);
+    expect(servicos).not.toMatch(/db\(\)\.rpc\('financial_overview_v2'/);
+    expect(servicos).not.toMatch(/db\(\)\.rpc\('financial_cash_flow_v2'/);
+    expect(ferramentas).toContain("listFinanceClientSummaries(input, ctx)");
+    expect(ferramentas).toContain("getFinanceOverview(input, ctx)");
+    expect(ferramentas).toContain("listFinanceEntries(input, ctx)");
+  });
+
   it("a competência é normalizada para o primeiro dia do mês", () => {
     // Sem isso, "2026-08-14" e "2026-08-01" dariam respostas diferentes para
     // a mesma pergunta — e o dono veria dois faturamentos de agosto.
