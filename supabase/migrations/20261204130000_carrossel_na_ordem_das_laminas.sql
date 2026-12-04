@@ -59,7 +59,7 @@ BEGIN
       SELECT
         child.storage_path,
         COALESCE(
-          NULLIF(substring(child.file_name FROM '\((\d+)\s*/\s*\d+\)'), '')::int,
+          NULLIF(substring(child.file_name FROM '\((\d{1,4})\s*/\s*\d+\)'), '')::int,
           NULLIF(substring(child.file_name FROM '(?i)(?:card|slide|p[aá]gina|page)[ ._-]*(\d+)'), '')::int,
           NULLIF(substring(child.file_name FROM '^(\d+)[ ._-]'), '')::int,
           32000

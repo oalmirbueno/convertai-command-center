@@ -45,7 +45,7 @@ describe("INF-19: fallback do publicador lê a posição no nome", () => {
   it("o SQL lê (n/N) antes de card/slide/página e de N- no começo", () => {
     const padroes = padroesDoSql();
     expect(padroes).toHaveLength(3);
-    expect(padroes[0].source).toContain("\\((\\d+)\\s*\\/\\s*\\d+\\)");
+    expect(padroes[0].source).toContain("\\((\\d{1,4})\\s*\\/\\s*\\d+\\)");
     expect(padroes[1].flags).toContain("i");
     expect(SQL).toContain("ORDER BY order_index, created_at NULLS LAST, file_id");
     expect(SQL).toContain("ORDER BY asset.position"); // a lista congelada continua mandando
@@ -74,6 +74,12 @@ describe("INF-19: fallback do publicador lê a posição no nome", () => {
     const t = "2026-01-01T00:00:01Z";
     const filhas = [arquivo("b", "X (2/3)", t), arquivo("a", "X (2/3)", t), arquivo("c", "X (3/3)", t)];
     expect(ordemDoSql(filhas)).toEqual(["a", "b", "c"]);
+  });
+
+  it("fração absurda no nome não derruba a função (cai em 32000, sem overflow de int)", () => {
+    expect(chaveDoSql("Arte (2147483648/2147483649)")).toBe(32000);
+    expect(chaveDoSql("Arte (12345/9)")).toBe(32000);
+    expect(chaveDoSql("Arte (3/9)")).toBe(3);
   });
 
   it("mesma ordem da Agenda (orderEditorialCarouselFiles) para nomes de todos os tipos", () => {
