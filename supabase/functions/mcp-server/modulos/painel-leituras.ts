@@ -16,8 +16,9 @@ import { db, isUuid } from './aceleriq-read-services.ts';
 import { assertClientAccess, type AuthContext } from '../../_shared/mcp-auth.ts';
 import { exigirClienteExistente } from '../../_shared/mcp-client-id-guard.ts';
 import { comNovaTentativa, comPrazo, ErroDaFerramenta, explicarErro } from './robustez.ts';
-import { cortar, detalheDe, escolher, lerCursor, lerLinhas, pagina, tamanhoDaPagina, type Detalhe } from './leitura-enxuta.ts';
+import { avisoDeTabelaAusente, cortar, detalheDe, escolher, lerCursor, lerLinhas, pagina, tamanhoDaPagina, type Detalhe } from './leitura-enxuta.ts';
 import { lerErrosDoEstudio } from './estudio-erros-regras.ts';
+import { estadoDoArquivo } from '../../_shared/arquivo-da-reprovacao.ts';
 
 type Objeto = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -473,15 +474,38 @@ export async function trabalhosDoEstudio(input: EntradaDeLista & { client_id: st
   const detalhe = detalheDe(input.detalhe);
   const nome = `estudio:${clientId}:${input.status ?? ''}:${input.entrega_status ?? ''}:${input.campanha_id ?? ''}`;
   const { posicao, tamanho, ate } = faixa(input, nome);
-  const campos = ['id', 'tipo', 'status', 'entrega_status', 'entrega_aviso', 'legenda', 'cards', 'aprovado_em', 'agendado_para', 'publicar_em', 'origem', 'task_id', 'post_id', 'atualizado_em', ...(detalhe === 'completo' ? ['direcao', 'hashtags', 'ajustes_do_cliente', 'file_ids', 'custo_usd'] : [])];
-  const { linhas, aviso } = await lerLinhas(banco(), 'estudio_trabalhos', campos, (q) => {
+  const campos = ['id', 'tipo', 'status', 'entrega_status', 'entrega_aviso', 'legenda', 'cards', 'aprovado_em', 'agendado_para', 'publicar_em', 'origem', 'task_id', 'post_id', 'atualizado_em', 'entrega_rodada', ...(detalhe === 'completo' ? ['direcao', 'hashtags', 'ajustes_do_cliente', 'file_ids', 'custo_usd'] : [])];
+  // deno-lint-ignore no-explicit-any
+  type Consulta = any;
+  const filtrar = (q: Consulta) => {
     let x = q.eq('client_id', clientId);
     if (input.status) x = x.eq('status', input.status);
-    if (input.entrega_status) x = x.eq('entrega_status', input.entrega_status);
+    // "arquivado" é o status efetivo da baixa: no banco é entrega 'reprovado' com a baixa/legado ativos.
+    if (input.entrega_status) x = x.eq('entrega_status', arquivadoEfetivo ? 'reprovado' : input.entrega_status);
     if (input.campanha_id) x = x.eq('direcao->arte_rapida->>campanha_id', input.campanha_id);
-    return x.order('atualizado_em', { ascending: false }).range(posicao, ate);
+    return x;
+  };
+  const arquivadoEfetivo = input.entrega_status === 'arquivado';
+  const ordenar = (x: Consulta) => x.order('atualizado_em', { ascending: false }).range(posicao, ate);
+  // Revisão do PR #174: a view junta a baixa válida (mesma rodada, entrega reprovada) e o marcador legado da
+  // arte rápida. Em "reprovado", o arquivado sai no banco, antes do range: a paginação e o cursor continuam certos.
+  let { linhas, aviso } = await lerLinhas(banco(), VISAO_COM_BAIXA, [...campos, ...CAMPOS_DA_BAIXA], (q) => {
+    const x = filtrar(q);
+    if (arquivadoEfetivo) return ordenar(x.eq('arquivado_internamente', true));
+    return ordenar(input.entrega_status === 'reprovado' ? x.eq('arquivado_internamente', false) : x);
   });
-  const itens = linhas.map((t) => {
+  if (aviso === avisoDeTabelaAusente(VISAO_COM_BAIXA)) {
+    // Banco sem a migration 20261204151519 (deploy incremental): nenhuma baixa nova pode existir ainda; vale só o legado.
+    const base = await lerLinhas(banco(), 'estudio_trabalhos', [...campos, `arte_rapida_arquivada_em:${LEGADO_NA_DIRECAO}`], (q) => {
+      const x = filtrar(q);
+      if (arquivadoEfetivo) return ordenar(x.not(LEGADO_NA_DIRECAO, 'is', null));
+      return ordenar(input.entrega_status === 'reprovado' ? x.is(LEGADO_NA_DIRECAO, null) : x);
+    });
+    linhas = base.linhas;
+    aviso = [base.aviso, 'A baixa do Estúdio (estudio_entrega_arquivos) ainda não chegou a este banco; só o arquivo legado da arte rápida foi considerado.'].filter(Boolean).join(' ');
+  }
+  const itens = linhas.map((linha) => {
+    const t = comArquivoInterno(linha);
     const cards = lista(t.cards);
     const comArte = cards.filter((c) => typeof obj(c).storage_path === 'string').length;
     if (detalhe === 'completo') return { ...t, laminas_com_arte: comArte };
@@ -489,6 +513,38 @@ export async function trabalhosDoEstudio(input: EntradaDeLista & { client_id: st
     return { ...resto, legenda: cortar(t.legenda, 200), laminas: cards.length, laminas_com_arte: comArte };
   });
   return { client_id: clientId, detalhe, ...pagina(itens, posicao, tamanho, nome), aviso };
+}
+
+/** View só para service_role (migration 20261204151519): estudio_trabalhos com a baixa válida da rodada atual. */
+export const VISAO_COM_BAIXA = 'estudio_trabalhos_com_baixa';
+const CAMPOS_DA_BAIXA = ['baixa_rodada', 'baixa_arquivado_em', 'arte_rapida_arquivada_em', 'arquivado_internamente'] as const;
+const LEGADO_NA_DIRECAO = 'direcao->arte_rapida->>arquivada_em';
+
+/**
+ * O estado "arquivado internamente" do trabalho (a mesma leitura da tela e do estudio-arte), sem as colunas
+ * auxiliares. A lista continua trazendo os arquivados, com a marca; só o filtro "reprovado" os tira.
+ * O status histórico (entrega_status) não muda.
+ */
+export function comArquivoInterno(t: Record<string, unknown>): Record<string, unknown> {
+  const { baixa_rodada, baixa_arquivado_em, arte_rapida_arquivada_em, arquivado_internamente: _v, ...resto } = t;
+  const e = estadoDoArquivo({
+    direcao: t.direcao,
+    entrega_status: t.entrega_status as string | null,
+    entrega_rodada: t.entrega_rodada as number | null,
+    arte_rapida_arquivada_em: typeof arte_rapida_arquivada_em === 'string' ? arte_rapida_arquivada_em : null,
+    arquivo_da_entrega: typeof baixa_arquivado_em === 'string' && baixa_arquivado_em
+      ? { rodada: Number(baixa_rodada), arquivado_em: baixa_arquivado_em }
+      : null,
+  });
+  // Trabalho reprovado e baixado aparece como "arquivado", com o histórico "reprovado"; outros estados ficam como estão.
+  const baixado = e.arquivado && t.entrega_status === 'reprovado';
+  return {
+    ...resto,
+    ...(baixado ? { entrega_status: 'arquivado', entrega_status_historico: 'reprovado' } : {}),
+    arquivado_internamente: e.arquivado,
+    arquivado_em: e.arquivado_em,
+    ...(e.origem ? { arquivo_origem: e.origem } : {}),
+  };
 }
 
 /**

@@ -3497,6 +3497,14 @@
       "remote_name": "agenda_respeita_aprovacao_dispensada",
       "remote_statements_sha256": "ca5d12cc9bd8aa9babace5c95fdaea50884da23fca697af58aa82cb6100f82c7",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261204151519",
+      "path": "supabase/migrations/20261204151519_estudio_arquivo_de_entregas.sql",
+      "local_sha256": "820d17c425dd9c8586c8203d55878fbabe32763f1d7576bb22ca287fa1d9d9a6",
+      "remote_name": "estudio_arquivo_de_entregas",
+      "remote_statements_sha256": "c87cb0a3338845684d0b24d501dd35c28bd406d7a8b7b9fd5aef1b97d14730d4",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [

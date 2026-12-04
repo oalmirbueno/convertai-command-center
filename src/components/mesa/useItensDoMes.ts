@@ -14,6 +14,8 @@ import { laminasLongasDoRoteiro } from "../../../supabase/functions/estudio-arte
 import { ganchoDaDescricao, momentoDoGancho, type MomentoDoGancho } from "./momentoDoGancho";
 import type { MidiaDaPeca } from "../../../supabase/functions/agente-calendario/modulos/midia-da-peca-regras";
 import { normalizarVideoPronto, type VideoProntoDaPeca } from "../../../supabase/functions/agente-calendario/modulos/roteiro-de-video";
+import type { MarcadorDaBaixa } from "../../../supabase/functions/_shared/arquivo-da-reprovacao";
+import { comBaixasDoEstudio } from "./baixaDoEstudio";
 
 /** Item editorial da agenda (tarefa com entrega de arte) e o trabalho do estúdio dele. */
 export interface ItemDoMes {
@@ -173,6 +175,11 @@ export interface Trabalho {
   agenda_historico?: unknown;
   /** Pedidos de ajuste do cliente (SQL EA-01, seção 5): texto, lâmina, atendido na reentrega. */
   ajustes_do_cliente?: unknown;
+  /**
+   * Revisão do PR #174: baixa ativa da rodada atual (estudio_entrega_arquivos). Não é coluna do trabalho:
+   * vem de leitura à parte (baixaDoEstudio.ts) e só vale com a entrega reprovada na mesma rodada.
+   */
+  arquivo_da_entrega?: MarcadorDaBaixa | null;
 }
 
 export type EntregaStatus =
@@ -573,6 +580,9 @@ export async function lerDetalhesDosItens(clientId: string, itens: ItemDoMes[], 
   for (const t of (trabalhosRes.data || []) as Trabalho[]) {
     if (t.task_id && !dados.trabalhos[t.task_id]) dados.trabalhos[t.task_id] = t;
   }
+  // Revisão do PR #174: a baixa da entrega reprovada mora em tabela própria; junta a da rodada atual.
+  const comBaixa = await comBaixasDoEstudio(Object.values(dados.trabalhos));
+  for (const t of comBaixa) if (t.task_id) dados.trabalhos[t.task_id] = t;
   dados.roteiros = roteiros;
   dados.artes = await lerArtesDaAgenda(ids, dados.trabalhos, incluirVideos).catch(() => ({} as Record<string, ArteNaAgenda>));
   dados.itens = itens.map((item) => {

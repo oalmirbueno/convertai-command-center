@@ -72,7 +72,11 @@ const ADDITIVE_FILENAMES = [
   "20261204130611_mcp_project_grants_aditivo.sql",
   "20261204130614_mcp_project_video_upload_aditivo.sql",
 ];
-const RELEASE_FILENAMES = [...ADDITIVE_FILENAMES, "20261204143219_agenda_respeita_aprovacao_dispensada.sql"];
+const RELEASE_FILENAMES = [
+  ...ADDITIVE_FILENAMES,
+  "20261204143219_agenda_respeita_aprovacao_dispensada.sql",
+  "20261204151519_estudio_arquivo_de_entregas.sql",
+];
 const RELEASE_VERSIONS = RELEASE_FILENAMES.map((filename) => filename.split("_", 1)[0]);
 // Historical sources superseded by the additive candidates (replay-only staging).
 const SUPERSEDED_SOURCES = [
@@ -101,7 +105,7 @@ const sortedByVersion = (entries: LedgerEntry[]) =>
   [...entries].sort((left, right) => left.version.localeCompare(right.version));
 
 describe("reviewed project forward-only migration view", () => {
-  it(`emits exactly the ${OBSERVED_COUNT} observed rows as aborting sentinels and runs only the reviewed Corte and Softy migrations, last and with identical bytes`, () => {
+  it(`emits exactly the ${OBSERVED_COUNT} observed rows as aborting sentinels and runs only the reviewed Corte, Softy and Estúdio migrations, last and with identical bytes`, () => {
     const observed = current().document.entries;
     expect(observed).toHaveLength(OBSERVED_COUNT);
     expect(observed.slice(-10)).toEqual(LATER_OBSERVED);
@@ -135,6 +139,7 @@ describe("reviewed project forward-only migration view", () => {
       "mcp_project_grants_aditivo",
       "mcp_project_video_upload_aditivo",
       "agenda_respeita_aprovacao_dispensada",
+      "estudio_arquivo_de_entregas",
     ]);
     // Canonical contract only: no reissue metadata, hashes pinned to the bytes.
     for (const source of sources) {
@@ -469,14 +474,14 @@ describe("reviewed project forward-only migration view", () => {
 
   it("resumes the additive release after a recorded migration and refuses a gap", () => {
     const observed = current().document.entries;
-    const [grants, upload, agenda] = current().expected.slice(-RELEASE_VERSIONS.length);
+    const [grants, upload, agenda, arquivo] = current().expected.slice(-RELEASE_VERSIONS.length);
     const resumed = currentPlan([...observed, grants]);
     expect(resumed.pending_versions).toEqual(RELEASE_VERSIONS.slice(1));
     expect(resumed.files.find((file) => file.version === grants.version)).toMatchObject({
       kind: "sentinel",
       filename: grants.version + "_production_ledger_sentinel.sql",
     });
-    expect(currentPlan([...observed, grants, upload, agenda])).toMatchObject({
+    expect(currentPlan([...observed, grants, upload, agenda, arquivo])).toMatchObject({
       status: "ready",
       pending_versions: [],
       sentinel_count: OBSERVED_COUNT + RELEASE_VERSIONS.length,

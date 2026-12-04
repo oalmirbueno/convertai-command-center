@@ -107,6 +107,31 @@ export interface LinhaDeTrabalhoRejeitado {
   file_ids: string[] | null;
   ajustes_do_cliente: unknown;
   titulo?: string | null;
+  /** Revisão do PR #174: fatos para tirar da caixa o que já teve baixa (ausentes = nada a tirar). */
+  entrega_rodada?: number | null;
+  /** Marcador legado da Arte Rápida (direcao.arte_rapida.arquivada_em). */
+  arte_rapida_arquivada_em?: string | null;
+  /** Rodadas com baixa ativa em estudio_entrega_arquivos. */
+  baixas_ativas?: number[] | null;
+  /** tasks.deleted_at da pauta do trabalho: a pauta foi arquivada de verdade. */
+  pauta_arquivada_em?: string | null;
+}
+
+const rodadaDe = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+};
+
+/**
+ * O trabalho já teve baixa e não pede mais o dono: baixa da entrega reprovada nesta rodada, marcador legado da
+ * Arte Rápida ou pauta arquivada. Sai da caixa, mas seus arquivos e eventos continuam associados ao Estúdio.
+ * Mesma regra do painel (src/lib/esteiraLinha/precisaDeVoce.ts).
+ */
+export function trabalhoForaDaCaixa(t: Pick<LinhaDeTrabalhoRejeitado, 'entrega_status' | 'entrega_rodada' | 'arte_rapida_arquivada_em' | 'baixas_ativas' | 'pauta_arquivada_em'>): boolean {
+  if (t.arte_rapida_arquivada_em) return true;
+  if (t.pauta_arquivada_em) return true;
+  const rodada = rodadaDe(t.entrega_rodada);
+  return t.entrega_status === 'reprovado' && Array.isArray(t.baixas_ativas) && t.baixas_ativas.some((r) => rodadaDe(r) === rodada);
 }
 
 export interface LinhasDoDono {
@@ -237,7 +262,8 @@ export function pecasRejeitadasMaisDeUmaVez(entrada: Pick<LinhasDoDono, "rejeico
       }
     }
     for (const id of eventos.keys()) eventosDoEstudio.add(id);
-    if (eventos.size < 2 || ENTREGA_RESOLVIDA.has(String(t.entrega_status ?? ""))) continue;
+    // A associação acima vale mesmo para o trabalho que sai da caixa.
+    if (eventos.size < 2 || ENTREGA_RESOLVIDA.has(String(t.entrega_status ?? "")) || trabalhoForaDaCaixa(t)) continue;
     const ultimo = [...eventos.values()].sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))[0];
     saida.push({
       chave: `trabalho:${t.id}`,

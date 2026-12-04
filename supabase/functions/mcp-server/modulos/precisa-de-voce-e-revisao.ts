@@ -297,19 +297,53 @@ async function lerRejeicoes(banco: Banco, agora: Date): Promise<Pick<LinhasDoDon
       banco.from('file_approval_events').select('id, file_id, client_id, created_at, feedback')
         .eq('event_type', 'client_rejected').gte('created_at', diasAtras(agora, DIAS_DA_REJEICAO))
         .order('created_at', { ascending: false }).limit(TETO_DE_REJEICOES)),
+    // Revisão do PR #174: também a rodada e o marcador legado da Arte Rápida (só a data, sem a direção inteira).
     linhasDe<LinhaDeTrabalhoRejeitado>(
-      banco.from('estudio_trabalhos').select('id, client_id, task_id, post_id, entrega_status, file_ids, ajustes_do_cliente')
+      banco.from('estudio_trabalhos').select(COLUNAS_DO_TRABALHO)
         .gte('entrega_rodada', 3).or('entrega_status.is.null,entrega_status.not.in.(aprovado,agendado)')
         .order('atualizado_em', { ascending: false }).limit(TETO_DE_TRABALHOS)),
   ]);
-  const [rejeitados, tarefas] = await Promise.all([
+  const [rejeitados, tarefas, posts, baixas] = await Promise.all([
     Promise.all(emLotes(rejeicoes.map((r) => r.file_id)).map((lote) => linhasDe<LinhaDeArquivoRejeitado>(banco.from('staff_files_secure').select(COLUNAS_DO_ARQUIVO).in('id', lote)))),
-    Promise.all(emLotes(trabalhosBrutos.map((t) => t.task_id || '')).map((lote) => linhasDe<{ id: string; title: string | null }>(banco.from('tasks').select('id, title').in('id', lote)))),
+    // deleted_at: a pauta arquivada pela faixa (arquivar_item_agenda) tira o trabalho da caixa.
+    Promise.all(emLotes(trabalhosBrutos.map((t) => t.task_id || '')).map((lote) => linhasDe<{ id: string; title: string | null; deleted_at: string | null }>(banco.from('tasks').select('id, title, deleted_at').in('id', lote)))),
+    // Pauta com post: vale o archived_at do post (só leitura; nada é escrito na Agenda).
+    Promise.all(emLotes(trabalhosBrutos.map((t) => t.post_id || '')).map((lote) => linhasDe<{ id: string; client_id: string; archived_at: string | null }>(banco.from('editorial_posts').select('id, client_id, archived_at').in('id', lote)))),
+    lerBaixasDosTrabalhos(banco, trabalhosBrutos.map((t) => t.id)),
   ]);
   const arquivos = await completarCadeiaDeArquivos(banco, rejeitados.flat());
-  const tituloDaTarefa = new Map(tarefas.flat().map((t) => [t.id, t.title]));
-  const trabalhos = trabalhosBrutos.map((t) => ({ ...t, titulo: t.task_id ? tituloDaTarefa.get(t.task_id) ?? null : null }));
+  const tarefaPorId = new Map(tarefas.flat().map((t) => [t.id, t]));
+  const postPorId = new Map(posts.flat().map((p) => [p.id, p]));
+  const trabalhos = trabalhosBrutos.map((t) => {
+    const tarefa = t.task_id ? tarefaPorId.get(t.task_id) : undefined;
+    const post = t.post_id ? postPorId.get(t.post_id) : undefined;
+    const pautaArquivadaEm = t.post_id ? (post && post.client_id === t.client_id ? post.archived_at ?? null : null) : tarefa?.deleted_at ?? null;
+    return { ...t, titulo: tarefa?.title ?? null, pauta_arquivada_em: pautaArquivadaEm, baixas_ativas: baixas.get(t.id) ?? [] };
+  });
   return { rejeicoes, arquivos, trabalhos };
+}
+
+/** Colunas do trabalho na caixa (a mesma lista do painel, src/lib/esteiraLinha/precisaDeVoceFatos.ts). */
+export const COLUNAS_DO_TRABALHO =
+  'id, client_id, task_id, post_id, entrega_status, entrega_rodada, file_ids, ajustes_do_cliente, arte_rapida_arquivada_em:direcao->arte_rapida->>arquivada_em';
+
+/**
+ * Rodadas com baixa ativa (estudio_entrega_arquivos) de cada trabalho. Banco sem a migration da baixa: a
+ * tabela não existe e nenhuma baixa pode existir. Outro erro sobe e a fonte "rejeicoes" vira fonte com erro.
+ */
+export async function lerBaixasDosTrabalhos(banco: Banco, ids: string[]): Promise<Map<string, number[]>> {
+  const porTrabalho = new Map<string, number[]>();
+  for (const lote of emLotes(ids)) {
+    const { data, error } = await banco.from('estudio_entrega_arquivos').select('trabalho_id, rodada').in('trabalho_id', lote).is('desarquivado_em', null);
+    if (error) {
+      if (tabelaAusente(error)) return new Map();
+      throw error;
+    }
+    for (const l of (data ?? []) as Array<{ trabalho_id: string; rodada: number }>) {
+      porTrabalho.set(l.trabalho_id, [...(porTrabalho.get(l.trabalho_id) ?? []), Number(l.rodada)]);
+    }
+  }
+  return porTrabalho;
 }
 
 /**

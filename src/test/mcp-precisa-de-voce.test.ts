@@ -125,6 +125,31 @@ describe("MCP: a caixa Precisa de você segue a regra do painel", () => {
     }
   });
 
+  it("revisão do PR #174: baixa da rodada, legado da Arte Rápida e pauta arquivada saem nos dois lados; arquivos não viram avulsos", () => {
+    const dois = (p: string) => [
+      { evento_id: `${p}-1`, decisao: "ajuste", texto: "a", pedido_em: "2026-11-05T10:00:00Z", file_id: `${p}-f1` },
+      { evento_id: `${p}-2`, decisao: "ajuste", texto: "b", pedido_em: "2026-11-06T10:00:00Z", file_id: `${p}-f2` },
+    ];
+    const trabalhos = [
+      { id: "baixado", client_id: A, task_id: "t-b", post_id: null, entrega_status: "reprovado", entrega_rodada: 4, baixas_ativas: [4], file_ids: ["baixado-f2"], ajustes_do_cliente: dois("baixado") },
+      { id: "reaberto", client_id: A, task_id: "t-r", post_id: null, entrega_status: "reprovado", entrega_rodada: 5, baixas_ativas: [4], file_ids: [], ajustes_do_cliente: dois("reaberto") },
+      { id: "casa", client_id: A, task_id: null, post_id: "post-planejado", entrega_status: "reprovado", entrega_rodada: 3, arte_rapida_arquivada_em: "2026-11-20T10:00:00Z", file_ids: ["casa-f2"], ajustes_do_cliente: dois("casa") },
+      { id: "pauta", client_id: A, task_id: "t-p", post_id: "post-x", entrega_status: "reprovado", entrega_rodada: 3, pauta_arquivada_em: "2026-11-21T10:00:00Z", file_ids: [], ajustes_do_cliente: dois("pauta") },
+    ];
+    // Os eventos do arquivo também chegam como rejeições: sem a associação, virariam arquivo avulso.
+    const rejeicoes = ["baixado", "casa", "pauta"].flatMap((p) => [1, 2].map((n) => ({ id: `${p}-${n}`, file_id: `${p}-f${n}`, client_id: A, created_at: `2026-11-0${4 + n}T10:00:00Z`, feedback: "x" })));
+    const arquivos = ["baixado", "casa", "pauta"].flatMap((p) => [
+      { id: `${p}-f1`, client_id: A, file_name: `${p}.png`, revision_of_file_id: null, approval_status: "rejected", archived_at: null, created_at: "2026-11-04T10:00:00Z" },
+      { id: `${p}-f2`, client_id: A, file_name: `${p}-v2.png`, revision_of_file_id: `${p}-f1`, approval_status: "rejected", archived_at: null, created_at: "2026-11-05T12:00:00Z" },
+    ]);
+    const linhas = { ...LINHAS, trabalhos, rejeicoes, arquivos };
+    const painel = doPainel({ ...linhas, nomeDe });
+    const mcp = doMcp({ ...linhas, nomeDe });
+    expect(mcp.map(semIds)).toEqual(painel);
+    const chaves = mcp.map((p) => p.chave);
+    expect(chaves.filter((c) => c.startsWith("rejeicao:"))).toEqual(["rejeicao:trabalho:reaberto"]);
+  });
+
   it("o tipo de cada pedido é o mesmo nos dois lados, inclusive o pedido novo ao dono", () => {
     for (const a of LINHAS.aprovacoes) expect(tipoNoMcp(a), a.id).toBe(tipoNoPainel(a));
     const novo = { action_kind: ACAO_PEDIR_DECISAO_DO_DONO, o_que: "Definir quem atende a conta nova", por_que: "Depende da divisão da equipe", custo_previsto: null };

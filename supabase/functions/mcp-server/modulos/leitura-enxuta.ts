@@ -165,6 +165,9 @@ interface ErroDoBanco { code?: string; message?: string }
 const COLUNA_AUSENTE = (e: ErroDoBanco | null) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist/i.test(e.message ?? ''));
 export const TABELA_AUSENTE = (e: ErroDoBanco | null) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /relation .* does not exist|Could not find the table/i.test(e.message ?? ''));
 
+/** O aviso de lerLinhas para tabela (ou view) que ainda não existe; quem lê pode reconhecê-lo e recuar. */
+export const avisoDeTabelaAusente = (tabela: string) => `${tabela} ainda não existe neste banco.`;
+
 // deno-lint-ignore no-explicit-any
 type Consulta = any;
 
@@ -182,7 +185,7 @@ export async function lerLinhas(
 ): Promise<{ linhas: Objeto[]; aviso: string | null }> {
   const primeira = await montar(cliente.from(tabela).select(colunas.join(', ')));
   if (!primeira.error) return { linhas: (primeira.data ?? []) as Objeto[], aviso: null };
-  if (TABELA_AUSENTE(primeira.error)) return { linhas: [], aviso: `${tabela} ainda não existe neste banco.` };
+  if (TABELA_AUSENTE(primeira.error)) return { linhas: [], aviso: avisoDeTabelaAusente(tabela) };
   if (!COLUNA_AUSENTE(primeira.error)) {
     const e = new Error(`${tabela}: ${primeira.error.message ?? 'falha na leitura'}`) as Error & { code?: string };
     e.code = primeira.error.code;

@@ -81,6 +81,10 @@ export async function completarCadeiaDeArquivos(db: any, iniciais: LinhaDeArquiv
   return Array.from(porId.values());
 }
 
+/** Colunas do trabalho na caixa (a mesma lista no MCP, precisa-de-voce-e-revisao.ts). */
+export const COLUNAS_DO_TRABALHO =
+  "id, client_id, task_id, post_id, entrega_status, entrega_rodada, file_ids, ajustes_do_cliente, arte_rapida_arquivada_em:direcao->arte_rapida->>arquivada_em";
+
 /** Rejeições do cliente, as versões dos arquivos envolvidos e as peças do Estúdio com mais de uma volta. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function lerRejeicoes(db: any, agora: Date): Promise<Pick<LinhasDoDono, "rejeicoes" | "arquivos" | "trabalhos">> {
@@ -90,24 +94,56 @@ async function lerRejeicoes(db: any, agora: Date): Promise<Pick<LinhasDoDono, "r
         .eq("event_type", "client_rejected").gte("created_at", diasAtras(agora, DIAS_DA_REJEICAO))
         .order("created_at", { ascending: false }).limit(TETO_DE_REJEICOES)),
     // Cada rejeição (da agência ou do cliente) soma uma rodada; duas do cliente dão rodada 3 ou mais.
+    // Revisão do PR #174: também a rodada e o marcador legado da Arte Rápida (só a data, sem a direção inteira).
     linhasDe<LinhaDeTrabalhoRejeitado>(
-      db.from("estudio_trabalhos").select("id, client_id, task_id, post_id, entrega_status, file_ids, ajustes_do_cliente")
+      db.from("estudio_trabalhos").select(COLUNAS_DO_TRABALHO)
         .gte("entrega_rodada", 3).or("entrega_status.is.null,entrega_status.not.in.(aprovado,agendado)")
         .order("atualizado_em", { ascending: false }).limit(TETO_DE_TRABALHOS)),
   ]);
 
   const COLUNAS_DO_ARQUIVO = "id, client_id, file_name, revision_of_file_id, approval_status, archived_at, created_at";
   const idsRejeitados = rejeicoes.map((r) => r.file_id);
-  const [rejeitados, tarefas] = await Promise.all([
+  const [rejeitados, tarefas, posts, baixas] = await Promise.all([
     Promise.all(emLotes(idsRejeitados).map((lote) => linhasDe<LinhaDeArquivoRejeitado>(db.from("staff_files_secure").select(COLUNAS_DO_ARQUIVO).in("id", lote)))),
-    Promise.all(emLotes(trabalhosBrutos.map((t) => t.task_id || "")).map((lote) => linhasDe<{ id: string; title: string | null }>(db.from("tasks").select("id, title").in("id", lote)))),
+    // deleted_at: a pauta arquivada pela faixa (arquivar_item_agenda) tira o trabalho da caixa.
+    Promise.all(emLotes(trabalhosBrutos.map((t) => t.task_id || "")).map((lote) => linhasDe<{ id: string; title: string | null; deleted_at: string | null }>(db.from("tasks").select("id, title, deleted_at").in("id", lote)))),
+    // Pauta com post: vale o archived_at do post (só leitura; nada é escrito na Agenda).
+    Promise.all(emLotes(trabalhosBrutos.map((t) => t.post_id || "")).map((lote) => linhasDe<{ id: string; client_id: string; archived_at: string | null }>(db.from("editorial_posts").select("id, client_id, archived_at").in("id", lote)))),
+    lerBaixasDosTrabalhos(db, trabalhosBrutos.map((t) => t.id)),
   ]);
   // Anda a cadeia para a frente (f1 → f2 → f3 → f4): um hop só perderia a
   // versão que já resolveu a peça, e a caixa ficaria pedindo o dono à toa.
   const arquivos = await completarCadeiaDeArquivos(db, rejeitados.flat(), COLUNAS_DO_ARQUIVO);
-  const tituloDaTarefa = new Map(tarefas.flat().map((t) => [t.id, t.title]));
-  const trabalhos = trabalhosBrutos.map((t) => ({ ...t, titulo: t.task_id ? tituloDaTarefa.get(t.task_id) ?? null : null }));
+  const tarefaPorId = new Map(tarefas.flat().map((t) => [t.id, t]));
+  const postPorId = new Map(posts.flat().map((p) => [p.id, p]));
+  const trabalhos = trabalhosBrutos.map((t) => {
+    const tarefa = t.task_id ? tarefaPorId.get(t.task_id) : undefined;
+    const post = t.post_id ? postPorId.get(t.post_id) : undefined;
+    const pautaArquivadaEm = t.post_id ? (post && post.client_id === t.client_id ? post.archived_at ?? null : null) : tarefa?.deleted_at ?? null;
+    return { ...t, titulo: tarefa?.title ?? null, pauta_arquivada_em: pautaArquivadaEm, baixas_ativas: baixas.get(t.id) ?? [] };
+  });
   return { rejeicoes, arquivos, trabalhos };
+}
+
+/**
+ * Rodadas com baixa ativa (estudio_entrega_arquivos) de cada trabalho. Banco sem a migration da baixa
+ * (deploy incremental): a tabela não existe e nenhuma baixa pode existir. Outro erro sobe e a fonte
+ * "rejeicoes" entra em fontesComErro (a caixa avisa que pode estar incompleta).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function lerBaixasDosTrabalhos(db: any, ids: string[]): Promise<Map<string, number[]>> {
+  const porTrabalho = new Map<string, number[]>();
+  for (const lote of emLotes(ids)) {
+    const { data, error } = await db.from("estudio_entrega_arquivos").select("trabalho_id, rodada").in("trabalho_id", lote).is("desarquivado_em", null);
+    if (error) {
+      if (tabelaAusente(error)) return new Map();
+      throw error;
+    }
+    for (const l of (data ?? []) as Array<{ trabalho_id: string; rodada: number }>) {
+      porTrabalho.set(l.trabalho_id, [...(porTrabalho.get(l.trabalho_id) ?? []), Number(l.rodada)]);
+    }
+  }
+  return porTrabalho;
 }
 
 /** Lê tudo o que a caixa precisa. Nunca lança: fonte com erro entra em `fontesComErro`. */

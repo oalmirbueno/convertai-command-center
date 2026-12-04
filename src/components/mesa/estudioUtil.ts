@@ -71,6 +71,22 @@ export function corpoDoReabrir(trabalhoId: string, motivo?: string): Record<stri
 }
 
 /**
+ * Baixa da entrega reprovada (estudio-arte "reprovado_arquivar", revisão do PR #174). Manda o cliente aberto e a
+ * rodada que a tela viu: se a entrega mudou de rodada ou o trabalho é de outro cliente, o servidor recusa sem gravar.
+ */
+export function corpoDoArquivarReprovado(
+  trabalho: { id: string; entrega_rodada?: unknown },
+  clientId: string | null,
+  desfazer = false,
+): Record<string, unknown> {
+  const corpo: Record<string, unknown> = { acao: "reprovado_arquivar", trabalho_id: trabalho.id, desfazer };
+  if (clientId) corpo.client_id = clientId;
+  const rodada = Number(trabalho.entrega_rodada);
+  if (Number.isInteger(rodada) && rodada >= 1) corpo.rodada = rodada;
+  return corpo;
+}
+
+/**
  * Corpo do "Tirar fundo" pelo método antigo (mesa-foto preparar, modo
  * fundo_transparente), usado só quando o removedor profissional está sem
  * chave: a derivada sem fundo vai para o acervo e a tela põe na lâmina como

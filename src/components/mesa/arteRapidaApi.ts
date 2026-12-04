@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { chamarFuncao } from "@/lib/mesa/api";
 import { arteRapidaDa, ehArteRapida, MAX_IMAGENS_DA_ARTE_RAPIDA, type ArteRapida } from "../../../supabase/functions/estudio-arte/modulos/arte-rapida";
 import { ultimasVersoes, type ItemDoMes, type Trabalho } from "./useItensDoMes";
+import { comBaixasDoEstudio } from "./baixaDoEstudio";
 
 /**
  * Arte rápida (frente AE, 28/09): leituras e ações da tela. O trabalho é o
@@ -54,7 +55,10 @@ export async function lerArtesRapidas(clientId: string, origem: OrigemDaArteRapi
 export async function lerArteRapida(clientId: string, id: string, origem: OrigemDaArteRapida = "mesa"): Promise<Trabalho | null> {
   const { data, error } = await (supabase as any).from("estudio_trabalhos").select("*").eq("client_id", clientId).eq("origem", origem).eq("id", id).maybeSingle();
   if (error) throw error;
-  return data ? paraTrabalho(data as Record<string, unknown>) : null;
+  if (!data) return null;
+  // Revisão do PR #174: a aberta mostra a baixa da entrega reprovada (tabela própria) na aba Entrega.
+  const [comBaixa] = await comBaixasDoEstudio([paraTrabalho(data as Record<string, unknown>)]);
+  return comBaixa;
 }
 
 /** As do histórico: arte rápida e não arquivada. Função pura. */
