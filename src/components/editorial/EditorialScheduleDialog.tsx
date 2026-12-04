@@ -629,6 +629,11 @@ export default function EditorialScheduleDialog({
         return {
           accountId,
           idempotencyKey,
+          cancelledInThisPost: (post?.publications || []).some(
+            (bundle) =>
+              bundle.publication.external_account_id === accountId &&
+              bundle.publication.status === "cancelled",
+          ),
           automationReady: automacaoPorConta.get(accountId) === true,
         };
       });
