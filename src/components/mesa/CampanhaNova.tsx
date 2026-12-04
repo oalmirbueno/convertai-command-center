@@ -144,7 +144,7 @@ export default function CampanhaNova({
   const [galeria, setGaleria] = useState(false);
   const [desde, setDesde] = useState<number | null>(null);
 
-  const esquema = esquemaDaNova(`${nome} ${pedido} ${hype ? hype.titulo : ""}`, tipo || null);
+  const esquema = esquemaDaNova(`${nome} ${pedido} ${hype ? hype.titulo : ""}`, tipo || null, nome.trim(), pedido);
   const linha = linhaPrevista(datas, esquema, hoje);
   const inicio = linha.inicio;
   const fim = linha.fim;

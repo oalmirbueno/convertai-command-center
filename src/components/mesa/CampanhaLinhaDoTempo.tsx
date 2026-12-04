@@ -168,8 +168,8 @@ export function linhaPrevista(d: DatasDaNova, esquema: string, hoje = hojeIso())
   return calcularLinhaDoTempo({ esquema, evento: d.evento, diasAntes: d.diasAntes, fim: d.fim, hoje });
 }
 
-/** O esquema pela ocasião escrita (nome, pedido e tipo). */
-export const esquemaDaNova = (textoDaCampanha: string, tipo?: string | null) => esquemaDaCampanha(textoDaCampanha, tipo || null).id;
+/** O esquema pela ocasião escrita (nome, pedido e tipo); o título e depois "Campanha de <ocasião>" no pedido valem primeiro (igual ao servidor). */
+export const esquemaDaNova = (textoDaCampanha: string, tipo?: string | null, titulo?: string | null, pedido?: string | null) => esquemaDaCampanha(textoDaCampanha, tipo || null, titulo || null, pedido || null).id;
 
 /** Na criação: data do evento, começar X dias antes, terminar em e a prévia com as pontas para arrastar. */
 export function EditorDaLinha({ datas, onDatas, esquema, desabilitado }: { datas: DatasDaNova; onDatas: (d: DatasDaNova) => void; esquema: string; desabilitado?: boolean }) {

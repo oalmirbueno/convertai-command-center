@@ -188,7 +188,8 @@ export function calcularLinhaDoTempo(p: PedidoDaLinha): LinhaDoTempo {
   const cfg = configDaLinha(p.esquema);
   const avisos: string[] = [];
   const evento = ISO.test(p.evento) ? p.evento : p.hoje;
-  const antes = Number.isFinite(Number(p.diasAntes)) && Number(p.diasAntes) >= 0 ? Math.min(60, Math.round(Number(p.diasAntes))) : null;
+  // Sem "dias antes" (ausente ou null) não é zero: Number(null) dá 0 e derrubava o início pedido para o dia do evento.
+  const antes = p.diasAntes !== undefined && p.diasAntes !== null && Number.isFinite(Number(p.diasAntes)) && Number(p.diasAntes) >= 0 ? Math.min(60, Math.round(Number(p.diasAntes))) : null;
   let inicio = p.inicio && ISO.test(p.inicio) && antes === null ? p.inicio : somarDiasDaLinha(evento, -(antes === null ? cfg.diasAntes : antes));
   let fim = p.fim && ISO.test(p.fim) ? p.fim : somarDiasDaLinha(evento, cfg.diasDepois);
   if (fim < evento) fim = evento;

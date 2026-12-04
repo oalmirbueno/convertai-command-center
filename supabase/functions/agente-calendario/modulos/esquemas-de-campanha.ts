@@ -149,14 +149,45 @@ export const ESQUEMAS_DE_CAMPANHA: EsquemaDeCampanha[] = [
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** O esquema da campanha pela ocasião (nome, pedido, hype) e, sem achar, pelo tipo; padrão: promoção. */
-export function esquemaDaCampanha(texto: string, tipo?: string | null): EsquemaDeCampanha {
+const GENERICAS = ["promocional", "data_comemorativa", "institucional", "lancamento"];
+
+/** A ocasião com nome próprio (Black, Natal, Halloween...) no texto, ou null. As genéricas ficam de fora. */
+function ocasiaoNoTexto(t: string, noComeco = false): EsquemaDeCampanha | null {
+  for (const e of ESQUEMAS_DE_CAMPANHA) {
+    if (GENERICAS.indexOf(e.id) >= 0) continue;
+    if (e.palavras.some((p) => (noComeco ? p.trim() !== "" && t.startsWith(p.trim()) : t.indexOf(p) >= 0))) return e;
+  }
+  return null;
+}
+
+/**
+ * A ocasião declarada no começo do pedido, só no padrão ancorado "Campanha de/do/da/para <ocasião nomeada>"
+ * ("Campanha de Natal da loja, sucessora da Black anterior" é Natal). Menção solta não conta: null.
+ */
+function ocasiaoDeclarada(pedido: string): EsquemaDeCampanha | null {
+  const m = /^\s*campanha\s+(?:de|do|da|para)\s+([\s\S]*)$/.exec(semAcento(pedido));
+  return m ? ocasiaoNoTexto(m[1], true) : null;
+}
+
+/** O esquema do catálogo pelo id gravado (briefing.esquema), ou null quando não é um id válido. */
+export function esquemaPorId(id: unknown): EsquemaDeCampanha | null {
+  return typeof id === "string" ? ESQUEMAS_DE_CAMPANHA.filter((e) => e.id === id)[0] || null : null;
+}
+
+/**
+ * O esquema da campanha pela ocasião (nome, pedido, hype) e, sem achar, pelo tipo; padrão: promoção.
+ * 04/12/2026: precedência da ocasião nomeada (1) no título; (2) sem ela, a declarada no começo do pedido
+ * ("Campanha de Natal ..."); (3) senão a regra de antes, pelo texto todo (menção solta, tipo, genéricas).
+ */
+export function esquemaDaCampanha(texto: string, tipo?: string | null, titulo?: string | null, pedido?: string | null): EsquemaDeCampanha {
+  const doTitulo = titulo ? ocasiaoNoTexto(` ${semAcento(titulo)} `) : null;
+  if (doTitulo) return doTitulo;
+  const doPedido = pedido ? ocasiaoDeclarada(pedido) : null;
+  if (doPedido) return doPedido;
   const t = ` ${semAcento(texto || "")} `;
   // As ocasiões com nome próprio vêm antes das genéricas (promoção, data comemorativa).
-  for (const e of ESQUEMAS_DE_CAMPANHA) {
-    if (e.id === "promocional" || e.id === "data_comemorativa" || e.id === "institucional" || e.id === "lancamento") continue;
-    if (e.palavras.some((p) => t.indexOf(p) >= 0)) return e;
-  }
+  const ocasiao = ocasiaoNoTexto(t);
+  if (ocasiao) return ocasiao;
   const porTipo: Record<string, string> = { lancamento: "lancamento", data_comemorativa: "data_comemorativa", institucional: "institucional", promocao: "promocional", sazonal: "promocional", evento: "promocional", prova_social: "promocional" };
   if (tipo && porTipo[tipo]) return ESQUEMAS_DE_CAMPANHA.filter((e) => e.id === porTipo[tipo])[0];
   for (const id of ["lancamento", "promocional", "data_comemorativa", "institucional"]) {
