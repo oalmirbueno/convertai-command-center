@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 434;
-const CLI_SPLIT = 429;
+const FORWARD = 435;
+const CLI_SPLIT = 430;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -79,6 +79,7 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261203152541", // Intermediador: responde quem chama, foto e pesquisa
   "20261203225926", // INF-14: tags e descrição em arquivo travado (pendente de OK)
   "20261203225935", // INF-14: post novo de mídia aprovada nasce Story/Reel (pendente de OK)
+  "20261204130000", // INF-19: carrossel na ordem das lâminas (pendente de OK)
 ];
 
 function temporaryRoot() {
