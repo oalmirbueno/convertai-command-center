@@ -338,9 +338,12 @@ export default function LogosDaMarca({
   };
   const fundoDe = (q: QualLogo): FundoDaLogo => fundos[q] || fundoDeConferencia(tomDe[q]);
 
+  // Ampliada com o mesmo fundo da miniatura de cada item (automático ou trocado à mão).
   const ampliaveis: ImagemAmpliavel[] = [];
-  if (principal) ampliaveis.push({ caminho: principal.caminho, bucket: principal.bucket, titulo: "Logo principal" });
-  if (alternativa) ampliaveis.push({ caminho: alternativa.caminho, bucket: alternativa.bucket, titulo: "Logo alternativa" });
+  if (principal) ampliaveis.push({ caminho: principal.caminho, bucket: principal.bucket, titulo: "Logo principal", fundoDoQuadro: estiloDoFundo(fundoDe("logo")) });
+  if (alternativa) ampliaveis.push({ caminho: alternativa.caminho, bucket: alternativa.bucket, titulo: "Logo alternativa", fundoDoQuadro: estiloDoFundo(fundoDe("alt")) });
+  // Índice pela ordem acima (principal, depois alternativa), nunca pelo caminho: o mesmo arquivo pode ser as duas.
+  const indiceNoAmpliar: Record<QualLogo, number> = { logo: 0, alt: principal ? 1 : 0 };
 
   const definir = async (qual: QualLogo, origem: string, id: string, nome?: string) => {
     const alternativaFlag = qual === "alt";
@@ -468,14 +471,13 @@ export default function LogosDaMarca({
     <div className="min-w-0 space-y-2">
       <div className="grid grid-cols-1 gap-3 sm:gap-4 min-[400px]:grid-cols-2">
         {tiles.map((t) => {
-          const indice = t.imagem ? ampliaveis.findIndex((a) => a.caminho === t.imagem!.caminho) : -1;
           return (
             <div key={t.qual} className="min-w-0">
               <QuadroDaLogo
                 imagem={t.imagem}
                 rotulo={`Logo ${t.rotulo.toLowerCase()}`}
                 carregando={t.carregando}
-                onAmpliar={() => setAmpliada(indice >= 0 ? indice : 0)}
+                onAmpliar={() => setAmpliada(indiceNoAmpliar[t.qual])}
                 compacto={compacto}
                 fundo={fundoDe(t.qual)}
               />

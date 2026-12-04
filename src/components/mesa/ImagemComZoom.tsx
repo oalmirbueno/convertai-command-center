@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, Scan } from "lucide-react";
 import { botao, juntar, texto } from "@/components/sistema/estilos";
 
@@ -11,9 +11,13 @@ export function limitarVista(v: Vista, largura: number, altura: number): Vista {
   return { escala, x: Math.max(-dx, Math.min(dx, v.x)), y: Math.max(-dy, Math.min(dy, v.y)) };
 }
 
-/** Zoom de inspeção, sem gerar nem modificar a imagem. Mouse, toque e teclado. */
-export default function ImagemComZoom({ src, alt, largura, altura, onProporcao }: {
-  src: string; alt: string; largura: number; altura: number; onProporcao: (p: number) => void;
+/**
+ * Zoom de inspeção, sem gerar nem modificar a imagem. Mouse, toque e teclado.
+ * fundoDoQuadro (opcional) pinta só o quadro da imagem, por cima do fundo padrão;
+ * sem ele, o quadro fica exatamente como antes.
+ */
+export default function ImagemComZoom({ src, alt, largura, altura, onProporcao, fundoDoQuadro }: {
+  src: string; alt: string; largura: number; altura: number; onProporcao: (p: number) => void; fundoDoQuadro?: CSSProperties;
 }) {
   const [vista, setVista] = useState(INICIAL);
   const [natural, setNatural] = useState(0);
@@ -51,7 +55,7 @@ export default function ImagemComZoom({ src, alt, largura, altura, onProporcao }
     </div>
     <div ref={quadro} role="region" aria-label="Imagem com zoom; arraste para explorar" tabIndex={0}
       className="relative overflow-hidden rounded-lg bg-secondary/40 outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      style={{ width: largura, height: altura, touchAction: "none", cursor: vista.escala > 1 ? "grab" : "zoom-in" }} data-ampliar-quadro=""
+      style={{ ...fundoDoQuadro, width: largura, height: altura, touchAction: "none", cursor: vista.escala > 1 ? "grab" : "zoom-in" }} data-ampliar-quadro=""
       onDoubleClick={() => ajustar(vista.escala > 1 ? 1 : 2)}
       onKeyDown={(e) => {
         if (["+", "=", "-", "0"].includes(e.key)) {
