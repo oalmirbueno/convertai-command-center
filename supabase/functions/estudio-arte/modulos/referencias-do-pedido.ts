@@ -10,6 +10,7 @@
  * continua indo como imagem ao gerador, por outro caminho.
  */
 
+import { MAX_REFERENCIAS_DE_ESTILO } from "../../_shared/fidelidade-da-referencia.ts";
 import type { PerguntaJev, RespostaJev } from "../../_shared/jev.ts";
 
 export const REFERENCIAS_NO_DIRETOR = 10;
@@ -61,4 +62,34 @@ export async function referenciasDoPedido<T extends ReferenciaLida>(
   } catch {
     return refs.slice(0, REFERENCIAS_NO_DIRETOR);
   }
+}
+
+/**
+ * Bloco do prompt normal com as referências de estilo anexadas (índices das
+ * imagens). Vazio sem índice. A composição, a cena e o texto continuam os da
+ * direção; da referência não vem posição, grade, assunto nem elemento.
+ */
+export function blocoDasReferenciasDeEstilo(indices: number[]): string {
+  if (!indices.length) return "";
+  const nomes = indices.map((i) => `imagem ${i}`);
+  const lista = nomes.length === 1 ? nomes[0] : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+  return [
+    `REFERÊNCIAS DE ESTILO DA EQUIPE (${lista}): guia de estilo, não de layout.`,
+    "- Use delas só a atmosfera (luz, clima, contraste), a paleta como temperatura e proporção (traduzida para as cores da marca), o material e a textura (papel, grão, brilho, acabamento) e a linguagem gráfica (tipo de traço, peso e caixa da letra, ritmo).",
+    "- Não use nenhuma como imagem base nem como molde: não copie coordenadas, grade, divisão da tela, posição ou escala dos blocos, enquadramento, cena, assunto, pessoas, objetos, elementos gráficos específicos, textos, logos nem marcas delas.",
+    "- A composição, a cena, o texto exato e a logo desta lâmina são os descritos neste prompt; com mais de uma referência, combine o estilo delas sem copiar nenhuma.",
+  ].join("\n");
+}
+
+/**
+ * Referências pedidas além do teto (a 4ª em diante): nunca cortadas caladas.
+ * Devolve as que entram e o aviso para a equipe (vazio quando cabem).
+ */
+export function referenciasNoTeto<T>(lista: T[], max = MAX_REFERENCIAS_DE_ESTILO): { entram: T[]; fora: T[]; aviso: string } {
+  const entram = lista.slice(0, max);
+  const fora = lista.slice(max);
+  const aviso = fora.length
+    ? `Até ${max} referências por vez: ${fora.length === 1 ? `a ${max + 1}ª ficou` : `${fora.length} ficaram`} de fora (${fora.length === 1 ? "não foi usada" : "não foram usadas"}). Tire uma das escolhidas para trocar.`
+    : "";
+  return { entram, fora, aviso };
 }

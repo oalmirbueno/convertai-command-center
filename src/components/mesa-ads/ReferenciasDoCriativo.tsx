@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useMesa } from "@/components/mesa/MesaContexto";
 import ReferenciasDoEstudio, { type AlvoDasReferencias } from "@/components/mesa/ReferenciasDoEstudio";
 import type { Trabalho } from "@/components/mesa/useItensDoMes";
+import { fidelidadeDaLamina, MAX_REFERENCIAS_DE_ESTILO } from "@/components/mesa/fidelidadeDaReferencia";
 import { adicionarPin, ehLinkDePin } from "@/lib/mesa/referencias";
 import { chamarFuncao, textoDoErro } from "@/lib/mesa/api";
 import { marcaParaGravarAgora } from "@/lib/mesa/marcas";
@@ -51,15 +52,21 @@ export function estiloDoTrabalho(t: Trabalho | null | undefined): string | null 
  * (destaque, depois as do mesmo estilo visual, depois evidência forte).
  */
 
-/** configurar guarda no máximo 4 referências por alvo. */
-export const MAX_REFERENCIAS_DO_CRIATIVO = 4;
+/** configurar guarda no máximo 3 referências por alvo (04/12/2026: era 4, e o gerador usava 2). */
+export const MAX_REFERENCIAS_DO_CRIATIVO = MAX_REFERENCIAS_DE_ESTILO;
 const IMAGENS = ["png", "jpg", "jpeg", "webp"];
 
 type FiltroDoBanco = "todas" | "cliente" | "agencia";
 
-/** A escolhida nova entra primeiro; passa de 4, sai a mais antiga. */
+/** A escolhida nova entra primeiro; passa de 3, sai a mais antiga (a tela avisa, nunca calada). */
 export function juntarReferencia(atuais: string[], nova: string): string[] {
   return [nova].concat(atuais.filter((x) => x !== nova)).slice(0, MAX_REFERENCIAS_DO_CRIATIVO);
+}
+
+/** 04/12/2026: a referência que saiu por passar do teto (para o aviso), ou null. */
+export function referenciaQueSai(atuais: string[], nova: string): string | null {
+  const juntas = [nova].concat(atuais.filter((x) => x !== nova));
+  return juntas.length > MAX_REFERENCIAS_DO_CRIATIVO ? juntas[juntas.length - 1] : null;
 }
 
 export default function ReferenciasDoCriativo({
@@ -97,6 +104,7 @@ export default function ReferenciasDoCriativo({
   /** Grava a referência no criativo (e nos irmãos, se ligado). */
   const usarNoCriativo = async (estudioId: string, titulo: string) => {
     const alvos = [trabalho].concat(valerParaIrmaos ? irmaos : []);
+    const saiu = referenciaQueSai((trabalho.direcao && trabalho.direcao.referencias_ids) || [], estudioId);
     let feitos = 0;
     const falhas: unknown[] = [];
     for (const t of alvos) {
@@ -111,7 +119,7 @@ export default function ReferenciasDoCriativo({
     onAtualizar();
     if (feitos) {
       toast.success("Referência escolhida para o criativo", {
-        description: `${titulo ? `${titulo}. ` : ""}${feitos > 1 ? `Vale para ${feitos} formatos deste ângulo. ` : ""}O gerador segue de perto na próxima arte ou ajuste.`,
+        description: `${titulo ? `${titulo}. ` : ""}${feitos > 1 ? `Vale para ${feitos} formatos deste ângulo. ` : ""}${fidelidadeDaLamina(null, trabalho.direcao) === "estilo" ? "Entra como estilo (clima, paleta, material) na próxima arte ou ajuste; para refazer o layout dela, escolha Idêntica." : "O gerador segue de perto na próxima arte ou ajuste."}${saiu ? ` Até ${MAX_REFERENCIAS_DO_CRIATIVO}: a mais antiga saiu.` : ""}`,
       });
     }
     if (falhas.length) toast.error("Referência não salva em algum formato", { description: textoDoErro(falhas[0]) });
@@ -272,6 +280,7 @@ export default function ReferenciasDoCriativo({
         aba={aba}
         onAba={setAba}
         onAtualizar={onAtualizar}
+        fidelidadeVisual
       />
     </div>
   );

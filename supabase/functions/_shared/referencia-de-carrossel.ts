@@ -17,7 +17,10 @@
  * lâminas em corpo.laminas_referencia (versões: reordenar vira versão nova).
  */
 
-import { type FidelidadeDaReferencia, fidelidadeDaReferencia, FIDELIDADE_PADRAO, ROTULO_DA_FIDELIDADE } from "./fidelidade-da-referencia.ts";
+import { type FidelidadeDaReferencia, fidelidadeDaReferencia, ROTULO_DA_FIDELIDADE } from "./fidelidade-da-referencia.ts";
+
+/** Nível do template de design sem escolha (o de sempre). */
+const FIDELIDADE_DO_TEMPLATE: FidelidadeDaReferencia = "identica";
 import { papelPelaOrdem, type PapelDaLamina } from "./continuidade-do-carrossel.ts";
 import { blocoDaMarcaTravada, type KitDaTrava, neutralizarMarcaDaReferencia } from "./trava-da-marca.ts";
 
@@ -110,6 +113,7 @@ export function mapaDasLaminas(deRef: number, total: number): number[] {
 }
 
 export const INSTRUCAO_DA_FIDELIDADE: Record<FidelidadeDaReferencia, string> = {
+  estilo: "estilo: só a atmosfera, a paleta, o material e a linguagem dela; a composição é nova",
   identica: "quase idêntica: a mesma grade, a posição e a escala de cada parte, o mesmo recorte e tratamento; mudam o texto, o assunto e a marca (a do cliente)",
   proxima: "próxima: o mesmo layout e a mesma grade; pose, enquadramento, elementos secundários e detalhes livres",
   inspirada: "inspirada: a lâmina da referência guia a hierarquia e o sistema gráfico; a composição é nova",
@@ -119,7 +123,8 @@ export const INSTRUCAO_DA_FIDELIDADE: Record<FidelidadeDaReferencia, string> = {
 /** O nível que vale: o escolhido com a referência, senão o do trabalho, senão o padrão do Estúdio. */
 export function fidelidadeDaReferenciaDeCarrossel(escolha: unknown, direcao: unknown): FidelidadeDaReferencia {
   const d = direcao && typeof direcao === "object" ? (direcao as Record<string, unknown>) : {};
-  return fidelidadeDaReferencia(escolha) || fidelidadeDaReferencia(d.fidelidade_referencia) || FIDELIDADE_PADRAO;
+  // O template é escolha explícita: sem nível, segue o de antes (Idêntica), não o Estilo das referências soltas.
+  return fidelidadeDaReferencia(escolha) || fidelidadeDaReferencia(d.fidelidade_referencia) || FIDELIDADE_DO_TEMPLATE;
 }
 
 export const ROTULO_DA_LAMINA_DE_REFERENCIA =

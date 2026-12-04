@@ -146,8 +146,11 @@ export type CardDirecao = {
   formato?: FormatoCriativo;
   /** Logo do kit escolhida para esta lâmina (sobrepõe a do conjunto); sem ela, a do conjunto ou a que contrasta. */
   logo?: EscolhaDaLogo;
-  /** Fidelidade à referência desta lâmina (sobrepõe o padrão do trabalho); sem ela, o do trabalho ou Idêntica. */
+  /** Fidelidade à referência desta lâmina (sobrepõe o padrão do trabalho); sem ela, o do trabalho ou Estilo. */
   fidelidade_referencia?: FidelidadeDaReferencia;
+  /** 04/12/2026: o texto exato é a copy literal da equipe (sem revisão, enxugar nem troca da capa). */
+  texto_literal?: boolean;
+  pedido_confirmado?: { texto: string; em: number };
 };
 
 /**
@@ -193,16 +196,7 @@ export function valorDaCor(hex: string | null | undefined): number | null {
   return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
 }
 
-/**
- * Anexos da lâmina (dono, 26/09: "muitas alucinações nas demais lâminas"):
- * imagem demais, com legendas que puxavam para lados diferentes, fazia o
- * gerador inventar. Agora cada tipo tem teto e a chamada leva no máximo
- * MAX_ANEXOS_DA_LAMINA imagens, contando a imagem editada (foto, fatia ou
- * tela do recorte), nesta ordem de prioridade: fotos do cliente, referências
- * escolhidas pela equipe, logo, selo da campanha, capa da série, fonte e arte
- * da marca. O selo vem logo depois da logo (dono, 02/10: o selo da campanha é
- * desenhado pelo gerador junto com a arte e não pode ficar de fora).
- */
+/** A base editada conta no teto de imagens. Foto, logo e selo têm prioridade sobre guias de estilo. */
 // Frente T2 (26/09): "fonte" é a amostra da fonte do título e "fonte_texto" a do texto (quando a família é outra).
 // 17/10 (dono: "não pode ser nada colado, tem que ser gerado junto"): "real" é o elemento do mundo real que o
 // gerador reproduz fiel e integrado (logo de outra marca, foto de pessoa pública, print de página, logo de parceiro).
@@ -223,24 +217,39 @@ const PRIORIDADE_DO_ANEXO: Record<TipoDoAnexo, number> = {
   // Dono, 02/10: o selo da campanha vai ao gerador (nada colado por cima), logo depois da logo.
   selo: 3.5,
 };
-const TETO_DO_TIPO: Record<TipoDoAnexo, number> = { foto_cliente: 1, elemento: 2, real: 4, referencia_equipe: 2, logo: 1, capa: 1, sequencia: 1, fonte: 1, fonte_texto: 1, identidade: 1, selo: 1 };
+// 04/12/2026: até 3 referências da equipe (MAX_REFERENCIAS_DE_ESTILO), alinhado com a tela e o configurar.
+const TETO_DO_TIPO: Record<TipoDoAnexo, number> = { foto_cliente: 1, elemento: 2, real: 4, referencia_equipe: 3, logo: 1, capa: 1, sequencia: 1, fonte: 1, fonte_texto: 1, identidade: 1, selo: 1 };
 
-/** Os anexos que entram, na ordem em que vão (a ordem da lista entre iguais é mantida). */
-export function anexosDaLamina<T extends { tipo: TipoDoAnexo }>(candidatos: T[], opcoes: { base: boolean; max?: number }): T[] {
+const TIPOS_OBRIGATORIOS: TipoDoAnexo[] = ["foto_cliente", "elemento", "real", "logo", "selo"];
+const ehObrigatorio = (c: { tipo: TipoDoAnexo; obrigatorio?: boolean }) => c.obrigatorio === true || TIPOS_OBRIGATORIOS.indexOf(c.tipo) >= 0;
+
+/**
+ * Os anexos que entram, na ordem em que vão (a ordem da lista entre iguais é mantida). `max` é o teto da
+ * chamada (o menor entre MAX_ANEXOS_DA_LAMINA e o teto do modelo, a base conta).
+ * Os insumos obrigatórios ocupam as primeiras vagas, antes das referências e dos guias.
+ */
+export function anexosDaLamina<T extends { tipo: TipoDoAnexo; obrigatorio?: boolean }>(candidatos: T[], opcoes: { base: boolean; max?: number }): T[] {
   const max = Math.max(0, (opcoes.max ?? MAX_ANEXOS_DA_LAMINA) - (opcoes.base ? 1 : 0));
   const contagem: Partial<Record<TipoDoAnexo, number>> = {};
   const ordenados = candidatos
     .map((c, i) => ({ c, i }))
     .sort((a, b) => PRIORIDADE_DO_ANEXO[a.c.tipo] - PRIORIDADE_DO_ANEXO[b.c.tipo] || a.i - b.i);
-  const saida: T[] = [];
-  for (const { c } of ordenados) {
-    if (saida.length >= max) break;
-    const n = contagem[c.tipo] || 0;
-    if (n >= TETO_DO_TIPO[c.tipo]) continue;
-    contagem[c.tipo] = n + 1;
-    saida.push(c);
-  }
-  return saida;
+  const escolhidos: Array<{ c: T; i: number }> = [];
+  const passar = (filtro: (c: T) => boolean) => {
+    for (const x of ordenados) {
+      if (escolhidos.length >= max) break;
+      if (!filtro(x.c) || escolhidos.indexOf(x) >= 0) continue;
+      const n = contagem[x.c.tipo] || 0;
+      if (n >= TETO_DO_TIPO[x.c.tipo]) continue;
+      contagem[x.c.tipo] = n + 1;
+      escolhidos.push(x);
+    }
+  };
+  passar(ehObrigatorio);
+  passar(() => true);
+  // Uma reserva do provedor pode aceitar menos imagens. Os insumos
+  // obrigatórios continuam no começo da lista nessa rota.
+  return escolhidos.map((x) => x.c);
 }
 
 /**
@@ -779,7 +788,7 @@ export const PADRAO_DA_LAMINA = [
   "- Hierarquia: no máximo 3 níveis e um só ponto focal (o rei da lâmina); a headline domina, com pelo menos 3 vezes a altura do apoio, e o segundo maior elemento tem no máximo metade do primeiro.",
   "- Grid: todos os blocos no mesmo eixo e na mesma margem; texto do mesmo assunto agrupado e blocos diferentes bem afastados; pelo menos 30% da arte em respiro ou fundo calmo.",
   "- Profundidade: foto e texto na mesma cena, em planos (fundo, texto, sujeito), com recorte intencional, uma luz coerente e a foto conversando com a paleta por um ou dois tons, sem tingir a cena; objeto recortado pousa com sombra de contato, sem halo nem caixa.",
-  "- Leitura: texto só sobre área calma e uniforme da foto, painel sólido do grid ou gradiente local suave; contraste forte, legível até em preto e branco e no tamanho da miniatura do feed.",
+  "- Leitura: texto sobre área calma e uniforme da cena, com respiro em volta; o contraste vem da cor e do peso das letras, forte, legível até em preto e branco e no tamanho da miniatura do feed. Caixa, painel, faixa ou tarja atrás do texto só quando o pedido ou o kit da marca pedirem.",
   "- Letras nítidas e íntegras, no máximo 2 famílias, sem esticar, sem contorno, sem sombra pesada, nada justificado nem hifenizado; acentos do português exatos (ã, õ, ç, é, ê, á, ó); nenhuma palavra sozinha na última linha.",
   "- Cor: paleta da marca em 60-30-10; a cor de destaque (até 10% da área) só na palavra-chave, no número ou no CTA.",
   "- Acabamento de agência premium: foto real do nicho, pele, mãos e rostos naturais, sombras coerentes, grão sutil só se o estilo pedir.",
@@ -797,7 +806,7 @@ export const PADRAO_DA_LAMINA = [
  * da logo é a exceção declarada e a regra da cena veta o que sobra (pessoa a
  * mais, objeto solto, outra marca, duplicado), não o cenário natural.
  */
-export function blocoDasProibicoes(e: { serie: boolean; replicar?: boolean }): string {
+export function blocoDasProibicoes(e: { serie: boolean; replicar?: boolean; textoLiteral?: boolean }): string {
   return [
     "PROIBIDO",
     "- Nenhum texto além do texto exato e das letras da própria logo oficial: sem o nome da marca escrito fora da logo, site, telefone, @, hashtag, preço, data, marca d'água, legenda ou letras de enfeite. Placas, quadros, cartazes, livros e cadernos do cenário ficam sem palavras (lisos ou desfocados); só a tela de app ou sistema que a lâmina pede mostra os rótulos dela.",
@@ -810,7 +819,7 @@ export function blocoDasProibicoes(e: { serie: boolean; replicar?: boolean }): s
       ? "- Não escureça a imagem para criar destaque. Evite: neon, brilho, 3D plástico, gradiente roxo e azul que a referência não tenha."
       : "- Não escureça a imagem para criar destaque. Evite: tudo centralizado e do mesmo tamanho, faixa preta genérica, gradiente roxo e azul, neon, brilho, 3D plástico, ícones de banco.",
     e.serie ? "- Não copie o texto das outras lâminas da série." : "",
-    "- Sem travessão no texto.",
+    e.textoLiteral ? "" : "- Sem travessão no texto.",
   ].filter(Boolean).join("\n");
 }
 
@@ -827,7 +836,7 @@ export function blocoDasProibicoes(e: { serie: boolean; replicar?: boolean }): s
  * desempate continua (texto, logo, marca, composição), escrita por nome.
  */
 export function promptDaLamina(
-  card: Pick<CardDirecao, "ordem" | "funcao" | "texto_exato" | "blocos" | "layout" | "evitar" | "ilustracao">,
+  card: Pick<CardDirecao, "ordem" | "funcao" | "texto_exato" | "blocos" | "layout" | "evitar" | "ilustracao" | "texto_literal">,
   marca: MarcaParaDirecao,
   opcoes: {
     total: number;
@@ -853,6 +862,11 @@ export function promptDaLamina(
     anuncio?: { formato: FormatoCriativo; tom?: string | null } | null;
     /** Formato do post orgânico (trabalho social); sem ele ou em 4:5, o prompt de sempre. */
     post?: FormatoDoPost | null;
+    /**
+     * 04/12/2026: o pedido ou o kit da marca pedem, com todas as letras, caixa, painel, faixa ou tarja atrás do
+     * texto (pedeCaixaNoTexto). Sem isso, a área do texto é respiro da própria cena, sem painel.
+     */
+    caixaPedida?: boolean;
   },
 ): string {
   const formato = opcoes.anuncio && FORMATOS_CRIATIVO.includes(opcoes.anuncio.formato) ? opcoes.anuncio.formato : null;
@@ -935,8 +949,10 @@ export function promptDaLamina(
       ? "- CAPA QUE PARA A ROLAGEM: quem está rolando o feed tem que parar aqui. A maior headline do conjunto, em peso black, com a palavra-chave na cor de destaque; um elemento visual forte e inesperado (escala grande, recorte ousado, objeto cortado pela borda, rosto ou olhar para a câmera, gesto em ação); contraste pela escala e pela cor de destaque, legível até no tamanho da miniatura do feed; mesma paleta e tratamento das lâminas seguintes. Nada competindo com a headline."
       : "",
     foto
-      ? `- O texto fica na área indicada (${layout.zona_texto.replace("-", " ")}), sobre a parte mais calma da foto; o contraste vem da cor e do peso das letras, nunca de escurecer ou cobrir a foto.`
-      : `- O sujeito da foto fica do lado oposto à área do texto (${layout.zona_texto.replace("-", " ")}); essa área é calma e uniforme na própria foto (parede, céu, sombra, fundo desfocado) ou recebe um painel da paleta alinhado ao grid.`,
+      ? `- O texto fica na área indicada (${layout.zona_texto.replace("-", " ")}), sobre a parte mais calma da foto. ${opcoes.caixaPedida ? "A faixa ou caixa pedida cabe só nessa área; preserve a foto inteira fora dela." : "O contraste vem da cor e do peso das letras, sem escurecer ou cobrir a foto."}`
+      : opcoes.caixaPedida
+      ? `- O sujeito da foto fica do lado oposto à área do texto (${layout.zona_texto.replace("-", " ")}); essa área é calma e uniforme na própria foto (parede, céu, sombra, fundo desfocado) ou recebe um painel da paleta alinhado ao grid.`
+      : `- O sujeito da cena fica do lado oposto à área do texto (${layout.zona_texto.replace("-", " ")}); essa área é respiro da própria cena, calma e uniforme (parede, céu, sombra, fundo desfocado, cor lisa do fundo), e o contraste vem da cor e do peso das letras, sem caixa, painel, faixa ou tarja atrás do texto.`,
     foto ? "" : `- Ponto focal: ${layout.ponto_focal}.`,
     foto ? "" : `- Fundo: ${layout.fundo}${corFundo ? ` (cor dominante ${corFundo})` : ""}.`,
     foto ? "" : `- Tratamento: ${layout.tratamento}.`,
@@ -1009,7 +1025,7 @@ export function promptDaLamina(
     "",
     BLOCO_DE_COR_E_REALISMO_NA_IMAGEM,
     "",
-    blocoDasProibicoes({ serie }),
+    blocoDasProibicoes({ serie, textoLiteral: card.texto_literal }),
     card.evitar ? `\nEVITAR NESTA LÂMINA: ${card.evitar}` : "",
   ].filter((l) => l !== "").join("\n");
 }
@@ -1386,7 +1402,7 @@ export function textoExatoNoMolde(textoExato: string, mapa: MapaNoMolde | null):
 }
 
 export type EntradaDoReplicar = {
-  card: Pick<CardDirecao, "ordem" | "funcao" | "texto_exato" | "blocos">;
+  card: Pick<CardDirecao, "ordem" | "funcao" | "texto_exato" | "blocos" | "texto_literal">;
   marca: MarcaParaDirecao;
   total: number;
   /** Referências anexadas (1 ou 2), com o índice da imagem e o molde medido (null quando a leitura falhou). */
@@ -1425,9 +1441,11 @@ export type EntradaDoReplicar = {
  * para as regras finais repetirem o mesmo texto.
  */
 export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoExato: string; mapa: MapaNoMolde | null } {
-  const refs = e.referencias.slice(0, 2);
+  // 04/12/2026: até 3 referências; a 3ª (como a 2ª) só dá o acabamento. Com 1 ou 2, o prompt é o de sempre.
+  const refs = e.referencias.slice(0, 3);
   const r1 = refs[0];
   const r2 = refs.length > 1 ? refs[1] : null;
+  const r3 = refs.length > 2 ? refs[2] : null;
   const m = r1 ? r1.molde : null;
   const capa = e.card.funcao === "capa" || e.card.ordem === 1;
   const serie = e.total > 1;
@@ -1451,10 +1469,12 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
     : "a paleta das artes da marca";
 
   // Fidelidade (frente E): Idêntica (ou nenhuma) é o prompt de sempre; os outros níveis trocam só os blocos abaixo.
-  const fid: FidelidadeDaReferencia = e.fidelidade && FIDELIDADES.indexOf(e.fidelidade) >= 0 ? e.fidelidade : "identica";
+  // "estilo" não replica (a lâmina segue a direção); chamado mesmo assim, fica no nível mais livre.
+  const fid: FidelidadeDaReferencia = e.fidelidade === "estilo" ? "criativa" : e.fidelidade && FIDELIDADES.indexOf(e.fidelidade) >= 0 ? e.fidelidade : "identica";
   const solta = fid === "inspirada" || fid === "criativa";
   const peca = formato ? "peça" : `lâmina${serie ? ` (${e.card.ordem} de ${e.total})` : ""}`;
   const ref2Solta = r2 ? `Referência 2 (${img(r2.indice)}): dela vem só o acabamento (luz, textura, tratamento de cor e os elementos gráficos).` : "";
+  const ref3 = r3 ? `Referência 3 (${img(r3.indice)}): como a 2, só o acabamento; a posição e o tamanho dos blocos não vêm dela.` : "";
 
   // Cabeçalho: o que é a imagem 1 e o que troca.
   const cabecalho = fid === "identica"
@@ -1466,23 +1486,27 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
         ? `Referência 1 (${img(r1.indice)}): recrie a lâmina seguindo de perto o layout dela, trocando só o texto, as cores, as fontes, a marca e o assunto como abaixo.`
         : "",
       r2 ? `Referência 2 (${img(r2.indice)}): dela vem só o acabamento (luz, textura, tratamento de cor e os elementos gráficos); a posição e o tamanho dos blocos são os da referência 1.` : "",
+      ref3,
     ]
     : fid === "proxima"
     ? [
       `MODO REFERÊNCIA PRÓXIMA: esta ${peca} segue o layout e a grade da referência escolhida pela equipe, com o texto, a marca e o assunto deste cliente. Quem olhar as duas reconhece a mesma estrutura, mas não uma cópia: a pose, o enquadramento, os elementos secundários e os detalhes são novos.`,
       r1 ? `Referência 1 (${img(r1.indice)}): dela vêm a grade, a posição e a escala de cada bloco de texto, o fundo e a proporção de espaço vazio. Não copie dela a pose, o enquadramento exato nem os elementos secundários.` : "",
       r2 ? `Referência 2 (${img(r2.indice)}): dela vem só o acabamento (luz, textura, tratamento de cor e os elementos gráficos); a posição e o tamanho dos blocos são os da referência 1.` : "",
+      ref3,
     ]
     : fid === "inspirada"
     ? [
       `MODO REFERÊNCIA INSPIRADA: esta ${peca} é uma composição NOVA para este cliente, no estilo da referência escolhida pela equipe. Quem olhar as duas reconhece a mesma família visual (tipografia, sistema gráfico, tratamento), não o mesmo layout.`,
       r1 ? `Referência 1 (${img(r1.indice)}): é o guia de estilo e do sistema gráfico. Não copie a grade, a posição dos blocos, o enquadramento nem a pose dela.` : "",
       ref2Solta,
+      ref3,
     ]
     : [
       `MODO REFERÊNCIA CRIATIVA: esta ${peca} é uma ideia e uma composição NOVAS para este cliente. Da referência escolhida pela equipe vêm só o clima, a energia e o jeito de usar a cor; nada do layout, da cena nem dos elementos dela.`,
       r1 ? `Referência 1 (${img(r1.indice)}): só o clima (luz, contraste, ritmo, energia) e o jeito de usar a cor. Não copie a grade, a posição dos blocos, o assunto, a pose nem os elementos gráficos dela.` : "",
       ref2Solta,
+      ref3,
     ];
 
   // Layout medido (a regra de layout desta lâmina).
@@ -1557,7 +1581,7 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
   const linhaDoBloco = (b: BlocoTexto, alvo: BlocoDoMolde | null, parte = "") => {
     const titulo = b.papel === "headline" || b.papel === "numero";
     const fonte = titulo ? fonteTitulo : fonteTexto;
-    const t = textoNoMolde(b, alvo).replace(/\n/g, " / ");
+    const t = (e.card.texto_literal ? b.texto : textoNoMolde(b, alvo)).replace(/\n/g, " / ");
     if (!alvo) {
       return `- ${b.papel.toUpperCase()}: "${t}"${fonte ? `, fonte ${fonte}` : ""}; ${m ? "a referência não tem bloco para ele: fica logo abaixo do bloco de texto principal, na mesma coluna e no mesmo alinhamento, menor que ele" : "no lugar e na escala do texto equivalente da referência (o título dela vira a headline, o texto menor vira o apoio)"}.`;
     }
@@ -1573,13 +1597,13 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
       ? `; o texto é maior que o da referência: use mais linhas (cerca de ${Math.ceil(tamanhoDoTexto / porLinha)}) crescendo a partir desse lugar, no mesmo alinhamento, sem invadir o título nem o assunto`
       : "";
     return `- ${b.papel.toUpperCase()}${parte ? ` (${parte})` : ""}: "${t}" no lugar do ${ROTULO_DO_PAPEL_NO_MOLDE[alvo.papel]} da referência, ${pos(alvo)}, ` +
-      `${alvo.caixa_alta ? "em CAIXA ALTA, " : ""}letra maiúscula com cerca de ${Math.round(altura * 10) / 10}% da altura do quadro (${px(altura, Q.altura)} px), ` +
+      `${alvo.caixa_alta && !e.card.texto_literal ? "em CAIXA ALTA, " : ""}${e.card.texto_literal ? "letra" : "letra maiúscula"} com cerca de ${Math.round(altura * 10) / 10}% da altura do quadro (${px(altura, Q.altura)} px), ` +
       `${alvo.linhas > 1 && b.texto.indexOf("\n") < 0 && !cresce ? `em cerca de ${alvo.linhas} linhas, ` : ""}alinhado ${alvo.alinhamento === "centro" ? "ao centro" : `à ${alvo.alinhamento}`}` +
       `${fonte ? `, fonte ${fonte} com o desenho da referência (${estilo})` : `, no desenho da referência (${estilo})`}${corNaMarca ? `, cor ${corNaMarca}` : ""}${cresce}${camada ? `; ${camada}` : ""}.`;
   };
   // Headline quebrada como o título da referência: uma linha por parte, cada uma no seu bloco.
   const linhasDoLugar = (l: MapaNoMolde["lugares"][number]): string[] =>
-    l.partes && l.partes.length > 1
+    !e.card.texto_literal && l.partes && l.partes.length > 1
       ? [`- A headline se divide em ${l.partes.length} blocos, como o título da referência: cada parte no seu lugar, lidas em sequência, com o mesmo desenho.`]
         .concat(l.partes.map((p, k) => linhaDoBloco({ ...l.bloco, texto: p.texto }, p.alvo, `parte ${k + 1} de ${l.partes!.length}`)))
       : [linhaDoBloco(l.bloco, l.alvo)];
@@ -1587,7 +1611,7 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
   const fundoDaHierarquia = fundoNaMarca || papelDaCor(paleta, "fundo", "primaria", "primária", "principal");
   const hierarquia = hierarquiaDeCor({ paleta, fundo: fundoDaHierarquia });
   const decorativo = blocosDecorativos(m).sort((a, b) => b.altura_da_letra - a.altura_da_letra)[0] ?? null;
-  const termo = decorativo && fid !== "criativa"
+  const termo = decorativo && fid !== "criativa" && !e.card.texto_literal
     ? (e.termoDecorativo && e.termoDecorativo.trim()) || termoPadrao(candidatosDoTermo(blocos, e.card.texto_exato), decorativo.texto_decorativo)
     : null;
   const linhaDecorativa = decorativo && termo
@@ -1598,7 +1622,7 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
     const titulo = b.papel === "headline" || b.papel === "numero";
     const fonte = titulo ? fonteTitulo : fonteTexto;
     const doMolde = fid === "inspirada" ? alvo : null;
-    const t = (doMolde ? textoNoMolde(b, doMolde) : b.texto).replace(/\n/g, " / ");
+    const t = (doMolde && !e.card.texto_literal ? textoNoMolde(b, doMolde) : b.texto).replace(/\n/g, " / ");
     const papel = titulo ? "o maior texto da lâmina" : b.papel === "cta" ? "a chamada para ação, destacada" : b.papel === "selo" ? "texto pequeno de selo" : "menor que o título";
     const cor = titulo ? hierarquia.titulo : b.papel === "cta" ? hierarquia.cta : hierarquia.apoio;
     return `- ${b.papel.toUpperCase()}: "${t}", ${papel}${fonte ? `, fonte ${fonte}` : ""}${doMolde ? `, no desenho da referência (${desenho(doMolde)})` : ""}${cor ? `, cor ${cor}` : ""}.`;
@@ -1727,7 +1751,7 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
     formato ? regrasDoCriativo(formato) : "",
   ];
 
-  const proibicoes = blocoDasProibicoes({ serie, replicar: true });
+  const proibicoes = blocoDasProibicoes({ serie, replicar: true, textoLiteral: e.card.texto_literal });
   const prompt = [
     ...cabecalho,
     formato ? direcaoCriativaParaImagem({ formato, sobrio: e.anuncio?.tom === "sobrio", referencia: true }) : "",
@@ -1742,7 +1766,7 @@ export function promptDoReplicar(e: EntradaDoReplicar): { prompt: string; textoE
   ].filter((l) => l !== "").join("\n");
   const mapaUsado = fid === "criativa" ? null : mapa;
   // O termo decorativo também é texto escrito na arte: entra no texto exato das regras finais.
-  const exato = textoExatoNoMolde(e.card.texto_exato, mapaUsado);
+  const exato = e.card.texto_literal ? e.card.texto_exato : textoExatoNoMolde(e.card.texto_exato, mapaUsado);
   return { prompt, textoExato: linhaDecorativa && decorativo && termo ? `${exato}\n${termoNoDesenho(termo, decorativo)}` : exato, mapa: mapaUsado };
 }
 

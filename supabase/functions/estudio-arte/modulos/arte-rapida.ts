@@ -76,6 +76,8 @@ import { type LeituraDosCards, leituraGravada, leituraParaODiretor, MAX_CARDS_LI
 import { type InventarioDaReferencia, inventarioGravado, inventarioParaODiretor } from "./inventario-da-referencia.ts";
 import { type Fidelidade, fidelidadeValida, ROTULO_DA_FIDELIDADE } from "./fidelidade-do-conteudo.ts";
 import { mundoRealPelaRegra, perguntaDoMundoReal } from "./mundo-real.ts";
+import { type CopyDaEquipe, copyGravada, MAX_CHARS_DO_PEDIDO_INTEGRAL, pedidoIntegral } from "./pedido-integral.ts";
+import { MAX_REFERENCIAS_DE_ESTILO } from "../../_shared/fidelidade-da-referencia.ts";
 
 // ------------------------------------------------------------------ constantes
 
@@ -94,7 +96,10 @@ export const MAX_LAMINAS_DA_ARTE_RAPIDA = 10;
 export const MAX_DOCUMENTOS_DA_ARTE_RAPIDA = 4;
 /** Texto dos documentos que chega ao diretor (somado). */
 export const MAX_CHARS_DOS_DOCUMENTOS = 12_000;
-export const MAX_CHARS_DO_PEDIDO = 3_000;
+/** 04/12/2026: o pedido inteiro, sem corte calado (era 3.000); acima do teto a função recusa com erro claro. */
+export const MAX_CHARS_DO_PEDIDO = MAX_CHARS_DO_PEDIDO_INTEGRAL;
+/** 04/12/2026: imagens com papel Referência (estilo) por pedido; a 4ª em diante sai com aviso, nunca calada. */
+export const MAX_REFERENCIAS_DA_ARTE_RAPIDA = MAX_REFERENCIAS_DE_ESTILO;
 /** Logos por lâmina (o gerador compõe até 2 elementos). */
 export const MAX_LOGOS_POR_LAMINA = 2;
 
@@ -126,7 +131,7 @@ export const DICA_DO_PAPEL: Record<PapelDoArquivo, string> = {
   rosto: "Rosto: só a identidade da pessoa; o gerador cria uma cena nova com ela, em outra pose, coerente com o tema",
   logo: "Logo de parceiro ou do evento: aplicada como está, nunca redesenhada",
   arte_para_melhorar: "Fazer igual: reproduz esta arte com fidelidade (layout, estrutura e conteúdo) e melhora os detalhes, com a marca",
-  referencia: "Referência: inspira estilo, composição ou clima; não é copiada",
+  referencia: "Referência: só o estilo (clima, paleta, material e linguagem); não é copiada nem dá o layout",
 };
 
 /** Código do arquivo para o diretor (F1, P1, L1, A1, R1). P = pessoa (rosto, identidade). */
@@ -225,6 +230,8 @@ export interface ArteRapida {
   mundo_real?: { por: QuemDecidiu; marcas: string[]; tutorial: boolean } | null;
   /** 21/10/2026: a peça de uma série de campanha (Campanhas › Gerar campanha completa): o conteúdo de origem. */
   peca_da_campanha?: PecaDaCampanha | null;
+  /** 04/12/2026: a copy que a equipe escreveu no pedido ("Copy:", "Texto da arte:"), separada das instruções. */
+  copy?: CopyDaEquipe | null;
 }
 
 /** A peça da série de campanha que esta arte rápida faz (campanha e o tema_id do conteúdo na proposta). */
@@ -290,7 +297,8 @@ export function arteRapidaDa(direcao: unknown): ArteRapida | null {
   const confianca = typeof o.peca_confianca === "number" && isFinite(o.peca_confianca) ? o.peca_confianca : null;
   const v = (o.vitrine && typeof o.vitrine === "object" ? o.vitrine : null) as Record<string, unknown> | null;
   return {
-    pedido: textoLongo(o.pedido, MAX_CHARS_DO_PEDIDO),
+    // 04/12/2026: o pedido gravado volta inteiro, com as quebras de linha (sem corte nem achatamento).
+    pedido: pedidoIntegral(o.pedido),
     // 02/10 (dono): o nome da arte é o título escrito NELA (a headline da primeira lâmina); o do pedido só antes do diretor.
     titulo: tituloDaArte((direcao as Record<string, unknown>).cards) || texto(o.titulo, 120) || "Arte rápida",
     peca: o.peca === "carrossel" ? "carrossel" : "unica",
@@ -328,6 +336,8 @@ export function arteRapidaDa(direcao: unknown): ArteRapida | null {
     ...(pecaDaCampanhaValida(o.peca_da_campanha) ? { peca_da_campanha: pecaDaCampanhaValida(o.peca_da_campanha) } : {}),
     // 22/10/2026: o inventário dos elementos da referência, só quando há.
     ...(inventarioGravado(o.inventario_da_referencia) ? { inventario_da_referencia: inventarioGravado(o.inventario_da_referencia) } : {}),
+    // 04/12/2026: a copy da equipe, só quando há.
+    ...(copyGravada(o.copy) ? { copy: copyGravada(o.copy) } : {}),
   };
 }
 
@@ -426,7 +436,8 @@ export function pecaPelaRegra(pedido: string): PecaDaArteRapida | null {
 
 /** Pedido do corpo da função, limpo (a tela usa o mesmo para montar o corpo). */
 export function normalizarPedidoDaArteRapida(corpo: Record<string, unknown>, clientId: string): PedidoDaArteRapida {
-  const pedido = textoLongo(corpo.pedido, MAX_CHARS_DO_PEDIDO);
+  // 04/12/2026: inteiro (a função confere o teto antes e recusa com erro claro; aqui nada é cortado).
+  const pedido = pedidoIntegral(corpo.pedido);
   const peca: PecaPedida = corpo.peca === "unica" || corpo.peca === "carrossel" ? corpo.peca : "auto";
   const campanhaBruta = typeof corpo.campanha_id === "string" ? corpo.campanha_id.trim() : "";
   const campanha = campanhaBruta === "auto" ? "auto" : UUID.test(campanhaBruta) ? campanhaBruta.toLowerCase() : null;
@@ -703,6 +714,16 @@ export function decidirArteRapida(
     contagem[papel] += 1;
     return { codigo: `${PREFIXO_DO_PAPEL[papel]}${contagem[papel]}`, imagem_id: a.imagem_id || null, caminho: a.caminho || null, nome: a.nome, papel, papel_por: por };
   });
+  // 04/12/2026: até 3 referências de estilo (as imagens do post do Instagram seguem o modo do post). A 4ª em
+  // diante não entra e a equipe vê quais ficaram de fora (nunca cortada calada).
+  const doPostDoInstagram = (a: ArquivoDaArteRapida) => !!a.caminho && a.caminho.indexOf("/pedidos/instagram/") >= 0;
+  const referenciasSoltas = arquivos.filter((a) => a.papel === "referencia" && !doPostDoInstagram(a));
+  if (referenciasSoltas.length > MAX_REFERENCIAS_DA_ARTE_RAPIDA) {
+    const fora = referenciasSoltas.slice(MAX_REFERENCIAS_DA_ARTE_RAPIDA);
+    for (const f of fora) arquivos.splice(arquivos.indexOf(f), 1);
+    contagem.referencia -= fora.length;
+    avisos.push(`Até ${MAX_REFERENCIAS_DA_ARTE_RAPIDA} referências de estilo por pedido: ${fora.map((f) => `"${f.nome}"`).join(", ")} ${fora.length === 1 ? "ficou" : "ficaram"} de fora. Troque uma das outras se preferir ${fora.length === 1 ? "esta" : "estas"}.`);
+  }
 
   // Peça: a equipe; senão o Jev; senão a regra; senão pela quantidade de fotos.
   let peca: PecaDaArteRapida;
@@ -788,7 +809,9 @@ O PEDIDO DA EQUIPE É A FONTE DA VERDADE (frente AG, 28/09: a arte do mouse pedi
 - Rostos do pedido (códigos P1, P2..., "Rosto (identidade)"): a pessoa da foto, usada só pela identidade. A foto NÃO é a base: escreva em \`imagem\` uma cena NOVA com essa pessoa, coerente com o pedido, o tema e a campanha (onde ela está, o que faz, pose, gesto, ângulo, roupa se o tema pedir, luz e enquadramento), diferente da pose da foto. Ponha o código em imagem_acervo (ex.: "P1") em cada lâmina em que a pessoa aparece (pode repetir o mesmo P em várias lâminas do carrossel). Descreva a pessoa pelo papel ("a palestrante", "o dono da loja"), nunca pelos traços.
 - Logos do pedido (L1, L2...): logos de parceiros, patrocinadores ou do evento, anexadas pela equipe. Entram como estão, alinhadas e legíveis (faixa de logos na base ou junto do bloco de texto), sempre com a logo da marca do cliente também. Diga no layout onde ficam; nunca invente logo.
 - Fazer igual (A1...): a arte que a equipe quer reproduzida. Mantenha o layout, a estrutura, a hierarquia e todo o conteúdo dela (textos e informações) e melhore os detalhes: alinhamento, acabamento, legibilidade e a identidade da marca do cliente (fontes, cores, logo). Não invente outra composição.
-- Referência (R1...): INSPIRE, NUNCA COPIE. Use a ideia, a composição ou o clima e recrie com a marca do cliente (cores, fontes, logo, voz); nunca copie texto, logo, marca nem pessoas dela. Exceção: quando o pedido manda fazer igual ("faça exatamente como está aqui", "igual", "do mesmo jeito"), reproduza a referência com fidelidade e melhore os detalhes, como em Fazer igual, sempre com a marca do cliente.
+- Referência (R1..., até 3): INSPIRE, NUNCA COPIE. Dela vem só o ESTILO: atmosfera, paleta (traduzida para as cores da marca), material e textura, linguagem gráfica. A composição, a cena e o layout são seus, pensados para este pedido: não copie a grade, a posição dos blocos, o enquadramento, a cena, as pessoas, os objetos, os elementos (balões, caixas, selos) nem o texto, a logo ou a marca dela. Escolher uma referência não é pedir para replicar. Exceção: quando o pedido manda fazer igual ("faça exatamente como está aqui", "igual", "do mesmo jeito"), reproduza a referência com fidelidade e melhore os detalhes, como em Fazer igual, sempre com a marca do cliente.
+- Copy da equipe (\`item.pedido_avulso.copy_da_equipe\`): o texto que a equipe escreveu para a arte, separado das instruções do pedido. Com \`literal\`, ele é o texto_exato (e os blocos), palavra por palavra, sem resumir, reescrever, encurtar nem acrescentar; distribua pelas lâminas só pelas marcas que vierem ("Lâmina 2:"). Sem \`literal\`, use a copy como base do texto, mantendo o sentido e os dados.
+- O pedido vem inteiro, com as quebras de linha: leia até o fim. A última linha (ou restrição) vale tanto quanto a primeira.
 - Post do Instagram (\`item.pedido_avulso.post_do_instagram\`): post de outro perfil colado pela equipe. Com \`conteudo\`, use a ideia e as informações dele reescritas na voz da marca do cliente (nunca a legenda copiada, nunca o @ nem o nome do autor na arte). As imagens do post (R...) seguem a regra da Referência. Modo "so_conteudo": só o texto vale. Modo "so_referencia": só o visual vale; o texto vem do pedido.
 - Conteúdo dos cards (\`item.pedido_avulso.conteudo_dos_cards\`, 02/10): o texto escrito em cada lâmina da referência (post ou Fazer igual), lido das imagens, com o gancho, o CTA e a estrutura. É o CONTEÚDO da peça, mais forte que a legenda. A \`fidelidade\` diz o quanto pode mudar (bloco FIDELIDADE): fora do Criativo, o gancho da capa fica.
 - Vitrine de logos (\`item.pedido_avulso.vitrine_de_logos\`): a peça apresenta parceiros. As logos (L1...) vão anexadas ao gerador, que as desenha idênticas numa grade organizada junto com a arte (17/10: nada é colado depois); você não descreve o desenho das logos e não escreve o nome das empresas. Nas lâminas de \`laminas_com_logos\`, escreva só um título curto (ex.: "Nossos parceiros") e no máximo uma linha de apoio, com o texto no topo, e peça na cena um painel liso e claro na parte de baixo, sem foto, ícone ou objeto. No carrossel, a capa apresenta o tema.
@@ -796,7 +819,7 @@ O PEDIDO DA EQUIPE É A FONTE DA VERDADE (frente AG, 28/09: a arte do mouse pedi
 
 /** Contexto do pedido para o diretor (vai em item.pedido_avulso). */
 export function pedidoParaODiretor(
-  arte: Pick<ArteRapida, "pedido" | "peca" | "arquivos"> & Partial<Pick<ArteRapida, "post" | "vitrine" | "fidelidade" | "leitura_dos_cards" | "inventario_da_referencia">>,
+  arte: Pick<ArteRapida, "pedido" | "peca" | "arquivos"> & Partial<Pick<ArteRapida, "post" | "vitrine" | "fidelidade" | "leitura_dos_cards" | "inventario_da_referencia" | "copy">>,
   documentos: DocumentoDaArteRapida[],
   laminas?: number | null,
 ) {
@@ -806,6 +829,8 @@ export function pedidoParaODiretor(
     imagens: arte.arquivos.map((a) => ({ codigo: a.codigo, papel: ROTULO_DO_PAPEL[a.papel], nome: a.nome })),
     textos_dos_arquivos: documentos.map((d) => ({ nome: d.nome, texto: d.texto })),
   };
+  // 04/12/2026: a copy da equipe em bloco próprio (literal quando pedida).
+  if (arte.copy) saida.copy_da_equipe = { texto: arte.copy.texto, literal: arte.copy.literal };
   // 02/10: o texto dos cards da referência e a fidelidade (Idêntico, Próximo ou Criativo).
   if (arte.leitura_dos_cards) saida.conteudo_dos_cards = leituraParaODiretor(arte.leitura_dos_cards);
   // 22/10/2026: os balões, caixas e listas da referência, para a cena prever cada um (o texto deles vem na geração).
@@ -1002,7 +1027,8 @@ export function corpoDaArteRapida(c: {
   const corpo: Record<string, unknown> = {
     acao: "rapida_preparar",
     client_id: c.clientId,
-    pedido: String(c.pedido || "").trim().slice(0, MAX_CHARS_DO_PEDIDO),
+    // 04/12/2026: inteiro (a tela bloqueia acima do teto e a função recusa com erro claro; nada é cortado).
+    pedido: pedidoIntegral(c.pedido),
     peca: c.peca,
     campanha_id: c.campanha || null,
     arquivos: c.arquivos.slice(0, MAX_IMAGENS_DA_ARTE_RAPIDA).map((a) => (a.imagem_id ? { imagem_id: a.imagem_id, nome: a.nome, papel: a.papel } : { caminho: a.caminho, nome: a.nome, papel: a.papel })),
@@ -1022,7 +1048,13 @@ export function corpoDaArteRapida(c: {
   return corpo;
 }
 
-/** O pedido pode ir: tem texto, ou ao menos uma imagem ou um documento. */
+/** O pedido pode ir: tem texto, ou ao menos uma imagem ou um documento; e o texto cabe no teto (nada é cortado). */
 export function pedidoProntoParaIr(pedido: string, arquivos: number, documentos: number, comPost = false): boolean {
+  if (pedidoPassaDoLimite(pedido)) return false;
   return String(pedido || "").trim().length >= 3 || arquivos > 0 || documentos > 0 || comPost;
+}
+
+/** 04/12/2026: o pedido passa do teto (a tela mostra o aviso e não manda; a função recusa com erro claro). */
+export function pedidoPassaDoLimite(pedido: string): boolean {
+  return pedidoIntegral(pedido).length > MAX_CHARS_DO_PEDIDO;
 }
