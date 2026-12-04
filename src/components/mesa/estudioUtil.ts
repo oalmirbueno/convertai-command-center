@@ -71,12 +71,18 @@ export function corpoDoReabrir(trabalhoId: string, motivo?: string): Record<stri
 }
 
 /**
- * 24/11/2026: arquiva (ou desarquiva) só na lista interna a entrega reprovada (estudio-arte "reprovado_arquivar").
- * Manda o atualizado_em que a tela viu: se o trabalho mudou no meio (aprovação, reentrega), o servidor recusa.
+ * Baixa da entrega reprovada (estudio-arte "reprovado_arquivar", revisão do PR #174). Manda o cliente aberto e a
+ * rodada que a tela viu: se a entrega mudou de rodada ou o trabalho é de outro cliente, o servidor recusa sem gravar.
  */
-export function corpoDoArquivarReprovado(trabalho: { id: string; atualizado_em?: unknown }, desfazer = false): Record<string, unknown> {
+export function corpoDoArquivarReprovado(
+  trabalho: { id: string; entrega_rodada?: unknown },
+  clientId: string | null,
+  desfazer = false,
+): Record<string, unknown> {
   const corpo: Record<string, unknown> = { acao: "reprovado_arquivar", trabalho_id: trabalho.id, desfazer };
-  if (typeof trabalho.atualizado_em === "string" && trabalho.atualizado_em) corpo.esperado_atualizado_em = trabalho.atualizado_em;
+  if (clientId) corpo.client_id = clientId;
+  const rodada = Number(trabalho.entrega_rodada);
+  if (Number.isInteger(rodada) && rodada >= 1) corpo.rodada = rodada;
   return corpo;
 }
 

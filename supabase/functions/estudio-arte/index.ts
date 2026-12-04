@@ -264,7 +264,7 @@ import {
   registrarPedido,
 } from "./segundo-plano.ts";
 import { auditLog } from "../_shared/mcp-audit.ts";
-import { arquivarTrabalhoReprovado, ErroDoArquivo, type TrabalhoParaArquivo } from "../_shared/arquivo-da-reprovacao.ts";
+import { darBaixaNaEntrega, ErroDoArquivo, type RespostaDaBaixa, type TrabalhoParaBaixa } from "./modulos/baixa-da-entrega.ts";
 import type { LinhaVigiada } from "./fila-de-geracao.ts";
 import {
   type AcaoDoAgente,
@@ -5014,65 +5014,67 @@ async function rapidaArquivar(ch: Chamador, corpo: Record<string, unknown>) {
 }
 
 /**
- * reprovado_arquivar { trabalho_id, desfazer?, motivo?, esperado_atualizado_em? } (24/11/2026): tira da lista
- * interna do Estúdio a entrega reprovada (social padrão, com ou sem item, e arte rápida). Só equipe com acesso ao
- * cliente; grava só o marcador em `direcao` (_shared/arquivo-da-reprovacao.ts) com trava otimista. Não mexe em
- * tarefa, post, publicação, arquivos, storage, aprovação nem fila. Sem custo; idempotente e reversível.
- * Diferente do "Arquivar" da faixa das pautas (agente-calendario), que mexe na tarefa/post e segue igual.
+ * reprovado_arquivar { trabalho_id, client_id?, rodada?, desfazer?, motivo? } (revisão do PR #174, 04/12/2026):
+ * baixa administrativa da entrega social reprovada. Só equipe (identificar: is_staff) com acesso ao cliente
+ * (garantirAcesso: can_access_client com o JWT). A gravação é a função SQL estudio_arquivar_entrega_reprovada
+ * (só service_role), que trava a linha do trabalho, confere cliente, tipo, origem, entrega e rodada e grava só
+ * em estudio_entrega_arquivos. Nenhuma coluna de estudio_trabalhos muda (nem direcao, nem atualizado_em);
+ * tarefa, post, publicação, arquivos, storage, aprovação e fila ficam iguais. Sem custo; idempotente e
+ * reversível. Chamável por id para entrega antiga, fora da janela da lista (sem `rodada`, vale a lida agora).
+ * Diferente do "Arquivar" da faixa das pautas (agente-calendario) e do rapida_arquivar, que seguem iguais.
  */
-type TrabalhoCruParaArquivo = TrabalhoParaArquivo & Record<string, unknown>;
-
-async function trabalhoCruParaArquivo(id: string): Promise<TrabalhoCruParaArquivo> {
-  // Leitura crua: o lerTrabalho troca a direção sem `cards` pela padrão, e o patch não pode gravar isso.
-  if (!UUID.test(id)) throw new ErroEstudio(400, "trabalho_invalido", "Trabalho inválido.");
-  const { data, error } = await servico().from("estudio_trabalhos").select("*").eq("id", id).maybeSingle();
-  if (error) throw new ErroEstudio(503, "trabalho_indisponivel", "Não foi possível ler o trabalho do estúdio.");
-  if (!data) throw new ErroEstudio(404, "trabalho_inexistente", "Trabalho do estúdio não encontrado.");
-  return data as TrabalhoCruParaArquivo;
-}
-
 async function reprovadoArquivar(ch: Chamador, corpo: Record<string, unknown>) {
   const desfazer = corpo.desfazer === true;
+  const rodadaBruta = corpo.rodada;
+  if (rodadaBruta != null && !(typeof rodadaBruta === "number" && Number.isInteger(rodadaBruta) && rodadaBruta >= 1)) {
+    throw new ErroEstudio(400, "rodada_invalida", "Rodada inválida.");
+  }
+  const inicio = Date.now();
   try {
-    const r = await arquivarTrabalhoReprovado<TrabalhoCruParaArquivo>({
+    const r = await darBaixaNaEntrega({
       lerComAcesso: async (id) => {
-        const t = await trabalhoCruParaArquivo(id);
+        const { data, error } = await servico()
+          .from("estudio_trabalhos")
+          .select("id, client_id, task_id, post_id, tipo, origem, entrega_status, entrega_rodada, arte_rapida_arquivada_em:direcao->arte_rapida->>arquivada_em")
+          .eq("id", id)
+          .maybeSingle();
+        if (error) throw new ErroEstudio(503, "trabalho_indisponivel", "Não foi possível ler o trabalho do estúdio.");
+        if (!data) throw new ErroEstudio(404, "trabalho_inexistente", "Trabalho do estúdio não encontrado.");
+        const t = data as unknown as TrabalhoParaBaixa;
         await garantirAcesso(ch, t.client_id);
         return t;
       },
-      reler: trabalhoCruParaArquivo,
-      gravarSeIgual: async (t, patch) => {
-        const { data, error } = await servico()
-          .from("estudio_trabalhos")
-          .update(patch)
-          .eq("id", t.id)
-          .eq("client_id", t.client_id)
-          .eq("atualizado_em", t.atualizado_em)
-          .eq("entrega_status", "reprovado")
-          .select("*")
-          .maybeSingle();
-        if (error) throw new ErroEstudio(503, "gravacao_falhou", "Não foi possível gravar o trabalho do estúdio.");
-        return (data as TrabalhoCruParaArquivo | null) ?? null;
+      chamarFuncao: async (args) => {
+        const { data, error } = await servico().rpc("estudio_arquivar_entrega_reprovada", args);
+        if (error) {
+          // Sem a migration 20261204151519 o banco não conhece a função: diz isso em vez de um 500 genérico.
+          if (error.code === "PGRST202" || error.code === "42883") {
+            throw new ErroEstudio(503, "baixa_indisponivel", "A baixa do Estúdio ainda não chegou a este banco.");
+          }
+          if (error.code === "42501") throw new ErroEstudio(403, "sem_permissao", "Só a equipe da agência dá baixa em entrega do Estúdio.");
+          throw new ErroEstudio(503, "baixa_falhou", "Não foi possível registrar a baixa agora. Tente de novo.");
+        }
+        return data as RespostaDaBaixa;
       },
-      agora: () => new Date().toISOString(),
-      auditar: async ({ trabalho, desfazer: d, mudou, ok, codigo }) => {
+      auditar: async ({ trabalho, desfazer: d, mudou, ok, codigo, rodada }) => {
         await auditLog({
           correlationId: crypto.randomUUID(), toolName: d ? "estudio_desarquivar_reprovado" : "estudio_arquivar_reprovado",
           origin: "mesa:estudio-arte", keyId: `mesa:estudio-arte:${ch.userId}`, scopes: ["studio:archive"],
-          input: { client_id: trabalho.client_id, trabalho_id: trabalho.id, task_id: trabalho.task_id ?? null, mudou },
-          success: ok, statusCode: ok ? 200 : 409, durationMs: 0, errorCode: codigo ?? null, resultRef: trabalho.id,
+          input: { client_id: trabalho.client_id, trabalho_id: trabalho.id, task_id: trabalho.task_id ?? null, rodada, mudou },
+          success: ok, statusCode: ok ? 200 : 409, durationMs: Date.now() - inicio, errorCode: codigo ?? null, resultRef: trabalho.id,
         }).catch(() => null);
       },
     }, {
       trabalho_id: texto(corpo.trabalho_id, 64),
+      client_id: texto(corpo.client_id, 64) || null,
+      rodada_esperada: typeof rodadaBruta === "number" ? rodadaBruta : null,
       desfazer,
       motivo: texto(corpo.motivo, 500) || null,
-      esperado_atualizado_em: texto(corpo.esperado_atualizado_em, 64) || null,
       por: ch.userId,
     });
     const t = r.trabalho;
     return json({
-      trabalho: { ...t, cards: Array.isArray(t.cards) ? t.cards : [] },
+      trabalho: t,
       trabalho_id: t.id,
       client_id: t.client_id,
       arquivado: r.arquivado,
@@ -12576,7 +12578,7 @@ const ACOES: Record<string, (ch: Chamador, corpo: Record<string, unknown>) => Pr
   rapida_preparar: (ch, corpo) => rapidaPreparar(ch, corpo, null),
   rapida_para_agenda: rapidaParaAgenda,
   rapida_arquivar: rapidaArquivar,
-  // 24/11/2026: arquivar (só na lista interna) a entrega reprovada; não toca tarefa, post nem aprovação.
+  // Revisão do PR #174: baixa da entrega reprovada em estudio_entrega_arquivos; não toca o trabalho, a tarefa, o post nem a aprovação.
   reprovado_arquivar: reprovadoArquivar,
   // 22/10/2026: a referência da campanha vira o padrão visual dela (uma leitura por visão, custo antes na tela).
   ...acoesDoPadraoDaCampanha({

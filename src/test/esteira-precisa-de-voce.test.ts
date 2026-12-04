@@ -34,7 +34,7 @@ vi.mock("@/integrations/supabase/client", () => {
       return { data, error: null };
     };
     const q: Record<string, unknown> = { then: (ok: (r: unknown) => unknown, falha?: (e: unknown) => unknown) => Promise.resolve(resposta()).then(ok, falha) };
-    for (const m of ["select", "in", "eq", "neq", "gte", "or", "order", "limit"]) {
+    for (const m of ["select", "in", "eq", "neq", "gte", "or", "order", "limit", "is"]) {
       q[m] = (...args: unknown[]) => {
         chamada.passos.push([m, ...args]);
         return q;
@@ -189,6 +189,40 @@ describe("montagem da caixa", () => {
   });
 });
 
+describe("revisão do PR #174: o que já teve baixa sai da caixa", () => {
+  const doisAjustes = (p: string) => [ajuste(`${p}1`, `${p}-f1`, "2026-11-05T10:00:00Z"), ajuste(`${p}2`, `${p}-f2`, "2026-11-10T10:00:00Z")];
+  // As rejeições do arquivo também chegam soltas: sem a associação ao trabalho, virariam arquivo avulso.
+  const soltas = (p: string) => [rejeicao(`${p}1`, `${p}-f1`, "2026-11-05T10:00:00Z"), rejeicao(`${p}2`, `${p}-f2`, "2026-11-10T10:00:00Z")];
+  const cadeia = (p: string) => [arquivo(`${p}-f1`), arquivo(`${p}-f2`, { revision_of_file_id: `${p}-f1`, created_at: "2026-11-09T10:00:00Z" })];
+
+  it("Casa: marcador da Arte Rápida com post ainda planejado sai, e os arquivos dele não reaparecem como avulsos", () => {
+    const casa = trabalho("casa", { task_id: null, post_id: "post-planejado", entrega_rodada: 3, arte_rapida_arquivada_em: "2026-11-20T10:00:00Z", file_ids: ["c-f2"], ajustes_do_cliente: doisAjustes("c") });
+    const pedidos = montarPedidosDoDono(entrada({ trabalhos: [casa], rejeicoes: soltas("c"), arquivos: cadeia("c") }));
+    expect(pedidos).toEqual([]);
+    // Sem o marcador, a mesma peça pede o dono (e continua uma só, pela Agenda).
+    const ativa = montarPedidosDoDono(entrada({ trabalhos: [{ ...casa, arte_rapida_arquivada_em: null }], rejeicoes: soltas("c"), arquivos: cadeia("c") }));
+    expect(ativa.map((p) => p.chave)).toEqual(["rejeicao:trabalho:casa"]);
+    expect(ativa[0]).toMatchObject({ onde: "Agenda", link: "/calendario?client=c1&content=post-planejado" });
+  });
+
+  it("baixa vale só na rodada atual e com a entrega reprovada; reabrir não reaplica", () => {
+    const base = trabalho("w1", { entrega_rodada: 4, ajustes_do_cliente: doisAjustes("w") });
+    const chaves = (t: LinhaDeTrabalhoRejeitado) => montarPedidosDoDono(entrada({ trabalhos: [t] })).map((p) => p.chave);
+    expect(chaves({ ...base, baixas_ativas: [4] })).toEqual([]);
+    expect(chaves({ ...base, entrega_rodada: 5, baixas_ativas: [4] })).toEqual(["rejeicao:trabalho:w1"]);
+    expect(chaves({ ...base, entrega_status: "aguardando_cliente", baixas_ativas: [4] })).toEqual(["rejeicao:trabalho:w1"]);
+    expect(chaves({ ...base, baixas_ativas: [] })).toEqual(["rejeicao:trabalho:w1"]);
+  });
+
+  it("pauta arquivada de verdade sai; entrega ativa com post na Agenda continua; escopo de cliente vale", () => {
+    const pautaArquivada = trabalho("wp", { task_id: "tp", post_id: "pp", entrega_rodada: 3, pauta_arquivada_em: "2026-11-21T10:00:00Z", file_ids: ["p-f2"], ajustes_do_cliente: doisAjustes("p") });
+    const ativa = trabalho("wa", { task_id: "ta", post_id: "pa", entrega_rodada: 3, ajustes_do_cliente: doisAjustes("a") });
+    const deOutro = trabalho("wo", { client_id: "c9", task_id: "to", entrega_rodada: 3, ajustes_do_cliente: doisAjustes("o") });
+    const pedidos = montarPedidosDoDono(entrada({ trabalhos: [pautaArquivada, ativa, deOutro], rejeicoes: soltas("p"), arquivos: cadeia("p"), clientesAtivos: new Set(["c1"]) }));
+    expect(pedidos.map((p) => p.chave)).toEqual(["rejeicao:trabalho:wa"]);
+  });
+});
+
 describe("leitura da caixa", () => {
   beforeEach(() => {
     banco.chamadas.length = 0;
@@ -230,6 +264,37 @@ describe("leitura da caixa", () => {
     expect(linhas.aprovacoes).toEqual([]);
     expect(linhas.acoesDeAnuncio).toEqual([]);
     expect(linhas.rejeicoes).toHaveLength(2);
+  });
+
+  it("revisão do PR #174: lê baixas ativas, pauta arquivada e o legado sem a direção inteira; erro real da baixa é avisado", async () => {
+    const doisAjustes = [ajuste("e1", "f1", "2026-11-02T10:00:00Z"), ajuste("e2", "f2", "2026-11-06T10:00:00Z")];
+    banco.linhas.estudio_trabalhos = [
+      { id: "w1", client_id: "c1", task_id: "t1", post_id: null, entrega_status: "reprovado", entrega_rodada: 3, file_ids: ["f2"], ajustes_do_cliente: doisAjustes, arte_rapida_arquivada_em: null },
+      { id: "w2", client_id: "c1", task_id: "t2", post_id: "p2", entrega_status: "reprovado", entrega_rodada: 3, file_ids: [], ajustes_do_cliente: [ajuste("e7", "g1", "2026-11-02T10:00:00Z"), ajuste("e8", "g2", "2026-11-06T10:00:00Z")], arte_rapida_arquivada_em: null },
+    ];
+    banco.linhas.tasks = [{ id: "t1", title: "Carrossel de sexta", deleted_at: null }, { id: "t2", title: "Pauta arquivada", deleted_at: null }];
+    banco.linhas.editorial_posts = [{ id: "p2", client_id: "c1", archived_at: "2026-11-10T00:00:00Z" }];
+    banco.linhas.estudio_entrega_arquivos = [{ trabalho_id: "w1", rodada: 3 }];
+    const { linhas, fontesComErro } = await lerLinhasDoDono(new Date("2026-11-15T12:00:00Z"));
+    expect(fontesComErro).toEqual([]);
+    const passos = (tabela: string) => banco.chamadas.find((c) => c.tabela === tabela)!.passos;
+    expect(String(passos("estudio_trabalhos").find((p) => p[0] === "select")?.[1])).toContain("arte_rapida_arquivada_em:direcao->arte_rapida->>arquivada_em");
+    expect(String(passos("tasks").find((p) => p[0] === "select")?.[1])).toContain("deleted_at");
+    expect(passos("editorial_posts")).toContainEqual(["in", "id", ["p2"]]);
+    expect(passos("estudio_entrega_arquivos")).toContainEqual(["is", "desarquivado_em", null]);
+    expect(linhas.trabalhos.map((t) => [t.id, t.baixas_ativas, t.pauta_arquivada_em])).toEqual([["w1", [3], null], ["w2", [], "2026-11-10T00:00:00Z"]]);
+    // Os dois saem e f1/f2 continuam do Estúdio: não sobem como arquivo avulso.
+    expect(montarPedidosDoDono(entrada(linhas)).map((p) => p.chave)).toEqual(["aprovacao:a1"]);
+
+    // Sem a migration (tabela ausente): nenhuma baixa, sem erro. Erro real: a fonte avisa que a lista pode estar incompleta.
+    banco.chamadas.length = 0;
+    banco.erroEm = { estudio_entrega_arquivos: { message: 'relation "estudio_entrega_arquivos" does not exist', code: "42P01" } };
+    const semTabela = await lerLinhasDoDono(new Date("2026-11-15T12:00:00Z"));
+    expect(semTabela.fontesComErro).toEqual([]);
+    expect(semTabela.linhas.trabalhos.map((t) => t.baixas_ativas)).toEqual([[], []]);
+    banco.erroEm = { estudio_entrega_arquivos: { message: "permission denied", code: "42501" } };
+    const comErro = await lerLinhasDoDono(new Date("2026-11-15T12:00:00Z"));
+    expect(comErro.fontesComErro).toEqual(["rejeicoes"]);
   });
 
   it("anda a cadeia de versões além do filho direto: se a última já foi aprovada, a peça sai da caixa", async () => {

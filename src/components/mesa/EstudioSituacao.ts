@@ -87,7 +87,7 @@ export function situacaoDoItem(
   }
   const tr = t as Trabalho;
   if (tr.entrega_status === "agendado") return { rotulo: "na agenda", tom: "ok" };
-  // 24/11/2026: reprovada e arquivada internamente; a pauta continua aqui (o Arquivar da faixa é outro).
+  // Revisão do PR #174: baixa da rodada atual (ou marcador legado da arte rápida); a pauta continua aqui (o Arquivar da faixa é outro).
   if (tr.entrega_status === "reprovado" && trabalhoArquivado(tr)) return { rotulo: "reprovada, arquivada", tom: "neutro" };
   if (tr.status === "entregue") {
     switch (tr.entrega_status) {

@@ -556,12 +556,13 @@ Deno.test('listas: enxuto por padrão, completo sob pedido, cursor para a próxi
   }
 });
 
-Deno.test('estúdio: arquivado_internamente do marcador novo e do legado da arte rápida, sem colunas auxiliares', async () => {
+Deno.test('estúdio: baixa válida e legado da arte rápida aparecem como arquivados, com o status histórico e sem colunas auxiliares', async () => {
   semConferirClienteNoTeste(true);
+  // Linhas como a view estudio_trabalhos_com_baixa devolve (o join já só traz baixa da rodada atual e reprovada).
   const linhas = [
-    { id: 'a', entrega_status: 'reprovado', entrega_rodada: 2, cards: [], atualizado_em: '2026-11-24', arquivo_da_reprovacao_lido: { arquivado_em: '2026-11-24T12:00:00Z', rodada: 2 }, arte_rapida_arquivada_em_lida: null },
-    { id: 'b', entrega_status: 'reprovado', entrega_rodada: 3, cards: [], atualizado_em: '2026-11-24', arquivo_da_reprovacao_lido: { arquivado_em: '2026-11-24T12:00:00Z', rodada: 2 }, arte_rapida_arquivada_em_lida: null },
-    { id: 'c', entrega_status: 'aprovado', entrega_rodada: 1, cards: [], atualizado_em: '2026-11-24', arquivo_da_reprovacao_lido: null, arte_rapida_arquivada_em_lida: '2026-10-01T00:00:00Z' },
+    { id: 'a', entrega_status: 'reprovado', entrega_rodada: 2, cards: [], atualizado_em: '2026-11-24', baixa_rodada: 2, baixa_arquivado_em: '2026-12-04T12:00:00Z', arte_rapida_arquivada_em: null, arquivado_internamente: true },
+    { id: 'b', entrega_status: 'reprovado', entrega_rodada: 3, cards: [], atualizado_em: '2026-11-24', baixa_rodada: null, baixa_arquivado_em: null, arte_rapida_arquivada_em: null, arquivado_internamente: false },
+    { id: 'c', entrega_status: 'aprovado', entrega_rodada: 1, cards: [], atualizado_em: '2026-11-24', baixa_rodada: null, baixa_arquivado_em: null, arte_rapida_arquivada_em: '2026-10-01T00:00:00Z', arquivado_internamente: true },
     { id: 'd', entrega_status: null, cards: [], atualizado_em: '2026-11-24' },
   ];
   const banco = bancoFalso(() => ({ data: linhas }));
@@ -569,9 +570,132 @@ Deno.test('estúdio: arquivado_internamente do marcador novo e do legado da arte
   try {
     const r = await trabalhosDoEstudio({ client_id: CLIENTE, limite: 10 }, adminCtx) as { itens: Array<Record<string, unknown>> };
     assertEquals(r.itens.map((i) => i.arquivado_internamente), [true, false, true, false]);
+    // Baixado: status efetivo "arquivado" e histórico "reprovado"; o legado em entrega aprovada e os demais ficam como antes.
+    assertEquals(r.itens.map((i) => i.entrega_status), ['arquivado', 'reprovado', 'aprovado', null]);
+    assertEquals(r.itens.map((i) => i.entrega_status_historico), ['reprovado', undefined, undefined, undefined]);
+    assertEquals(r.itens[0].arquivo_origem, 'baixa');
     assertEquals(r.itens[2].arquivo_origem, 'arte_rapida');
-    assert(!('arquivo_da_reprovacao_lido' in r.itens[0]) && !('arte_rapida_arquivada_em_lida' in r.itens[0]));
-    assertStringIncludes(String(banco.chamadas.at(-1)?.select), 'direcao->arquivo_da_reprovacao');
+    for (const k of ['baixa_rodada', 'baixa_arquivado_em', 'arte_rapida_arquivada_em']) assert(!(k in r.itens[0]), k);
+    const consulta = banco.chamadas.at(-1)!;
+    assertEquals(consulta.tabela, 'estudio_trabalhos_com_baixa');
+    // Sem filtro de entrega, nada é escondido.
+    assert(!consulta.filtros.some(([m, a]) => m === 'eq' && a[0] === 'arquivado_internamente'));
+  } finally {
+    usarBancoDeTeste(null);
+    semConferirClienteNoTeste(false);
+  }
+});
+
+Deno.test('estúdio: entrega_status=reprovado tira o arquivado no banco, antes do range, e o cursor segue a mesma lista', async () => {
+  semConferirClienteNoTeste(true);
+  // Cliente com muitas peças: 250 reprovadas, uma a cada cinco com baixa. O banco falso aplica os filtros e o range.
+  const todas = Array.from({ length: 250 }, (_, i) => ({
+    id: `t${String(i).padStart(3, '0')}`, client_id: CLIENTE, entrega_status: 'reprovado', entrega_rodada: 3, cards: [], atualizado_em: `2026-11-${String(30 - (i % 28)).padStart(2, '0')}`,
+    baixa_rodada: i % 5 === 0 ? 3 : null, baixa_arquivado_em: i % 5 === 0 ? '2026-12-04T12:00:00Z' : null, arte_rapida_arquivada_em: null, arquivado_internamente: i % 5 === 0,
+  }));
+  const banco = bancoFalso((c) => {
+    let l = todas as Array<Record<string, unknown>>;
+    for (const [m, a] of c.filtros) if (m === 'eq') l = l.filter((x) => x[a[0] as string] === a[1]);
+    return { data: l.slice(c.faixa?.[0] ?? 0, (c.faixa?.[1] ?? 9999) + 1) };
+  });
+  usarBancoDeTeste(() => banco);
+  try {
+    const vistos: string[] = [];
+    let cursor: string | undefined;
+    let paginas = 0;
+    do {
+      const r = await trabalhosDoEstudio({ client_id: CLIENTE, entrega_status: 'reprovado', limite: 50, cursor }, adminCtx) as { itens: Array<Record<string, unknown>>; proximo_cursor: string | null };
+      vistos.push(...r.itens.map((i) => String(i.id)));
+      assert(r.itens.every((i) => i.arquivado_internamente === false && i.entrega_status === 'reprovado'));
+      cursor = r.proximo_cursor ?? undefined;
+      paginas += 1;
+    } while (cursor && paginas < 20);
+    assertEquals(vistos.length, 200);
+    assertEquals(new Set(vistos).size, 200, 'nenhuma repetida entre páginas');
+    const consulta = banco.chamadas.at(-1)!;
+    assertEquals(consulta.tabela, 'estudio_trabalhos_com_baixa');
+    assert(consulta.filtros.some(([m, a]) => m === 'eq' && a[0] === 'arquivado_internamente' && a[1] === false));
+    assert(consulta.filtros.some(([m, a]) => m === 'eq' && a[0] === 'client_id' && a[1] === CLIENTE));
+  } finally {
+    usarBancoDeTeste(null);
+    semConferirClienteNoTeste(false);
+  }
+});
+
+Deno.test('estúdio: banco sem a migration da baixa recua para a tabela, avisa e ainda tira o legado do filtro reprovado', async () => {
+  semConferirClienteNoTeste(true);
+  const banco = bancoFalso((c) => {
+    if (c.tabela === 'estudio_trabalhos_com_baixa') return { error: { code: 'PGRST205', message: 'Could not find the table public.estudio_trabalhos_com_baixa' } };
+    return { data: [{ id: 'x', entrega_status: 'reprovado', entrega_rodada: 2, cards: [], atualizado_em: '2026-11-24', arte_rapida_arquivada_em: null }] };
+  });
+  usarBancoDeTeste(() => banco);
+  try {
+    const r = await trabalhosDoEstudio({ client_id: CLIENTE, entrega_status: 'reprovado' }, adminCtx) as { itens: Array<Record<string, unknown>>; aviso: string | null };
+    assertEquals(r.itens.map((i) => i.arquivado_internamente), [false]);
+    assertStringIncludes(String(r.aviso), 'estudio_entrega_arquivos');
+    const base = banco.chamadas.at(-1)!;
+    assertEquals(base.tabela, 'estudio_trabalhos');
+    assertStringIncludes(base.select, 'arte_rapida_arquivada_em:direcao->arte_rapida->>arquivada_em');
+    assert(base.filtros.some(([m, a]) => m === 'is' && a[0] === 'direcao->arte_rapida->>arquivada_em' && a[1] === null));
+  } finally {
+    usarBancoDeTeste(null);
+    semConferirClienteNoTeste(false);
+  }
+});
+
+Deno.test('estúdio: entrega_status=arquivado filtra reprovado baixado no banco antes do range e devolve status efetivo e histórico', async () => {
+  semConferirClienteNoTeste(true);
+  const todas = Array.from({ length: 120 }, (_, i) => ({
+    id: `t${String(i).padStart(3, '0')}`, client_id: CLIENTE, entrega_status: 'reprovado', entrega_rodada: 3, cards: [], atualizado_em: '2026-11-24',
+    baixa_rodada: i % 4 === 0 ? 3 : null, baixa_arquivado_em: i % 4 === 0 ? '2026-12-04T12:00:00Z' : null, arte_rapida_arquivada_em: null, arquivado_internamente: i % 4 === 0,
+  }));
+  const banco = bancoFalso((c) => {
+    let l = todas as Array<Record<string, unknown>>;
+    for (const [m, a] of c.filtros) if (m === 'eq') l = l.filter((x) => x[a[0] as string] === a[1]);
+    return { data: l.slice(c.faixa?.[0] ?? 0, (c.faixa?.[1] ?? 9999) + 1) };
+  });
+  usarBancoDeTeste(() => banco);
+  try {
+    const vistos: string[] = [];
+    let cursor: string | undefined;
+    let paginas = 0;
+    do {
+      const r = await trabalhosDoEstudio({ client_id: CLIENTE, entrega_status: 'arquivado', limite: 10, cursor }, adminCtx) as { itens: Array<Record<string, unknown>>; proximo_cursor: string | null };
+      vistos.push(...r.itens.map((i) => String(i.id)));
+      assert(r.itens.every((i) => i.entrega_status === 'arquivado' && i.entrega_status_historico === 'reprovado' && i.arquivado_internamente === true));
+      cursor = r.proximo_cursor ?? undefined;
+      paginas += 1;
+    } while (cursor && paginas < 20);
+    assertEquals(vistos.length, 30);
+    assertEquals(new Set(vistos).size, 30);
+    const consulta = banco.chamadas.at(-1)!;
+    assertEquals(consulta.tabela, 'estudio_trabalhos_com_baixa');
+    assert(consulta.filtros.some(([m, a]) => m === 'eq' && a[0] === 'entrega_status' && a[1] === 'reprovado'));
+    assert(consulta.filtros.some(([m, a]) => m === 'eq' && a[0] === 'arquivado_internamente' && a[1] === true));
+  } finally {
+    usarBancoDeTeste(null);
+    semConferirClienteNoTeste(false);
+  }
+});
+
+Deno.test('estúdio: entrega_status=arquivado em banco antigo usa o marcador legado (not is null) e preserva o cursor', async () => {
+  semConferirClienteNoTeste(true);
+  const banco = bancoFalso((c) => {
+    if (c.tabela === 'estudio_trabalhos_com_baixa') return { error: { code: 'PGRST205', message: 'Could not find the table public.estudio_trabalhos_com_baixa' } };
+    return { data: [1, 2, 3, 4].map((n) => ({ id: `x${n}`, entrega_status: 'reprovado', entrega_rodada: 2, cards: [], atualizado_em: '2026-11-24', arte_rapida_arquivada_em: '2026-10-01T00:00:00Z' })) };
+  });
+  usarBancoDeTeste(() => banco);
+  try {
+    const p1 = await trabalhosDoEstudio({ client_id: CLIENTE, entrega_status: 'arquivado', limite: 3 }, adminCtx) as { itens: Array<Record<string, unknown>>; proximo_cursor: string | null };
+    assertEquals(p1.itens.map((i) => i.entrega_status), ['arquivado', 'arquivado', 'arquivado']);
+    assertEquals(p1.itens[0].entrega_status_historico, 'reprovado');
+    assert(p1.proximo_cursor);
+    const base = banco.chamadas.at(-1)!;
+    assertEquals(base.tabela, 'estudio_trabalhos');
+    assert(base.filtros.some(([m, a]) => m === 'eq' && a[0] === 'entrega_status' && a[1] === 'reprovado'));
+    assert(base.filtros.some(([m, a]) => m === 'not' && a[0] === 'direcao->arte_rapida->>arquivada_em' && a[1] === 'is' && a[2] === null));
+    await trabalhosDoEstudio({ client_id: CLIENTE, entrega_status: 'arquivado', limite: 3, cursor: p1.proximo_cursor! }, adminCtx);
+    assertEquals(banco.chamadas.at(-1)?.faixa, [3, 6]);
   } finally {
     usarBancoDeTeste(null);
     semConferirClienteNoTeste(false);

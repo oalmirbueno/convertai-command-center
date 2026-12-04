@@ -979,22 +979,23 @@ export function DetalheDoItem({
   };
 
   /**
-   * 24/11/2026: arquiva (ou desarquiva) só na lista interna a entrega reprovada. Não mexe na pauta, no post nem na
-   * aprovação (o "Arquivar" da faixa das pautas segue no agente-calendario). Com Desfazer no aviso.
+   * Revisão do PR #174: baixa (ou desfaz) da entrega reprovada desta rodada, em tabela própria. Não mexe no
+   * trabalho, na pauta, no post nem na aprovação (o "Arquivar" da faixa das pautas segue no agente-calendario).
+   * Com Desfazer no aviso.
    */
-  const arquivarReprovado = async (desfazer: boolean, alvo: { id: string; atualizado_em?: unknown } | null = trabalho) => {
+  const arquivarReprovado = async (desfazer: boolean, alvo: { id: string; entrega_rodada?: unknown } | null = trabalho) => {
     if (!alvo) return;
     if (!desfazer) {
       const ok = await confirmar({
         title: "Arquivar esta entrega reprovada?",
-        description: "Fica marcada como arquivada só aqui dentro. A pauta, o post, a aprovação e os arquivos não mudam; dá para desarquivar.",
+        description: "Fica marcada como arquivada só aqui dentro, nesta rodada. A pauta, o post, a aprovação e os arquivos não mudam; dá para desarquivar.",
         confirmLabel: "Arquivar",
       });
       if (!ok) return;
     }
     setArquivandoReprovado(true);
     try {
-      const r = await chamarFuncao<{ trabalho?: TrabalhoGravado; arquivado?: boolean; ja_estava?: boolean }>("estudio-arte", corpoDoArquivarReprovado(alvo, desfazer));
+      const r = await chamarFuncao<{ trabalho?: TrabalhoGravado; arquivado?: boolean; ja_estava?: boolean }>("estudio-arte", corpoDoArquivarReprovado(alvo, clientId, desfazer));
       gravarTrabalhoNoCache(queryClient, clientId, r && r.trabalho);
       const gravado = (r && r.trabalho) || null;
       toast.success(desfazer ? "Entrega desarquivada" : "Entrega reprovada arquivada", {
