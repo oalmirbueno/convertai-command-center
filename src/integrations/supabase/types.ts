@@ -14,6 +14,29 @@ export type Database = {
   }
   public: {
     Tables: {
+      mesa_cliente_drive: {
+        Row: {
+          client_id: string
+          drive_folder_id: string
+        }
+        Insert: {
+          client_id: string
+          drive_folder_id: string
+        }
+        Update: {
+          client_id?: string
+          drive_folder_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mesa_cliente_drive_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ads_account_snapshot: {
         Row: {
           account_status: number | null
