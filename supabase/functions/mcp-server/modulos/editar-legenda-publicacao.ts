@@ -17,6 +17,8 @@ import { DataScopeError } from '../../_shared/mcp-auth.ts';
 import { dataScopeAllowsClient } from '../../_shared/mcp-security.ts';
 import { db } from './aceleriq-read-services.ts';
 import { rpcComoPessoa, umaVez } from './mcp-mesas-acoes.ts';
+import { ErroDaFerramenta } from './robustez.ts';
+import { type BancoDeLeitura, type RpcComoPessoa, versoesDoPost } from './formato-do-post.ts';
 
 const UUID = z.string().uuid();
 const ESCRITA = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false };
@@ -104,11 +106,35 @@ export const ajustarFormatoSchema = z.object({
   idempotency_key: z.string().trim().min(8).max(120),
 }).strict();
 
+/** O teste troca a leitura e a RPC; sem deps, o caminho é o de sempre. */
+export interface DependenciasDoFormato {
+  banco: BancoDeLeitura;
+  rpc: RpcComoPessoa;
+  umaVez: typeof umaVez;
+}
+
+/** INF-14: expected_version diferente da atual, recusado antes da RPC com a versão certa no erro. */
+export function erroDeVersao(atual: number, enviada: number): ErroDaFerramenta {
+  return new ErroDaFerramenta(
+    'versao_desatualizada',
+    `A versão atual do conteúdo é ${atual} (você mandou ${enviada}). Leia de novo e mande expected_version ${atual}. Nada foi alterado.`,
+    'expected_version é editorial_posts.version (do conteúdo), não a versão da publicação. As tools da Agenda devolvem post_version.',
+    false,
+    { versao_atual: atual, versao_enviada: enviada },
+  );
+}
+
 export async function ajustarFormatoPublicacao(
   input: z.infer<typeof ajustarFormatoSchema>,
   ctx: AuthContext,
+  deps: DependenciasDoFormato = {
+    banco: db(),
+    // Só esta RPC, sempre como a pessoa conectada (auth.uid() = ela).
+    rpc: (_nome, args, c) => rpcComoPessoa('ajustar_formato_publicacao_aprovada', args, c),
+    umaVez,
+  },
 ) {
-  const { data, error } = await db()
+  const { data, error } = await deps.banco
     .from('editorial_posts')
     .select('id, client_id, content_type, version, archived_at')
     .eq('id', input.post_id)
@@ -123,14 +149,25 @@ export async function ajustarFormatoPublicacao(
   if (!(FORMATOS_DE_PECA_UNICA as readonly string[]).includes(post.content_type)) {
     throw new Error('Só peça única troca de formato aqui. Carrossel não vira Story.');
   }
-  return await umaVez('aceleriq_ajustar_formato_publicacao', ctx, input.idempotency_key, async () => {
+  return await deps.umaVez('aceleriq_ajustar_formato_publicacao', ctx, input.idempotency_key, async () => {
+    // Dentro do umaVez: o replay da mesma chave continua devolvendo o sucesso (a versão sobe depois do ajuste).
+    if (Number(post.version) !== input.expected_version) throw erroDeVersao(Number(post.version), input.expected_version);
     if (ctx.resultRefHolder) ctx.resultRefHolder.value = `editorial_posts:${post.id}`;
-    const resultado = await rpcComoPessoa('ajustar_formato_publicacao_aprovada', {
+    const resultado = await deps.rpc('ajustar_formato_publicacao_aprovada', {
       p_post_id: post.id,
       p_expected_version: input.expected_version,
       p_content_type: input.content_type,
     }, ctx);
-    return { ref: `editorial_posts:${post.id}`, resultado: { conteudo: resultado, client_id: post.client_id } };
+    const versoes = await versoesDoPost(deps.banco, post.id);
+    return {
+      ref: `editorial_posts:${post.id}`,
+      resultado: {
+        conteudo: resultado,
+        client_id: post.client_id,
+        post_version: versoes.post_version,
+        ...(versoes.publication_version != null ? { publication_version: versoes.publication_version, publication_id: versoes.publication_id } : {}),
+      },
+    };
   });
 }
 
@@ -138,7 +175,7 @@ const ferramentaDeFormato: ToolDefinition = {
   name: 'aceleriq_ajustar_formato_publicacao',
   title: 'Ajustar formato de conteúdo aprovado',
   description:
-    'Troca só o formato de um conteúdo aprovado de peça única, sem criar revisão e sem derrubar a aprovação: static (post no feed), story, reel ou video. Imagem vai para static ou story; vídeo vai para reel, video ou story; carrossel não troca. O formato do conteúdo e o tipo da tarefa vinculada mudam juntos, na mesma transação: não altere a tarefa por fora. Horário, conta, legenda e aprovação ficam iguais, e fica registrado quem ajustou e o formato antes e depois. Recusa conteúdo com publicação publicada ou com falha e conteúdo com envio em andamento. Exige confirmar=true, idempotency_key, expected_version (versão atual do conteúdo, editorial_posts.version), editorial:write, papel de admin ou gestor do cliente e o cliente no escopo.',
+    'Troca só o formato de um conteúdo aprovado de peça única, sem criar revisão e sem derrubar a aprovação: static (post no feed), story, reel ou video. Imagem vai para static ou story; vídeo vai para reel, video ou story; carrossel não troca. O formato do conteúdo e o tipo da tarefa vinculada mudam juntos, na mesma transação: não altere a tarefa por fora. Horário, conta, legenda e aprovação ficam iguais, e fica registrado quem ajustou e o formato antes e depois. Recusa conteúdo com publicação publicada ou com falha e conteúdo com envio em andamento. Exige confirmar=true, idempotency_key, expected_version, editorial:write, papel de admin ou gestor do cliente e o cliente no escopo. expected_version é editorial_posts.version (o conteúdo), NÃO a versão da publicação: use o post_version que aceleriq_agenda_criar_post_de_arquivo, aceleriq_registrar_aprovacao_interna, aceleriq_criar_publicacao_de_aprovado e aceleriq_reagendar_publicacao devolvem; versão errada volta recusada antes de mudar nada, com versao_atual. Devolve post_version (e publication_version) depois do ajuste. Para Story/Reel de arquivo novo não precisa desta tool: aceleriq_agenda_criar_post_de_arquivo com formato (ou file_type story/reel) e aceleriq_criar_publicacao_de_aprovado já ajustam sozinhas.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {
@@ -147,7 +184,7 @@ const ferramentaDeFormato: ToolDefinition = {
     required: ['post_id', 'expected_version', 'content_type', 'confirmar', 'idempotency_key'],
     properties: {
       post_id: { type: 'string', format: 'uuid', description: 'Id do conteúdo (editorial_posts.id), não da publicação.' },
-      expected_version: { type: 'integer', minimum: 0, description: 'Versão atual do conteúdo (editorial_posts.version).' },
+      expected_version: { type: 'integer', minimum: 0, description: 'Versão atual do CONTEÚDO (editorial_posts.version, o post_version que as tools da Agenda devolvem). Não é a versão da publicação.' },
       content_type: { type: 'string', enum: [...FORMATOS_DE_PECA_UNICA], description: 'Formato novo: static, story, reel ou video.' },
       confirmar: { type: 'boolean', const: true, description: 'Tem que ser true: muda onde a peça aprovada vai sair (feed ou Story).' },
       idempotency_key: { type: 'string', description: 'Chave estável de 8 a 120 caracteres. Repetir não ajusta de novo.' },

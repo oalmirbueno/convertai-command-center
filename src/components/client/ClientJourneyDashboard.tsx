@@ -583,7 +583,7 @@ export default function ClientJourneyDashboard({
                 }
                 action={<IconButton label="Ver calendário completo" icon={<CalendarDays />} onClick={() => navigate("/calendario")} />}
               >
-                <div className="flex min-w-0 flex-col items-center">
+                <div className="donut-ciclo flex min-w-0 flex-col items-center">
                   {totalDePublicacoes > 0 && (
                     <div className="mb-6 flex shrink-0 justify-center">
                       <Donut
@@ -592,7 +592,7 @@ export default function ClientJourneyDashboard({
                         segments={[
                           { label: "Publicados no mês", value: publishedThisMonth.length, tone: 1 },
                           { label: "Programados", value: scheduled.length, tone: 2 },
-                          { label: "Publicados antes", value: publicadosAntes, tone: "muted" },
+                          { label: "Publicados antes", value: publicadosAntes, tone: 3 },
                         ]}
                       >
                         <span className="text-[36px] font-medium leading-10 tracking-[-0.03em] tabular-nums">{totalDePublicacoes}</span>

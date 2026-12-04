@@ -93,6 +93,33 @@ jobs:
             mv "$path" "$RUNNER_TEMP/shadow-migrations/$(basename "$path")"
           done < "$RUNNER_TEMP/shadow-migrations/list.txt"
 
+      # The reviewed project baseline publishes additive Corte candidates that
+      # create the objects of historical sources production never recorded.
+      # Production runs only the additive SQL after its newest row, so this
+      # disposable replay skips those historical files (listed and hash-checked
+      # by the generator from the pinned SQL, never hardcoded here) instead of
+      # creating the same objects twice. Every check that needs the full source
+      # set ran above; the files are restored before any code test.
+      - name: Skip superseded historical migrations for the disposable replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/superseded-migrations"
+          list="$RUNNER_TEMP/superseded-migrations/list.txt"
+          node scripts/prepare-project-migration-ledger.mjs \
+            --project-ref jjjtkowvxemvituvywvf --list-superseded-replay-files > "$list"
+          pattern='^supabase/migrations/[0-9]{14}_[A-Za-z0-9._-]+\.sql$'
+          while IFS= read -r path; do
+            [[ "$path" =~ $pattern ]]
+            test -f "$path"
+            test ! -L "$path"
+            staged="$RUNNER_TEMP/superseded-migrations/$(basename "$path")"
+            test ! -e "$staged"
+            test ! -L "$staged"
+            mv -T -- "$path" "$staged"
+          done < "$list"
+          echo "Skipped $(wc -l < "$list") superseded historical migration(s) for the disposable replay."
+
       - name: Log Supabase CLI capabilities
         run: |
           supabase --version
@@ -230,6 +257,30 @@ jobs:
         run: |
           if [[ -e supabase/migrations/20260528163000_legacy_prerequisites.sql ]]; then
             unlink supabase/migrations/20260528163000_legacy_prerequisites.sql
+          fi
+
+      # Runs even after a failed replay. It never overwrites a source and fails
+      # if a restored source is missing or differs from the checkout.
+      - name: Restore superseded historical migrations
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          list="$RUNNER_TEMP/superseded-migrations/list.txt"
+          if [[ -f "$list" ]]; then
+            while IFS= read -r path; do
+              staged="$RUNNER_TEMP/superseded-migrations/$(basename "$path")"
+              if [[ -e "$staged" || -L "$staged" ]]; then
+                if [[ -e "$path" || -L "$path" ]]; then
+                  echo "Refusing to overwrite $path while $staged still exists" >&2
+                  exit 1
+                fi
+                mv -T -- "$staged" "$path"
+              fi
+              test -f "$path"
+              test ! -e "$staged"
+              git diff --quiet -- "$path"
+            done < "$list"
           fi
 
       - name: Restore runner shadow migrations

@@ -292,7 +292,7 @@ Deno.test('2.35.1: falha da sessão do dono sobe como mesa:dono_da_chave, não c
   assert(real.message.includes('cancelada de propósito'));
 });
 
-// ------------------------------------------------------------------ 2.51.0: aprovação dispensada no cadastro
+// ------------------------------------------------------------------ 2.54.0: aprovação dispensada no cadastro
 
 /** O caso real da Softy: agência aprovou, liberado para aprovação, sem decisão e sem trava. */
 function tabelasPendentes(modo: string | null): Tabelas {
@@ -306,7 +306,7 @@ function tabelasPendentes(modo: string | null): Tabelas {
   return t;
 }
 
-Deno.test('2.51.0 dispensada: cria pela mesma RPC, sem data, e responde a origem da dispensa', async () => {
+Deno.test('2.54.0 dispensada: cria pela mesma RPC, sem data, e responde a origem da dispensa', async () => {
   const { deps, chamadas, tabelas } = montar(tabelasPendentes('dispensada'));
   const r = await criarPublicacaoDeAprovado(pedido(), ctx, deps) as Record<string, any>;
   assertEquals(chamadas.length, 1);
@@ -326,7 +326,7 @@ Deno.test('2.51.0 dispensada: cria pela mesma RPC, sem data, e responde a origem
   assert(chamadas.every((c) => !/decide_file_approval|aprovar_pelo_cliente|release_file/.test(c.nome)));
 });
 
-Deno.test('2.51.0 dispensada com publicação viva: devolve a existente e a origem, sem RPC', async () => {
+Deno.test('2.54.0 dispensada com publicação viva: devolve a existente e a origem, sem RPC', async () => {
   const t = tabelasPendentes('dispensada');
   t.editorial_publications.push({ id: 'pub-ig', post_id: POST, version: 2, status: 'planned', platform: 'instagram', external_account_id: IG });
   const { deps, chamadas } = montar(t);
@@ -348,7 +348,7 @@ function tabelasInternas(modo: string | null): Tabelas {
   return t;
 }
 
-Deno.test('2.51.0 dispensada no estado interno aprovado pela agência (vídeo): cria sem pedir o cliente', async () => {
+Deno.test('2.54.0 dispensada no estado interno aprovado pela agência (vídeo): cria sem pedir o cliente', async () => {
   const { deps, chamadas, tabelas } = montar(tabelasInternas('dispensada'));
   const r = await criarPublicacaoDeAprovado(pedido(), ctx, deps) as Record<string, any>;
   assertEquals(chamadas.length, 1);
@@ -359,7 +359,7 @@ Deno.test('2.51.0 dispensada no estado interno aprovado pela agência (vídeo): 
   assert(chamadas.every((c) => !/release_file|decide_file_approval|aprovar_pelo_cliente/.test(c.nome)));
 });
 
-Deno.test('2.51.0 portal no estado interno aprovado pela agência: recusa', async () => {
+Deno.test('2.54.0 portal no estado interno aprovado pela agência: recusa', async () => {
   for (const modo of ['portal', 'Dispensada', null]) {
     const { deps, chamadas } = montar(tabelasInternas(modo));
     await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'sem aprovação do cliente', String(modo));
@@ -367,7 +367,7 @@ Deno.test('2.51.0 portal no estado interno aprovado pela agência: recusa', asyn
   }
 });
 
-Deno.test('2.51.0 dispensada com post pronto sem selo: o save canônico grava o primeiro selo; portal segue recusando', async () => {
+Deno.test('2.54.0 dispensada com post pronto sem selo: o save canônico grava o primeiro selo; portal segue recusando', async () => {
   for (const tabelas of [tabelasPendentes('dispensada'), tabelasInternas('dispensada')]) {
     tabelas.editorial_post_internal[0].approval_fingerprint = null;
     const { deps, chamadas } = montar(tabelas);
@@ -386,7 +386,7 @@ Deno.test('2.51.0 dispensada com post pronto sem selo: o save canônico grava o 
   await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, divergente.deps), Error, 'A aprovação do cliente não bate mais');
 });
 
-Deno.test('2.51.0 portal, regra desconhecida ou cadastro ausente: as mesmas condições recusam como antes', async () => {
+Deno.test('2.54.0 portal, regra desconhecida ou cadastro ausente: as mesmas condições recusam como antes', async () => {
   for (const modo of ['portal', 'Dispensada', 'dispensada ', '', null]) {
     const { deps, chamadas } = montar(tabelasPendentes(modo));
     await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'sem aprovação do cliente', String(modo));
@@ -394,7 +394,7 @@ Deno.test('2.51.0 portal, regra desconhecida ou cadastro ausente: as mesmas cond
   }
 });
 
-Deno.test('2.51.0 dispensada não abre: ajuste, só compartilhado, sem agência, arquivado, trava, estado misto, outro cliente/projeto, sem estado interno', async () => {
+Deno.test('2.54.0 dispensada não abre: ajuste, só compartilhado, sem agência, arquivado, trava, estado misto, outro cliente/projeto, sem estado interno', async () => {
   const casos: Array<[string, (t: Tabelas) => void]> = [
     ['pedido de ajuste do cliente', (t) => Object.assign(t.files[0], { approval_status: 'rejected', client_decided_at: '2026-11-20T10:00:00Z', locked_at: '2026-11-20T10:00:00Z' })],
     ['só compartilhado', (t) => Object.assign(t.files[0], { visibility: 'client_shared', approval_status: 'none', requires_approval: false })],
@@ -422,7 +422,7 @@ Deno.test('2.51.0 dispensada não abre: ajuste, só compartilhado, sem agência,
   }
 });
 
-Deno.test('2.51.0 dispensada: escopo do cliente, conta e recusa do banco seguem valendo', async () => {
+Deno.test('2.54.0 dispensada: escopo do cliente, conta e recusa do banco seguem valendo', async () => {
   const fora = montar(tabelasPendentes('dispensada'));
   await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctxDeOutroCliente, fora.deps), Error, 'outside this MCP principal data scope');
   assertEquals(fora.chamadas.length, 0);
@@ -434,7 +434,7 @@ Deno.test('2.51.0 dispensada: escopo do cliente, conta e recusa do banco seguem 
   await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, revogada.deps), Error, 'O arquivo aprovado não está disponível');
 });
 
-Deno.test('2.51.0 aprovacaoDispensada: só a regra exata e os dois estados coerentes', () => {
+Deno.test('2.54.0 aprovacaoDispensada: só a regra exata e os dois estados coerentes', () => {
   const post = { client_id: CLIENTE_A, project_id: PROJETO };
   const f = {
     id: ARQUIVO, client_id: CLIENTE_A, project_id: PROJETO, parent_file_id: null, archived_at: null, status: 'ready',
@@ -468,4 +468,144 @@ Deno.test('aprovadoPeloCliente: a regra do painel mais a decisão do cliente', (
   assert(!aprovadoPeloCliente({ ...base, archived_at: '2026-11-11T00:00:00Z' }));
   assert(!aprovadoPeloCliente({ ...base, locked_at: null }));
   assert(!aprovadoPeloCliente({ ...base, status: 'processing' }));
+});
+
+Deno.test('03/12: versão antiga com versão mais nova na Agenda não é agendada', async () => {
+  const t = tabelasBase();
+  t.editorial_posts[0].created_at = '2026-11-01T10:00:00Z';
+  t.editorial_posts.push({ ...t.editorial_posts[0], id: '11111111-1111-4111-8111-111111111199', title: 'Post aprovado (v2)', created_at: '2026-11-09T10:00:00Z' });
+  const { deps, chamadas } = montar(t);
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'versão mais nova');
+  assertEquals(chamadas.length, 0);
+});
+
+// ─── INF-14 (03/12/2026): Story sem a agente saber versão ───
+
+function comAjuste(m: ReturnType<typeof montar>, opcoes: { ajusteFalha?: string } = {}) {
+  const original = m.deps.rpc;
+  m.deps.rpc = (nome, args, c) => {
+    if (nome !== 'ajustar_formato_publicacao_aprovada') return original(nome, args, c);
+    m.chamadas.push({ nome, args: structuredClone(args) });
+    if (opcoes.ajusteFalha) return Promise.reject(new Error(`mesa:rpc_recusada ajustar_formato_publicacao_aprovada: ${opcoes.ajusteFalha}`));
+    const post = m.tabelas.editorial_posts[0];
+    if (args.p_expected_version !== post.version) return Promise.reject(new Error('mesa:rpc_recusada Este conteúdo mudou.'));
+    post.content_type = args.p_content_type;
+    post.version = Number(post.version) + 1;
+    return Promise.resolve({ post_id: post.id, changed: true, content_type: post.content_type, version: post.version });
+  };
+  return m;
+}
+
+const comArquivo = (extra: Linha) => {
+  const t = tabelasBase();
+  Object.assign(t.files[0], { file_name: 'story.jpg', mime_type: 'image/jpeg', extension: 'jpg', file_type: null, ...extra });
+  return t;
+};
+
+Deno.test('INF-14: file_type story: ajusta com a versão do banco ANTES de criar e devolve post_version e publication_version', async () => {
+  const m = comAjuste(montar(comArquivo({ file_type: 'story', file_name: 'story_1080x1920.jpg' })));
+  const r = await criarPublicacaoDeAprovado(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada', 'save_editorial_post']);
+  assertEquals(m.chamadas[0].args.p_expected_version, 7);
+  assertEquals(m.chamadas[0].args.p_content_type, 'story');
+  assertEquals(m.chamadas[1].args.p_expected_version, 8, 'o save usa a versão relida depois do ajuste');
+  assertEquals((m.chamadas[1].args.p_payload as Record<string, unknown>).content_type, 'story');
+  assertEquals(r.formato_ajustado, { formato_antes: 'static', formato: 'story' });
+  assertEquals(r.post_version, 8);
+  assertEquals(r.publication_version, 1);
+  assert((r.avisos as string[]).some((a) => a.includes('Stickers')));
+  assert(!(r.avisos as string[]).some((a) => a.includes('9:16')), '1080x1920 está em 9:16');
+});
+
+Deno.test('INF-14: content_type pedido explícito; PNG em Story avisa JPEG; mesmo formato não chama ajuste', async () => {
+  const m = comAjuste(montar(comArquivo({ file_name: 'peca.png', mime_type: 'image/png', extension: 'png' })));
+  const r = await criarPublicacaoDeAprovado(pedido({ content_type: 'story' }), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas[0].nome, 'ajustar_formato_publicacao_aprovada');
+  assert((r.avisos as string[]).some((a) => a.includes('JPEG')));
+  const m2 = comAjuste(montar(comArquivo({})));
+  await criarPublicacaoDeAprovado(pedido({ content_type: 'static' }), ctx, m2.deps);
+  assertEquals(m2.chamadas.map((c) => c.nome), ['save_editorial_post']);
+});
+
+Deno.test('INF-14: ajuste recusado: nenhuma publicação criada', async () => {
+  const m = comAjuste(montar(comArquivo({ file_type: 'story' })), { ajusteFalha: 'O envio deste conteúdo já começou.' });
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, m.deps), Error, 'Nenhuma publicação foi criada');
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada']);
+  assertEquals(m.tabelas.editorial_publications.length, 0);
+});
+
+Deno.test('INF-14: formato que não cabe na mídia é recusado antes de escrever (Reel de imagem, Story de carrossel)', async () => {
+  const m = comAjuste(montar(comArquivo({})));
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido({ content_type: 'reel' }), ctx, m.deps), Error, 'Invalid input');
+  const t = comArquivo({});
+  t.editorial_posts[0].content_type = 'carousel';
+  const m2 = comAjuste(montar(t));
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido({ content_type: 'story' }), ctx, m2.deps), Error, 'carrossel');
+  assertEquals(m.chamadas.length + m2.chamadas.length, 0);
+});
+
+Deno.test('INF-14: publicação já existe e o formato é outro: ajusta uma vez e devolve as versões', async () => {
+  const t = comArquivo({ file_type: 'story' });
+  t.editorial_publications.push({ id: '66666666-6666-4666-8666-666666666699', post_id: POST, version: 3, status: 'planned', platform: 'instagram', external_account_id: IG });
+  const m = comAjuste(montar(t));
+  const r = await criarPublicacaoDeAprovado(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(r.ja_existia, true);
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada']);
+  assertEquals(r.post_version, 8);
+  assertEquals(r.publication_version, 3);
+});
+
+// ─── 2.54.0 x INF-14/2.53.1: a dispensa convive com formato, versão mais nova e post substituto ───
+
+/** Dispensada (liberada, sem trava) com arquivo de Story e post ainda no formato da mídia. */
+function dispensadaComStory(): Tabelas {
+  const t = tabelasPendentes('dispensada');
+  t.editorial_posts[0].content_type = 'static';
+  Object.assign(t.files[0], { file_name: 'story_1080x1920.jpg', mime_type: 'image/jpeg', extension: 'jpg', file_type: 'story' });
+  return t;
+}
+
+Deno.test('2.54.0 dispensada com selo e file_type story: ajusta antes e cria, com a origem da dispensa', async () => {
+  const m = comAjuste(montar(dispensadaComStory()));
+  const r = await criarPublicacaoDeAprovado(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada', 'save_editorial_post']);
+  assertEquals(m.chamadas[1].args.p_expected_version, 8, 'o save usa a versão relida depois do ajuste');
+  assertEquals(r.formato_ajustado, { formato_antes: 'static', formato: 'story' });
+  assertEquals(r.aprovacao_do_cliente.modo, 'dispensada');
+  assertEquals(m.tabelas.files[0].approval_status, 'pending', 'não aprova nada');
+});
+
+Deno.test('2.54.0 dispensada sem selo e troca de formato: recusa antes de escrever e aponta o caminho', async () => {
+  const t = dispensadaComStory();
+  t.editorial_post_internal[0].approval_fingerprint = null;
+  const m = comAjuste(montar(t));
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, m.deps), Error, 'ainda não tem selo');
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido({ content_type: 'story', idempotency_key: 'criar-pub-0002' }), ctx, m.deps), Error, 'Nada foi criado');
+  assertEquals(m.chamadas.length, 0);
+  assertEquals(m.tabelas.editorial_publications.length, 0);
+  // No formato atual o save canônico grava o primeiro selo; o ajuste vem depois, pela ferramenta própria.
+  const r = await criarPublicacaoDeAprovado(pedido({ content_type: 'static', idempotency_key: 'criar-pub-0003' }), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas.map((c) => c.nome), ['save_editorial_post']);
+  assertEquals(r.aprovacao_do_cliente.modo, 'dispensada');
+});
+
+Deno.test('2.54.0 dispensada: versão antiga com versão mais nova na Agenda segue recusada', async () => {
+  const t = tabelasPendentes('dispensada');
+  t.editorial_posts[0].created_at = '2026-11-01T10:00:00Z';
+  t.editorial_posts.push({ ...t.editorial_posts[0], id: '11111111-1111-4111-8111-111111111199', title: 'Post aprovado (v2)', created_at: '2026-11-09T10:00:00Z' });
+  const { deps, chamadas } = montar(t);
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'versão mais nova');
+  assertEquals(chamadas.length, 0);
+});
+
+Deno.test('2.54.0 dispensada em post substituto: a publicação nova pede reabrir_cancelada (2.53.1) sem reabrir a antiga', async () => {
+  const t = tabelasPendentes('dispensada');
+  t.editorial_post_internal[0].revision_of_post_id = '7c780c83-0111-4251-893d-ee5b15948650';
+  const { deps, chamadas } = montar(t);
+  const r = await criarPublicacaoDeAprovado(pedido(), ctx, deps) as Record<string, any>;
+  assertEquals(chamadas.length, 1);
+  const pub = (chamadas[0].args.p_payload as { publications: Linha[] }).publications[0];
+  assertEquals(pub.reabrir_cancelada, true);
+  assertEquals(pub.id, null);
+  assertEquals(r.aprovacao_do_cliente.modo, 'dispensada');
 });

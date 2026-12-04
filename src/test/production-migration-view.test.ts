@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 430;
-const CLI_SPLIT = 425;
+const FORWARD = 437;
+const CLI_SPLIT = 432;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -74,7 +74,14 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261127220000", // Financeiro: corte de custos
   "20261130122648", // CRM: tráfego pago
   "20261130130510", // CRM: vendedor e conjuntos do anúncio
-  "20261130173600", // Agenda respeita a aprovação dispensada (PROPOSTA)
+  "20261202100000", // Grupos para os agentes (aceleriq_grupos_ler)
+  "20261203125546", // Aviso só com peça nova
+  "20261203152541", // Intermediador: responde quem chama, foto e pesquisa
+  "20261203225926", // INF-14: tags e descrição em arquivo travado (pendente de OK)
+  "20261203225935", // INF-14: post novo de mídia aprovada nasce Story/Reel (pendente de OK)
+  "20261204130611", // Corte: concessões MCP por projeto, candidato ADITIVO (supabase_cli_split)
+  "20261204130614", // Corte: envio de vídeo do projeto, candidato ADITIVO (supabase_cli_split)
+  "20261204143219", // Dispensa de aprovação na Agenda (supabase_cli_split)
 ];
 
 function temporaryRoot() {

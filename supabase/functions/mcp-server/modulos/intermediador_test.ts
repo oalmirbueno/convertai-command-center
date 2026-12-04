@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { PARTE } from './intermediador-escrita.ts';
+import { fotoPermitida } from './intermediador-completo.ts';
 import type { AuthContext } from '../../_shared/mcp-auth.ts';
 import type { ResultadoJev } from '../../_shared/jev.ts';
 import {
@@ -58,6 +59,12 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
   let pecaDaAgencia = 0.05;
   let notaDoResultado = 0.9;
   const jevSemana: unknown[] = [];
+  const fotos: { id: string; nome: string; descricao: string | null; criada_em: string }[] = [];
+  const pesquisas: string[] = [];
+  let achado: { texto: string; fontes: { url: string }[] } | null = null;
+  let pedidoDaVez = { pedido: 'conversa', confianca: 0.9, para_ele: 0.95 };
+  let fotoDaVez = { choice: 'nenhuma', confidence: 0.9 };
+  let notasDaPesquisa = { responde: 0.95, promete: 0.05, natural: 0.8 };
   let escritor: (usuario: string) => string | null = (u) => (u.includes('Tarefa: Escreva as mensagens que abrem') ? 'Oi @{pessoa}, tudo certo? Vocês vão atender dia 24?\n///\nE até que horas?'
     : u.includes('Feche agradecendo') ? 'Perfeito, valeu! Anotado aqui.' : u.includes('pergunte só o ponto que faltou') ? '@{pessoa} show, e até que horas fica?'
     : u.includes('lembrete') ? '@{pessoa} conseguiu ver aquela do horário?' : 'Boa, o Almir te responde por aqui.');
@@ -125,6 +132,10 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
       mencoes.push(n);
       return structuredClone(n);
     },
+    chamadasTratadas: async (ids) => new Set(mencoes.filter((x) => ids.includes(x.provider_message_id) && x.estado !== 'antiga').map((x) => x.provider_message_id)),
+    fotosDoCliente: async () => fotos,
+    linkDaFoto: async (id) => (fotos.some((f) => f.id === id) ? { url: 'https://x.supabase.co/f', mime: 'image/jpeg', bytes: 1000 } : null),
+    pesquisar: async (_c, u) => { pesquisas.push(u); return achado; },
     atualizarMencao: async (i, patch) => { Object.assign(mencoes.find((x) => x.id === i)!, patch); },
     registrarNoCerebro: async (f) => { cerebro.push(f); return { id: id(), acao: 'gravado' }; },
     avisarSala: async (sala, texto) => { salas.push({ sala, texto }); return id(); },
@@ -141,7 +152,10 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
     escritasPendentes: async () => reserva.filter((x) => !x.texto).map(({ id, sistema, usuario }) => ({ id, sistema, usuario })),
     concluirEscrita: async (i, r) => { const x = reserva.find((y) => y.id === i); if (!x || x.texto) return false; x.texto = r.texto ?? null; return true; },
     ultimoEvento: async (a, tipo) => eventos.filter((e) => e.assunto_id === a && e.tipo === tipo).map((e) => e.em).sort().pop() ?? null,
-    jev: async (state, questions) => {
+    jev: async (state, questions): Promise<ResultadoJev> => {
+      if ('pedido' in questions) return { answers: { pedido: { choice: pedidoDaVez.pedido, confidence: pedidoDaVez.confianca }, para_ele: { noul: pedidoDaVez.para_ele } }, usage: null, modelo: 'jev-teste' };
+      if ('foto' in questions) return { answers: { foto: fotoDaVez }, usage: null, modelo: 'jev-teste' };
+      if ('responde' in questions) return { answers: Object.fromEntries(Object.entries(notasDaPesquisa).map(([k, v]) => [k, { noul: v }])), usage: null, modelo: 'jev-teste' };
       if ('mesmo' in questions) {
         jevSemana.push(state);
         return { answers: { mesmo: mesmoAssunto(state) }, usage: null, modelo: 'jev-teste' };
@@ -193,7 +207,10 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
     setEhResultado: (x: number) => { ehResultado = x; },
     setPecaDaAgencia: (x: number) => { pecaDaAgencia = x; },
     setNotaDoResultado: (x: number) => { notaDoResultado = x; },
-    jevSemana,
+    jevSemana, fotos, pesquisas,
+    setPedido: (x: Partial<typeof pedidoDaVez>) => { pedidoDaVez = { ...pedidoDaVez, ...x }; },
+    setFoto: (choice: string, confidence = 0.95) => { fotoDaVez = { choice, confidence }; },
+    setAchado: (x: typeof achado, notas = notasDaPesquisa) => { achado = x; notasDaPesquisa = notas; },
     reserva,
     ligarReserva: () => { reservaLigada = true; },
     preChecagens,
@@ -985,13 +1002,14 @@ Deno.test('2.49 alçada: cliente marca pedindo trabalho: anota, avisa o time e n
   assertEquals(r.envios.filter((e) => e.destino === 'dono').length, 0);
 });
 
-Deno.test('2.49 alçada: pergunta do cliente ao assistente só é respondida com nota alta; na dúvida fica calado e encaminha', async () => {
+Deno.test('2.49 alçada: pergunta do cliente ao assistente só é respondida com nota alta; na dúvida encaminha e só avisa que recebeu', async () => {
   const m = memoria({ slug: 'intermediador' });
   m.setIntencao({ intencao: 'responder', humano: 0.3, alcada: 0.65 });
   m.setEscritor((u) => { assert(u.includes('NÃO é da sua alçada')); return PLANO({ recado_ao_time: 'A cliente perguntou quando sai a campanha nova.', resposta: null }); });
   m.marcar('@251990663757916 quando vocês vão subir a campanha nova?', { papel: 'cliente_equipe', remetente: MARCADA, remetente_nome: 'Carla Souza' });
   const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
-  assertEquals(r.envios.filter((e) => e.destino === 'grupo').length, 0);
+  // 2.52: não responde o conteúdo, mas o cliente sabe que chegou ao time.
+  assertEquals(r.envios.filter((e) => e.destino === 'grupo').map((e) => e.texto), ['Recebi! Já passei pro time 👍']);
   assertEquals(m.salas.length, 1);
   // Com nota alta de alçada (algo que a conversa responde), responde.
   const m2 = memoria({ slug: 'intermediador' });
@@ -1035,4 +1053,97 @@ Deno.test('2.49.1: não pergunta ao cliente se uma peça nossa é dele (caso Sof
   m.setPecaDaAgencia(0.08);
   await intermediadorPedir({ ...PEDIDO, idempotency_key: 'fred:softy:fotos' }, ctx(), m.porta);
   assertEquals(m.assuntos.length, 1);
+});
+
+// ─── 2.52 (03/12): atende quem chama, foto, pesquisa e nunca o vácuo ────
+const DO_CLIENTE = { papel: 'cliente_equipe', remetente: MARCADA, remetente_nome: 'Carla Souza' };
+const FOTO = { id: '99999999-9999-4999-8999-999999999999', nome: 'poda.jpg', descricao: 'Enviado por Thiélo no grupo de WhatsApp: pessoa de blusa verde no alto da árvore', criada_em: '2026-11-26' };
+
+Deno.test('2.52 caso Verzelo: "consegue me mandar aqui" no meio do assunto manda a foto e o assunto segue aberto', async () => {
+  const m = memoria({ slug: 'intermediador', jev: () => ({ relacao: 'pergunta_ao_assistente', itens: [0.1, 0.1], alcada: 0.5 }) });
+  m.fotos.push(FOTO); m.setPedido({ pedido: 'foto' }); m.setFoto('f0');
+  await perguntar(m); m.avancar(5);
+  m.cliente(MARCADA, 'Não tô conseguindo acha aqui, consegue me mandar aqui por favor');
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  const e = r.envios.find((x) => x.tipo === 'mencao') as { foto?: { url: string }; texto: string };
+  assert(e.foto?.url); assertEquals(m.assuntos[0].estado, 'esperando');
+  // Não manda duas vezes.
+  await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(m.envios.filter((x) => x.tipo === 'mencao').length, 1);
+});
+
+Deno.test('2.52 foto sem certeza: não manda nenhuma, pede ao time e o cliente fica sabendo', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  m.fotos.push(FOTO); m.setPedido({ pedido: 'foto' }); m.setFoto('f0', 0.6);
+  m.marcar('@251990663757916 me manda aquela foto?', DO_CLIENTE);
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(r.envios.map((x) => [x.tipo, 'foto' in x]), [['mencao', false]]);
+  assertEquals(m.salas.length, 1);
+});
+
+Deno.test('2.52 pesquisa: responde com a fonte; sem fonte não inventa e passa ao time', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  m.setPedido({ pedido: 'pesquisa' });
+  m.setAchado({ texto: 'O valor previsto no orçamento de 2027 é R$ 1.741.\n///\nAinda pode mudar até o decreto.', fontes: [{ url: 'https://www.camara.leg.br/noticias/1' }] });
+  m.marcar('@251990663757916 qual o salário mínimo previsto pra 2027?', DO_CLIENTE);
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assert(r.envios[0].texto.endsWith('Fonte: camara.leg.br'));
+  const m2 = memoria({ slug: 'intermediador' });
+  m2.setPedido({ pedido: 'pesquisa' }); m2.setAchado({ texto: 'Acho que é R$ 1.800.', fontes: [] });
+  m2.marcar('@251990663757916 qual o salário mínimo previsto pra 2027?', DO_CLIENTE);
+  const r2 = await intermediadorRodada({ modo: 'grupos' }, ctx(), m2.porta);
+  assert(!r2.envios[0].texto.includes('1.800')); assertEquals(m2.salas.length, 1);
+});
+
+Deno.test('2.52 caso Stop: "não gostei, consegue fazer outra arte?" vai ao time e o cliente recebe retorno', async () => {
+  const m = memoria({ slug: 'intermediador', jev: () => ({ relacao: 'responde', itens: [0.2, 0.2], humano: 0.9 }) });
+  m.setPedido({ pedido: 'trabalho' });
+  await perguntar(m); m.avancar(5);
+  m.cliente(MARCADA, 'Esse eu não gostei aceriq, consegue fazer outra arte?', { resposta_a: '3EB0PERGUNTA' });
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(r.envios.map((x) => `${x.tipo}:${x.destino}`), ['mencao:grupo']);
+  assertEquals(m.salas.length, 1); assertEquals(m.assuntos[0].estado, 'respondido_em_parte');
+});
+
+Deno.test('2.52 caso SKC: pergunta do Almir ao cliente não vira "já volto com a resposta"', async () => {
+  const m = memoria({ slug: 'intermediador', jev: () => ({ relacao: 'pergunta_ao_assistente', itens: [0.1, 0.1], alcada: 0.3 }) });
+  await perguntar(m); m.avancar(5);
+  m.cliente('554198848435', 'Qual a ideia quando fala em adaptar?', { papel: 'agencia', remetente_nome: 'Almir B. Bueno' });
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(r.envios.length, 0); assertEquals(m.consultas.length, 0); assertEquals(m.assuntos[0].estado, 'esperando');
+});
+
+Deno.test('2.52 nunca no vácuo: texto recusado pela conferência vira retorno mínimo, com o recado já feito', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  m.setIntencao({ intencao: 'pedir_trabalho', alcada: 0.1 }); m.setPedido({ pedido: 'trabalho' });
+  m.setConferencia(() => ({ promete: 0.9 }));
+  m.setEscritor(() => PLANO({ recado_ao_time: 'Refazer a arte.', resposta: 'Amanhã cedo te entrego!' }));
+  m.marcar('@251990663757916 refaz essa arte?', DO_CLIENTE);
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(r.envios.map((x) => x.texto), ['Recebi! Já passei pro time 👍']);
+});
+
+Deno.test('2.52 pontual: "Top" citando o post e nome da agência sem pedido ficam em silêncio', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  m.setPedido({ pedido: 'nada' }); m.marcar('Top', { ...DO_CLIENTE, gatilho: 'citou', resposta_a: 'POST1' });
+  assertEquals((await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta)).envios.length, 0);
+  const m2 = memoria({ slug: 'intermediador' });
+  m2.setPedido({ pedido: 'trabalho', para_ele: 0.4 }); m2.marcar('o pessoal da Aceleriq vem amanhã', { ...DO_CLIENTE, gatilho: 'nome' });
+  assertEquals((await intermediadorRodada({ modo: 'grupos' }, ctx(), m2.porta)).envios.length, 0);
+});
+
+Deno.test('2.52 citar a pergunta de um assunto aberto é do assunto (não responde duas vezes)', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  await perguntar(m); m.avancar(5);
+  m.marcar('Abre sim, até 12h', { ...DO_CLIENTE, gatilho: 'citou', resposta_a: '3EB0PERGUNTA' });
+  await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(m.assuntos[0].estado, 'respondido'); assertEquals(m.mencoes[0].estado, 'antiga');
+  assertEquals(m.envios.filter((x) => x.tipo === 'mencao').length, 0);
+});
+
+Deno.test('2.52 foto permitida: só do cliente, já vista ou vinda do grupo', () => {
+  const f = { client_id: CLIENTE, mime_type: 'image/jpeg', size_bytes: 1000, visibility: 'approval', sensitivity: 'normal', status: 'ready', approval_status: 'approved', agency_approval_status: 'approved', archived_at: null, description: null };
+  assert(fotoPermitida(f, CLIENTE));
+  assert(fotoPermitida({ ...f, visibility: 'internal', agency_approval_status: 'not_requested', description: 'Enviado por Thiélo no grupo de WhatsApp em 26/11' }, CLIENTE));
+  for (const x of [{ client_id: SEM_GRUPO }, { visibility: 'internal' }, { sensitivity: 'confidential' }, { approval_status: 'rejected' }, { agency_approval_status: 'pending' }, { mime_type: 'application/pdf' }, { size_bytes: 9_000_000 }, { archived_at: '2026-01-01' }]) assert(!fotoPermitida({ ...f, ...x }, CLIENTE), JSON.stringify(x));
 });

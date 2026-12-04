@@ -28,6 +28,7 @@ import { rpcComoPessoa, umaVez } from './mcp-mesas-acoes.ts';
 import { feitoPor } from './mcp-mesas-ponte.ts';
 import { MCP_VERSION } from '../../_shared/mcp-release.ts';
 import { aprovadoPeloCliente, type ArquivoDaAprovacao } from './criar-publicacao-de-aprovado.ts';
+import { aplicarFormato, formatoInferidoDoArquivo, textoDoErroDoAjuste, versoesDoPost } from './formato-do-post.ts';
 
 const NOME = 'aceleriq_registrar_aprovacao_interna';
 const ESCRITA = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false };
@@ -103,7 +104,7 @@ export interface DependenciasDaAprovacaoInterna {
   /** Chave de serviço: só leitura. */
   banco: { from(tabela: string): Consulta };
   /** Escrita como a pessoa conectada (auth.uid() = ela). */
-  rpc: (nome: 'aprovar_pelo_cliente', args: Record<string, unknown>, ctx: AuthContext) => Promise<unknown>;
+  rpc: (nome: 'aprovar_pelo_cliente' | 'ajustar_formato_publicacao_aprovada', args: Record<string, unknown>, ctx: AuthContext) => Promise<unknown>;
   umaVez: typeof umaVez;
   agora?: () => Date;
 }
@@ -125,9 +126,39 @@ type PostLido = {
   title: string | null;
   production_status: string | null;
   archived_at: string | null;
+  content_type?: string | null;
+  version?: number | null;
 };
 
-const CAMPOS_DO_ARQUIVO = 'id, parent_file_id, archived_at, status, agency_approval_status, locked_at, visibility, approval_status, client_decided_at';
+/** O arquivo com o que decide o formato (INF-14). */
+type ArquivoComFormato = ArquivoDaAprovacao & { file_type?: string | null; file_name?: string | null; mime_type?: string | null; extension?: string | null };
+
+/**
+ * INF-14: depois da aprovação, o post de arquivo marcado story/reel (file_type) vira esse formato,
+ * com a versão relida. Falha não desfaz a aprovação: volta formato_pendente e criar_publicacao ajusta.
+ */
+async function ajustarFormatoDoArquivo(
+  deps: DependenciasDaAprovacaoInterna,
+  ctx: AuthContext,
+  post: PostLido,
+  arquivo: ArquivoComFormato,
+): Promise<Record<string, unknown>> {
+  // Só o post ainda no formato canônico da mídia; formato explícito já salvo (ex.: story) fica.
+  const formato = formatoInferidoDoArquivo(arquivo, post.content_type);
+  if (!formato) return {};
+  try {
+    const a = await aplicarFormato(deps.banco, deps.rpc as never, ctx, post.id, formato);
+    return { formato_ajustado: { formato_antes: a.formato_antes, formato: a.formato } };
+  } catch (e) {
+    if (e instanceof Error && /^mesa:(dono_da_chave|exige_oauth|configuracao)\s/.test(e.message)) throw e;
+    return {
+      formato_pendente: formato,
+      aviso_formato: `Aprovação registrada, mas o ajuste para ${formato} não passou agora (${textoDoErroDoAjuste(e)}). aceleriq_criar_publicacao_de_aprovado com content_type ${formato} ajusta antes de criar a publicação.`,
+    };
+  }
+}
+
+const CAMPOS_DO_ARQUIVO = 'id, parent_file_id, archived_at, status, agency_approval_status, locked_at, visibility, approval_status, client_decided_at, file_type, file_name, mime_type, extension';
 const PROXIMO_PASSO =
   'Crie a publicação com aceleriq_criar_publicacao_de_aprovado e agende com aceleriq_reagendar_publicacao. Esta ferramenta não agenda nem publica.';
 
@@ -146,7 +177,7 @@ export async function registrarAprovacaoInterna(
   // 1) post
   const post = lido<PostLido | null>(
     await banco.from('editorial_posts')
-      .select('id, client_id, project_id, primary_file_id, title, production_status, archived_at')
+      .select('id, client_id, project_id, primary_file_id, title, production_status, archived_at, content_type, version')
       .eq('id', input.post_id)
       .maybeSingle(),
     'o post da Agenda',
@@ -173,7 +204,7 @@ export async function registrarAprovacaoInterna(
 
   // 5) arquivo raiz.
   const lerArquivo = async () =>
-    lido<ArquivoDaAprovacao | null>(
+    lido<ArquivoComFormato | null>(
       await banco.from('files').select(CAMPOS_DO_ARQUIVO).eq('id', post.primary_file_id).maybeSingle(),
       'o arquivo principal do post',
     );
@@ -182,10 +213,17 @@ export async function registrarAprovacaoInterna(
 
   const base = { post_id: post.id, client_id: post.client_id, file_id: arquivo.id };
   if (aprovadoPeloCliente(arquivo)) {
+    const versoes = await versoesDoPost(banco, post.id);
+    const pedido = formatoInferidoDoArquivo(arquivo, versoes.content_type);
     return {
       ok: true,
       ja_aprovado: true,
       ...base,
+      post_version: versoes.post_version,
+      ...(versoes.publication_version != null ? { publication_version: versoes.publication_version } : {}),
+      ...(pedido
+        ? { formato_pendente: pedido, aviso_formato: `O post está como ${versoes.content_type}; aceleriq_criar_publicacao_de_aprovado ajusta para ${pedido} antes de criar a publicação.` }
+        : {}),
       estado: 'ja_aprovado',
       evento_id: null,
       aprovado_por: null,
@@ -228,11 +266,16 @@ export async function registrarAprovacaoInterna(
       throw new Error('O painel respondeu, mas a aprovação não ficou registrada no arquivo principal. Leia o arquivo antes de repetir.');
     }
     const eventoId = typeof resposta.evento_id === 'string' ? resposta.evento_id : null;
+    const formato = await ajustarFormatoDoArquivo(deps, ctx, post, relido as ArquivoComFormato);
+    const versoes = await versoesDoPost(banco, post.id);
     return {
       ref: eventoId ? `file_approval_events:${eventoId}` : `files:${arquivo.id}`,
       resultado: {
         ja_aprovado: false,
         ...base,
+        post_version: versoes.post_version,
+        ...(versoes.publication_version != null ? { publication_version: versoes.publication_version } : {}),
+        ...formato,
         estado: typeof resposta.estado === 'string' ? resposta.estado : 'aprovado',
         evento_id: eventoId,
         aprovado_por: resposta.aprovado_por ?? null,
@@ -254,7 +297,7 @@ const tool: ToolDefinition = {
   name: NOME,
   title: 'Registrar aprovação interna (cliente interno)',
   description:
-    'Só para o cliente interno AcelerIQ (a própria agência): registra no painel a aprovação que o dono deu no chat para o arquivo principal de um post da Agenda, pelo mesmo caminho do painel quando o admin aprova pelo cliente (aprovar_pelo_cliente como a pessoa conectada, que precisa ser admin ou gestor; evento client_approved_offline com a nota de auditoria). Para qualquer outro cliente recusa sem ler nem escrever nada: a aprovação continua sendo do cliente no painel. Exige post pronto, com arquivo principal e selo da aprovação (approval_fingerprint); arquivo recusado, arquivado ou que não é a raiz recusa; já aprovado volta ja_aprovado true sem refazer. Não cria publicação, não agenda e não publica: depois use aceleriq_criar_publicacao_de_aprovado e aceleriq_reagendar_publicacao. Exige origem (onde o dono aprovou), aprovado_pelo_dono_em (ISO com fuso, não no futuro), confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
+    'Só para o cliente interno AcelerIQ (a própria agência): registra no painel a aprovação que o dono deu no chat para o arquivo principal de um post da Agenda, pelo mesmo caminho do painel quando o admin aprova pelo cliente (aprovar_pelo_cliente como a pessoa conectada, que precisa ser admin ou gestor; evento client_approved_offline com a nota de auditoria). Para qualquer outro cliente recusa sem ler nem escrever nada: a aprovação continua sendo do cliente no painel. Exige post pronto, com arquivo principal e selo da aprovação (approval_fingerprint); arquivo recusado, arquivado ou que não é a raiz recusa; já aprovado volta ja_aprovado true sem refazer. Não cria publicação, não agenda e não publica: depois use aceleriq_criar_publicacao_de_aprovado e aceleriq_reagendar_publicacao. Devolve post_version (editorial_posts.version) e, se houver, publication_version. Arquivo com file_type story ou reel: o post é ajustado para esse formato logo depois da aprovação (versão lida do banco); se não der, volta formato_pendente e a criação da publicação ajusta. Exige origem (onde o dono aprovou), aprovado_pelo_dono_em (ISO com fuso, não no futuro), confirmar=true, idempotency_key, editorial:write e o cliente no escopo.',
   scopes: ['editorial:write'],
   annotations: ESCRITA,
   inputSchema: {

@@ -11,8 +11,10 @@
  */
 
 .pd {
-  --pd-verde: #00a600;
-  --pd-verde-vivo: #00ff66;
+  /* Paleta 2027 (02/12/2026, preview): verde-profundo #05291C nas páginas claras (texto e fundo
+     com texto branco) e lima #C4FF41 nas escuras. */
+  --pd-verde: #05291c;
+  --pd-verde-vivo: #c4ff41;
   --pd-escuro: #0b0d0c;
   --pd-escuro-2: #141816;
   --pd-claro: #f6f7f6;

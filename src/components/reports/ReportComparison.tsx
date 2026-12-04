@@ -672,7 +672,7 @@ export default function ReportComparison({
                 />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
                 <Bar dataKey="Anterior" fill="hsl(220, 15%, 55%)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="Atual"    fill="hsl(145, 100%, 50%)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Atual"    fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

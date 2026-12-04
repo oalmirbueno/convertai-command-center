@@ -45,6 +45,10 @@ import {
 import { comPessoa, corrido, limparTexto, MARCA, PARTE, pedidoAoEscritor, perguntasDoTexto, problemaDoTexto, type TipoDeTexto } from './intermediador-escrita.ts';
 import { escolhaDoModelo, escreverComModeloDaCentral } from '../../_shared/modelo-da-central.ts';
 import { lerDossie } from '../../_shared/contexto-cliente.ts';
+import {
+  type Achado, CORTE_DO_PEDIDO, CORTE_PARA_ELE, type FotoDoCliente, fotoPermitida, LEGENDA_DA_FOTO, lerFoto, lerPedido, nomesDasFontes,
+  perguntasDaFoto, perguntasDaPesquisa, perguntasDoPedido, pesquisaServe, RETORNO, SISTEMA_DA_PESQUISA,
+} from './intermediador-completo.ts';
 import { lerCerebro, registrarAprendizado } from '../../_shared/cerebro-do-cliente.ts';
 import {
   conferirResultado, JANELA_DA_SEMANA_MS, lerMesmoAssunto, lerResultado, MEMORIA_DO_RESULTADO_MS, pedidoDoResultado, perguntaEhResultado,
@@ -103,8 +107,10 @@ export interface Envio {
   mencao_id?: string | null; client_id?: string | null; group_id?: string | null; grupo_nome?: string | null;
   /** Ids de cada parte de uma mensagem picada. */
   message_ids?: string[];
+  /** 2.52: foto do cliente que vai junto (arquivo do painel). */
+  foto_id?: string | null;
 }
-export interface MsgMencao extends MsgGrupo { client_id: string; group_id: string; rotulo: string }
+export interface MsgMencao extends MsgGrupo { client_id: string; group_id: string; rotulo: string; /** 2.52: marcou com @, citou mensagem do número ou escreveu o nome */ gatilho?: 'marca' | 'citou' | 'nome'; citada?: string | null }
 export interface Mencao {
   id: string; provider_message_id: string; client_id: string; group_id: string; grupo_nome: string; autor_papel: string;
   autor_numero: string | null; autor_nome: string | null; texto: string | null; ocorreu_em: string; estado: string; tentativas?: number;
@@ -135,7 +141,7 @@ export interface PortaDoIntermediador {
   atualizarAssunto(id: string, patch: Partial<Assunto>, seEstado?: readonly string[]): Promise<Assunto | null>;
   envios(f: { assunto_id?: string; estado?: string }): Promise<Envio[]>;
   envio(id: string): Promise<Envio | null>;
-  criarEnvio(e: Pick<Envio, 'assunto_id' | 'tipo' | 'destino' | 'texto' | 'texto_previa' | 'mencoes'> & Partial<Pick<Envio, 'mencao_id' | 'client_id' | 'group_id' | 'grupo_nome'>>): Promise<Envio | null>;
+  criarEnvio(e: Pick<Envio, 'assunto_id' | 'tipo' | 'destino' | 'texto' | 'texto_previa' | 'mencoes'> & Partial<Pick<Envio, 'mencao_id' | 'client_id' | 'group_id' | 'grupo_nome' | 'foto_id'>>): Promise<Envio | null>;
   atualizarEnvio(id: string, patch: Partial<Envio>, seEstado?: string): Promise<Envio | null>;
   ultimoEnvioNoGrupo(groupId: string): Promise<string | null>;
   evento(assuntoId: string | null, tipo: string, dados?: Record<string, unknown>): Promise<void>;
@@ -159,6 +165,12 @@ export interface PortaDoIntermediador {
   mencoesNovas(desde: string): Promise<MsgMencao[]>;
   registrarMencao(m: Omit<Mencao, 'id' | 'estado'> & { estado: string }): Promise<Mencao | null>;
   atualizarMencao(id: string, patch: Record<string, unknown>): Promise<void>;
+  /** 2.52: quais destas mensagens já são tratadas como chamada do assistente (o assunto aberto não as lê). */
+  chamadasTratadas(ids: string[]): Promise<Set<string>>;
+  fotosDoCliente(clientId: string): Promise<FotoDoCliente[]>;
+  /** Link temporário da foto, conferindo de novo se ela pode sair para este cliente. null = não pode. */
+  linkDaFoto(fotoId: string, clientId: string): Promise<{ url: string; mime: string; bytes: number | null } | null>;
+  pesquisar(clientId: string, usuario: string): Promise<Achado | null>;
   registrarNoCerebro(f: { client_id: string; area: string; categoria: string; texto: string; evidencia: string }): Promise<{ id: string | null; acao: string }>;
   avisarSala(sala: string, texto: string, clientId: string, chave: string): Promise<string | null>;
   /** Quando foi o último evento deste tipo (de qualquer assunto) e se o escritor falhou desde um momento. */
@@ -169,7 +181,10 @@ export interface PortaDoIntermediador {
 // ─── A porta para o banco ───────────────────────────────────────
 
 const COL_ASSUNTO = 'id, client_id, group_id, grupo_nome, tema, pergunta, para_que, contexto, marcar_numero, marcar_nome, marcar_numeros, marcar_nomes, o_que_conta, pode_perguntar_de_volta, prazo_horas, pedido_por, responder_para, idempotency_key, estado, pergunta_msg_id, perguntado_em, vence_em, lido_ate, envios_ao_cliente, perguntou_de_volta, itens, ouvidas, resposta, motivo, devolvido_em, fechado_em, criado_em, consulta';
-const COL_ENVIO = 'id, assunto_id, tipo, destino, texto, texto_previa, mencoes, estado, message_id, criado_em, feito_em, mencao_id, client_id, group_id, grupo_nome, message_ids';
+const COL_ENVIO = 'id, assunto_id, tipo, destino, texto, texto_previa, mencoes, estado, message_id, criado_em, feito_em, mencao_id, client_id, group_id, grupo_nome, message_ids, foto_id';
+
+const COL_FOTO = 'id, client_id, file_name, description, mime_type, size_bytes, visibility, sensitivity, status, approval_status, agency_approval_status, archived_at, storage_bucket, storage_path, created_at';
+type LinhaDaFoto = Parameters<typeof fotoPermitida>[0] & { id: string; file_name: string; storage_bucket: string | null; storage_path: string | null; created_at: string };
 
 function falhou(onde: string, error: { code?: string; message?: string } | null): never {
   console.error('[mcp intermediador]', onde, { code: error?.code });
@@ -364,7 +379,7 @@ export function portaDoBanco(): PortaDoIntermediador {
       return !!data;
     },
     async mencoesNovas(desde) {
-      const { data, error } = await b.rpc('intermediador_mencoes_novas', { p_desde: desde, p_marcas: [...MARCAS_DO_ASSISTENTE] });
+      const { data, error } = await b.rpc('intermediador_chamadas_novas', { p_desde: desde, p_marcas: [...MARCAS_DO_ASSISTENTE] });
       if (error) falhou('menções', error);
       return (data ?? []) as MsgMencao[];
     },
@@ -382,6 +397,42 @@ export function portaDoBanco(): PortaDoIntermediador {
     async atualizarMencao(id, patch) {
       const { error } = await b.from('intermediador_mencoes').update({ atualizado_em: new Date().toISOString(), ...patch }).eq('id', id);
       if (error) falhou('atualizar menção', error);
+    },
+    async chamadasTratadas(ids) {
+      if (!ids.length) return new Set();
+      const { data, error } = await b.from('intermediador_mencoes').select('provider_message_id').in('provider_message_id', ids).neq('estado', 'antiga');
+      if (error) falhou('chamadas tratadas', error);
+      return new Set(((data ?? []) as { provider_message_id: string }[]).map((x) => x.provider_message_id));
+    },
+    async fotosDoCliente(clientId) {
+      const { data, error } = await b.from('files').select(COL_FOTO).eq('client_id', clientId).is('archived_at', null).eq('status', 'ready')
+        .in('mime_type', ['image/jpeg', 'image/png', 'image/webp']).order('created_at', { ascending: false }).limit(250);
+      if (error) falhou('fotos do cliente', error);
+      return ((data ?? []) as LinhaDaFoto[]).filter((f) => fotoPermitida(f, clientId))
+        // As fotos que vieram do grupo primeiro: é o que mais pedem de volta.
+        .sort((x, y) => Number(/^Enviado por/.test(String(y.description ?? ''))) - Number(/^Enviado por/.test(String(x.description ?? '')))).slice(0, 40)
+        .map((f) => ({ id: f.id, nome: f.file_name, descricao: f.description, criada_em: f.created_at }));
+    },
+    async linkDaFoto(fotoId, clientId) {
+      const { data } = await b.from('files').select(COL_FOTO).eq('id', fotoId).maybeSingle();
+      const f = data as LinhaDaFoto | null;
+      if (!f || !fotoPermitida(f, clientId) || !f.storage_bucket || !f.storage_path) return null;
+      const { data: s } = await b.storage.from(f.storage_bucket).createSignedUrl(f.storage_path, 300);
+      return s?.signedUrl ? { url: s.signedUrl, mime: String(f.mime_type), bytes: f.size_bytes } : null;
+    },
+    async pesquisar(clientId, usuario) {
+      try {
+        const { chamarTexto } = await import('../../_shared/ia-motor.ts');
+        const e = escolhaDoModelo(undefined, undefined);
+        const r = await chamarTexto({
+          clientId, tarefa: 'conversa', agente: 'estrategista', modeloId: e.modelo, raciocinio: e.raciocinio, sistema: SISTEMA_DA_PESQUISA, pesquisaWeb: true,
+          mensagens: [{ papel: 'usuario', conteudo: usuario }], criadoPor: null, referencia: { tipo: 'intermediador_pesquisa', id: clientId }, timeoutMs: 50_000, maxTokensSaida: 1500,
+        } as Parameters<typeof chamarTexto>[0]);
+        return { texto: r.texto.trim(), fontes: (r as { fontes?: Achado['fontes'] }).fontes ?? [] };
+      } catch (err) {
+        console.error('[mcp intermediador] pesquisar', { erro: err instanceof Error ? err.message.slice(0, 80) : 'erro' });
+        return null;
+      }
     },
     async registrarNoCerebro(f) {
       const r = await registrarAprendizado(b as unknown as Parameters<typeof registrarAprendizado>[0], {
@@ -833,7 +884,9 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
   const perguntadoMs = a.perguntado_em ? Date.parse(a.perguntado_em) : 0;
   const novas: Ouvida[] = [];
   let ignoradas = 0;
+  const chamadas = await porta.chamadasTratadas(msgs.map((m) => m.id));
   for (const m of msgs) {
+    if (chamadas.has(m.id)) { ignoradas++; continue; }
     if (Date.parse(m.occurred_at) < perguntadoMs - 5_000) continue;
     if (nossos.has(m.id)) continue;
     const como = ouvida(m, a, nossos);
@@ -868,7 +921,10 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
     await porta.evento(a.id, 'jev_falhou', { erro: err instanceof Error ? err.message.slice(0, 120) : 'erro' });
     return 'jev_falhou';
   }
-  const d = decidir(a, n);
+  let d = decidir(a, n);
+  // 2.52 (caso SKC, 02/12): a pergunta era do Almir ao cliente e o assistente disse "já volto com a resposta". O que a
+  // agência escreve pode resolver o assunto, mas nunca é um pedido do cliente.
+  if (novas.every((o) => o.como === 'agencia') && d.acao !== 'fechar' && d.acao !== 'fechar_parcial') d = { acao: 'esperar', faltam: d.faltam };
   // Fora do horário de responder: não grava nada; a mesma mensagem é julgada de novo dentro do horário.
   if (!emHorario('fechamento', agora) && d.acao !== 'esperar') return 'fora_do_horario';
   // Conversa de outra pessoa do cliente sobre outro assunto não entra no que "o cliente disse".
@@ -888,6 +944,11 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
   }
   a = (await porta.atualizarAssunto(a.id, { ouvidas: guardadas, lido_ate: lidoAte, ...extra, itens: Object.fromEntries(a.o_que_conta.map((it, i) => [it, Number(n.itens[i].toFixed(2))])) })) ?? { ...a, ouvidas: guardadas, ...extra };
   await porta.evento(a.id, 'julgado', { notas: n, acao: d.acao, novas: novas.length });
+  // 2.52: cliente pediu foto, pesquisa ou trabalho no meio do assunto: atende ali e o assunto segue aberto.
+  if (['responder', 'fora_da_alcada', 'humano', 'avisar_time', 'avisar_almir'].includes(d.acao)) {
+    const feito = await atenderNoAssunto(porta, a, novas.filter((o) => o.como !== 'agencia'), d.acao);
+    if (feito) return feito;
+  }
   switch (d.acao) {
     case 'fechar':
     case 'fechar_parcial':
@@ -907,7 +968,7 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
       }
       return 'de_volta';
     case 'humano':
-      a = (await enviarAoGrupo(porta, a, 'humano')).a;
+      a = await dizerQueEhComOAlmir(porta, a);
       await avisarDono(porta, a, `O cliente pediu algo que é seu:\n"${novas.map((o) => o.texto).join(' ').slice(0, 600)}"`);
       await finalizar(porta, a, 'precisa_do_almir', n, 'o cliente pediu decisão, preço, prazo ou reclamou');
       return 'humano';
@@ -928,7 +989,7 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
       if ('motivo' in escrito && escrito.pendente) return 'responder_aguardando_reserva';
       const agente = quemConsultar(a);
       if (agente) return await consultarAgente(porta, a, agente, novas.map((o) => o.texto).join(' '));
-      a = (await enviarAoGrupo(porta, a, 'humano')).a;
+      a = await dizerQueEhComOAlmir(porta, a);
       await avisarDono(porta, a, `O cliente perguntou algo que não consegui responder pela conversa:\n"${novas.map((o) => o.texto).join(' ').slice(0, 600)}"`);
       await finalizar(porta, a, 'precisa_do_almir', n, 'o cliente perguntou algo que só o Almir responde');
       return 'humano';
@@ -971,8 +1032,15 @@ export function quemConsultar(a: Pick<Assunto, 'responder_para' | 'pedido_por' |
   return [a.responder_para, a.pedido_por].find((s) => !!s && s !== DONO && s !== SLUG_DO_INTERMEDIADOR && s !== 'default') ?? null;
 }
 
+/** O cliente sempre ouve que o Almir foi avisado: se o texto escrito não passar na conferência, sai o retorno mínimo. */
+async function dizerQueEhComOAlmir(porta: PortaDoIntermediador, a: Assunto): Promise<Assunto> {
+  const r = await enviarAoGrupo(porta, a, 'humano');
+  if (!r.ok) await porta.criarEnvio({ assunto_id: a.id, tipo: 'humano', destino: 'grupo', texto: RETORNO.almir, texto_previa: RETORNO.almir, mencoes: [] });
+  return r.a;
+}
+
 async function irAoAlmir(porta: PortaDoIntermediador, a0: Assunto, aviso: string, motivo: string) {
-  const a = (await enviarAoGrupo(porta, a0, 'humano')).a;
+  const a = await dizerQueEhComOAlmir(porta, a0);
   await avisarDono(porta, a, aviso);
   await finalizar(porta, a, 'precisa_do_almir', null, motivo);
   return 'humano';
@@ -1088,11 +1156,20 @@ export async function cuidarDasMencoes(porta: PortaDoIntermediador): Promise<str
     const papel = String(m.papel ?? '');
     const daAgencia = papel.startsWith('agencia');
     if (!daAgencia && !papel.startsWith('cliente')) continue;
+    // 2.52: citou a pergunta de um assunto aberto, ou falou o nome no meio dele: quem lê é o assunto.
+    let doAssunto = false;
+    if (m.gatilho === 'citou' || m.gatilho === 'nome') {
+      const aberto = (await porta.assuntos({ estados: ['esperando', 'lembrado'], client_id: m.client_id })).find((x) => x.group_id === m.group_id);
+      if (aberto) {
+        const ids = (await porta.envios({ assunto_id: aberto.id })).flatMap((e) => [e.message_id, ...(e.message_ids ?? [])]);
+        doAssunto = m.gatilho === 'nome' || ids.includes(m.resposta_a);
+      }
+    }
     const reg = await porta.registrarMencao({
       provider_message_id: m.id, client_id: m.client_id, group_id: m.group_id, grupo_nome: m.rotulo, autor_papel: papel,
-      autor_numero: m.remetente, autor_nome: m.remetente_nome, texto: m.texto, ocorreu_em: m.occurred_at, estado: 'nova',
+      autor_numero: m.remetente, autor_nome: m.remetente_nome, texto: m.texto, ocorreu_em: m.occurred_at, estado: doAssunto ? 'antiga' : 'nova',
     });
-    if (!reg) continue;
+    if (!reg || doAssunto) continue;
     feitas.push(await tratarMencao(porta, reg, m, daAgencia));
   }
   return feitas;
@@ -1108,6 +1185,23 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
     return `${q}: ${semMarca(conteudoDe(x)).slice(0, 300)}`;
   });
   const mensagem = semMarca(conteudoDe(m));
+  // 2.52: foto e pesquisa valem para o cliente e para o Almir; quem só citou ou falou o nome precisa estar falando com ele.
+  let chamada: ReturnType<typeof lerPedido>;
+  try {
+    chamada = lerPedido(await porta.jev({ conversa, mensagem: { quem, texto: mensagem }, ...(m.citada ? { citada: semMarca(m.citada).slice(0, 400) } : {}) }, perguntasDoPedido()));
+  } catch {
+    await porta.atualizarMencao(reg.id, { estado: 'nova', tentativas: (reg.tentativas ?? 0) + 1, motivo: 'Jev fora do ar' });
+    return 'mencao_jev_falhou';
+  }
+  if (m.gatilho && m.gatilho !== 'marca' && (chamada.pedido === 'nada' || chamada.para_ele < CORTE_PARA_ELE)) {
+    await porta.atualizarMencao(reg.id, { estado: 'nada', intencao: 'nada', notas: { chamada } });
+    return 'mencao_nada';
+  }
+  if ((chamada.pedido === 'foto' || chamada.pedido === 'pesquisa') && chamada.confianca >= CORTE_DO_PEDIDO && agora - Date.parse(m.occurred_at) <= JANELA_DE_RESPOSTA_MS) {
+    const feito = await atender(porta, { reg, conversa, mensagem, quem, pedido: chamada.pedido });
+    await porta.atualizarMencao(reg.id, { estado: 'feita', intencao: chamada.pedido, notas: { chamada }, feito });
+    return `mencao_${chamada.pedido}`;
+  }
   let intencao: ReturnType<typeof lerIntencao>;
   try {
     intencao = lerIntencao(await porta.jev({ mensagem_que_marcou: { quem, texto: mensagem }, conversa }, perguntasDaMencao(daAgencia)), daAgencia);
@@ -1139,6 +1233,7 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
   const plano = lerPlano(bruto);
   if (!plano) {
     await porta.atualizarMencao(reg.id, { estado: 'segurada', intencao: intencao.intencao, notas: intencao, motivo: 'o planejador não devolveu um plano' });
+    if (!daAgencia && podeResponder) await retornoMinimo(porta, reg, 'almir');
     await avisarDonoDaMencao(porta, reg, `Me marcaram e não consegui montar o que fazer.\n"${mensagem.slice(0, 400)}"`);
     return 'mencao_segurada';
   }
@@ -1202,8 +1297,80 @@ async function tratarMencao(porta: PortaDoIntermediador, reg: Mencao, m: MsgMenc
     }
   }
   if (humano) await avisarDonoDaMencao(porta, reg, `O cliente me marcou pedindo algo que é seu:\n"${mensagem.slice(0, 500)}"`);
+  // 2.52: cliente que chamou nunca fica sem retorno. O recado (ou o aviso) sai antes, então o que se diz é verdade.
+  if (!daAgencia && podeResponder && !feito.resposta) {
+    if (!humano && !feito.recado) feito.recado = await porta.avisarSala('clientes', `${m.rotulo}: o cliente chamou o assistente e espera retorno.\n"${mensagem.slice(0, 600)}"`, m.client_id, `intermediador:mencao:${reg.id}:recado`);
+    if (humano || feito.recado) feito.resposta = await retornoMinimo(porta, reg, humano ? 'almir' : 'time');
+  }
   await porta.atualizarMencao(reg.id, { estado: 'feita', intencao: intencao.intencao, notas: intencao, feito });
   return `mencao_${efetiva}`;
+}
+
+async function retornoMinimo(porta: PortaDoIntermediador, reg: Mencao, qual: keyof typeof RETORNO): Promise<string> {
+  const texto = RETORNO[qual];
+  await porta.criarEnvio({ assunto_id: null, mencao_id: reg.id, client_id: reg.client_id, group_id: reg.group_id, grupo_nome: reg.grupo_nome, tipo: 'mencao', destino: 'grupo', texto, texto_previa: texto, mencoes: [] });
+  return texto;
+}
+
+/** 2.52: manda a foto pedida (só do próprio cliente e que ele já viu) ou pesquisa; sem certeza, o time recebe e o cliente sabe. */
+async function atender(porta: PortaDoIntermediador, p: { reg: Mencao; conversa: string[]; mensagem: string; quem: string; pedido: 'foto' | 'pesquisa' }): Promise<Record<string, unknown>> {
+  const { reg, conversa, mensagem, quem } = p;
+  const enviar = (texto: string, foto_id?: string) => porta.criarEnvio({ assunto_id: null, mencao_id: reg.id, client_id: reg.client_id, group_id: reg.group_id, grupo_nome: reg.grupo_nome, tipo: 'mencao', destino: 'grupo', texto, texto_previa: foto_id ? `${texto} [foto]` : texto, mencoes: [], ...(foto_id ? { foto_id } : {}) });
+  try {
+    if (p.pedido === 'foto') {
+      const fotos = await porta.fotosDoCliente(reg.client_id);
+      const foto = fotos.length ? lerFoto(await porta.jev({ conversa, mensagem: { quem, texto: mensagem } }, perguntasDaFoto(fotos)), fotos) : null;
+      if (foto) { await enviar(LEGENDA_DA_FOTO, foto.id); return { foto: foto.id, nome: foto.nome, resposta: LEGENDA_DA_FOTO }; }
+    } else {
+      const achado = await porta.pesquisar(reg.client_id, `Conversa do grupo (mais antigas primeiro):\n${conversa.slice(-10).join('\n')}\n\nPergunta de ${quem}: ${mensagem}`);
+      const fontes = achado ? nomesDasFontes(achado.fontes) : [];
+      if (achado && fontes.length && !achado.texto.includes('[NAO_ACHEI]')) {
+        const limpo = limparTexto(achado.texto.replace(/\s*[[(]?https?:\/\/\S+/g, ''), 'mencao');
+        const serve = !limpo.problema && pesquisaServe(await porta.jev({ conversa, mensagem: { quem, texto: mensagem }, resposta: corrido(limpo.texto), paginas: achado.fontes.slice(0, 5) }, perguntasDaPesquisa()));
+        if (serve) {
+          const partes = limpo.texto.split(PARTE);
+          partes[partes.length - 1] += `\nFonte: ${fontes.join(' e ')}`;
+          const texto = partes.join(PARTE);
+          await enviar(texto);
+          return { pesquisa: fontes, resposta: texto };
+        }
+      }
+    }
+  } catch (err) {
+    await porta.evento(null, 'atender_falhou', { mencao: reg.id, pedido: p.pedido, erro: err instanceof Error ? err.message.slice(0, 120) : 'erro' });
+  }
+  const recado = await porta.avisarSala('clientes', `${reg.grupo_nome}: o cliente pediu ${p.pedido === 'foto' ? 'uma foto que não achei com certeza nos arquivos dele' : 'uma informação que não achei com fonte confiável'}. Mandem no grupo.\n"${mensagem.slice(0, 600)}"\n\nConversa:\n${conversa.slice(-6).join('\n')}`, reg.client_id, `intermediador:mencao:${reg.id}:recado`);
+  const resposta = await retornoMinimo(porta, reg, p.pedido === 'foto' ? 'foto' : 'time');
+  return { recado, resposta };
+}
+
+/** No meio de um assunto: foto e pesquisa são atendidas ali; pedido de trabalho vai ao time com um ok. null = segue o fluxo. */
+async function atenderNoAssunto(porta: PortaDoIntermediador, a: Assunto, doCliente: Ouvida[], acao: string): Promise<string | null> {
+  if (!doCliente.length) return null;
+  const ultima = doCliente[doCliente.length - 1];
+  const mensagem = doCliente.map((o) => o.texto).join(' ').slice(0, 1200);
+  const quem = `${primeiroNome(ultima.quem)} (cliente)`;
+  const conversa = (await porta.mensagens(a.group_id, iso(porta.agora() - 3 * 3_600_000))).slice(-20).map((m) => `${quemFalou(m, a)}: ${semMarca(conteudoDe(m)).slice(0, 300)}`);
+  let c: ReturnType<typeof lerPedido>;
+  try { c = lerPedido(await porta.jev({ conversa, mensagem: { quem, texto: mensagem } }, perguntasDoPedido())); } catch { return null; }
+  if (c.confianca < CORTE_DO_PEDIDO || c.para_ele < CORTE_PARA_ELE || !['foto', 'pesquisa', 'trabalho'].includes(c.pedido)) return null;
+  // Trabalho pedido sem falar com o número (nem citou) continua em silêncio no grupo: só o recado ao time.
+  if (c.pedido === 'trabalho' && (acao === 'avisar_time' || acao === 'avisar_almir') && !doCliente.some((o) => o.como === 'citou')) return null;
+  const reg = await porta.registrarMencao({
+    provider_message_id: ultima.id, client_id: a.client_id, group_id: a.group_id, grupo_nome: a.grupo_nome, autor_papel: 'cliente',
+    autor_numero: ultima.de ?? null, autor_nome: ultima.quem, texto: mensagem, ocorreu_em: ultima.em, estado: 'nova',
+  });
+  if (!reg) return null;
+  let feito: Record<string, unknown>;
+  if (c.pedido === 'trabalho') {
+    const recado = await porta.avisarSala('clientes', `${a.grupo_nome}: o cliente pediu um trabalho no assunto "${a.tema}".\n"${mensagem.slice(0, 600)}"\n\nConversa:\n${conversa.slice(-6).join('\n')}`, a.client_id, `intermediador:mencao:${reg.id}:recado`);
+    if (!recado) await avisarDonoDaMencao(porta, reg, `O cliente pediu um trabalho e o recado ao time não saiu:\n"${mensagem.slice(0, 500)}"`);
+    feito = { recado, resposta: await retornoMinimo(porta, reg, recado ? 'time' : 'almir') };
+  } else feito = await atender(porta, { reg, conversa, mensagem, quem, pedido: c.pedido as 'foto' | 'pesquisa' });
+  await porta.atualizarMencao(reg.id, { estado: 'feita', intencao: c.pedido, notas: { chamada: c, no_assunto: a.id }, feito });
+  await porta.evento(a.id, 'atendeu_no_assunto', { pedido: c.pedido });
+  if (c.pedido === 'trabalho' && acao === 'humano') await finalizar(porta, a, 'respondido_em_parte', null, 'o cliente pediu mudança; o recado foi ao time na sala Clientes');
+  return `atendeu_${c.pedido}`;
 }
 
 async function avisarDonoDaMencao(porta: PortaDoIntermediador, reg: Mencao, motivo: string) {
@@ -1329,7 +1496,10 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
         continue;
       }
       if (!e.group_id || !e.grupo_nome || !e.client_id) continue;
-      envios.push({
+      // Foto: link curto, conferido de novo na hora. Se não pode mais sair, o envio é cancelado.
+      const foto = e.foto_id ? await porta.linkDaFoto(e.foto_id, e.client_id) : null;
+      if (e.foto_id && !foto) { await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente'); conta('foto_nao_pode_mais'); continue; }
+      envios.push({ ...(foto ? { foto } : {}),
         envio_id: e.id, tipo: e.tipo, destino: e.destino, client_id: e.client_id, chat_id: e.destino === 'grupo' ? e.group_id : null,
         grupo_nome: e.grupo_nome, texto: e.texto, texto_previa: e.texto_previa, mencoes: e.mencoes, criado_em: e.criado_em,
       });

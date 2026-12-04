@@ -40,7 +40,7 @@ export function useTemaDoCorreio(chave: string = CHAVE) {
     raiz.classList.toggle("dark", tema === "escuro");
     raiz.classList.toggle("light", tema === "claro");
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", tema === "escuro" ? "#0A1A14" : "#F4F6F8");
+    if (meta) meta.setAttribute("content", tema === "escuro" ? "#031911" : "#F4F6F8");
     try {
       localStorage.setItem(chave, tema);
     } catch {

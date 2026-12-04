@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project_ref": "jjjtkowvxemvituvywvf",
-  "reviewed_at": "2026-11-25",
+  "reviewed_at": "2026-12-04",
   "origin": "read_only_catalog",
   "scope": "ledger_stability_only",
   "ledger_hash_mode": "sha256_joined_statements_chr30",
@@ -2425,37 +2425,129 @@
       "version": "20261125180000",
       "name": "intermediador_varios_marcados",
       "statements_sha256": "b47507e2b228a3f143e56582add217d51eb329bb1e9f53ef3dea64f2c0b7bdd7"
+    },
+    {
+      "version": "20261126130551",
+      "name": "ads_coleta_quase_tempo_real",
+      "statements_sha256": "f1bc2509d36a3e2b80207a910d51c384f211c34ce931589654a5a56ae0bcf09c"
+    },
+    {
+      "version": "20261126153016",
+      "name": "instagram_audio_e_musica_sugerida",
+      "statements_sha256": "c3d7c487c94c74f73756b22674bcf31fc54ca52374acf17341aa5e28348fe9bb"
+    },
+    {
+      "version": "20261127142626",
+      "name": "vigia_da_ponte_3429",
+      "statements_sha256": "3c2adc288cf9516b2c3461d25ab193a68dfde731e60e1310cf887f71f7874c93"
+    },
+    {
+      "version": "20261127160000",
+      "name": "intermediador_mencoes",
+      "statements_sha256": "031c34cdebe61d36e47716e3cc3a1ccd7a8ec91ae5ac7935884c01a0790afba0"
+    },
+    {
+      "version": "20261127170000",
+      "name": "intermediador_ia_sem_credito",
+      "statements_sha256": "af566a1656ae8092deb826c848ce7cbed3a2634551710ff3d376a87a80080104"
+    },
+    {
+      "version": "20261127180000",
+      "name": "intermediador_escritor_reserva",
+      "statements_sha256": "c5cb24644e3c8ad5805909a1fd4a6fe6e2fcdb366e6241ff4a35d26f3020c409"
+    },
+    {
+      "version": "20261127190000",
+      "name": "intermediador_resposta",
+      "statements_sha256": "1bf93f45cf36fb6180d975d3fc5a4302cf036ecc664ba14eb695c501bdedd2c7"
+    },
+    {
+      "version": "20261127200000",
+      "name": "intermediador_contexto",
+      "statements_sha256": "dbd2b757a7f2759f54edd757b350b3b4f4dc54f86e09e7a83ad102e121896aaa"
+    },
+    {
+      "version": "20261127210000",
+      "name": "intermediador_consulta",
+      "statements_sha256": "e21649f4f717af8255076a93e722b50a052bb52bc34c1130e5d8243d311faf5c"
+    },
+    {
+      "version": "20261127220000",
+      "name": "financeiro_corte_de_custos",
+      "statements_sha256": "ff81970f2b48da55d41d31a0e9ee0f9f2efcf1f78fabd820218ef4c4a49f4528"
+    },
+    {
+      "version": "20261130122648",
+      "name": "crm_trafego_pago",
+      "statements_sha256": "7c2d2b058632c4a53884eece71cadc4c7d978a30a9c97cf2d86e139319112a08"
+    },
+    {
+      "version": "20261130130510",
+      "name": "crm_vendedor_anuncios",
+      "statements_sha256": "de6ec29a6916157dfde680e9f14c93d7b705c89039f6476b34cf9b82b4613460"
+    },
+    {
+      "version": "20261130161709",
+      "name": "acq_n8n_ig_palavras_comentario_dm",
+      "statements_sha256": "9ae0edee0bc54bb1876d080e292082c350956537f8099553c76b12c652ae27b4"
+    },
+    {
+      "version": "20261130161931",
+      "name": "acq_n8n_ig_resultado_envio_estado_rascunho",
+      "statements_sha256": "80375a7eb749e1832569ff8e675289d6677ed181d1349855543483ffc1b7aa49"
+    },
+    {
+      "version": "20261130162404",
+      "name": "acq_n8n_ig_palavras_grants_worker",
+      "statements_sha256": "a6afd4947f3dbabab4a433946ebc77ca3de51888e1753fd261914cbd5debfbbf"
+    },
+    {
+      "version": "20261202130411",
+      "name": "grupos_para_agentes",
+      "statements_sha256": "2820d02ca9a038d9e30ffe41b0cc12918d59c1981b43418d8372d5bb4fcaa445"
+    },
+    {
+      "version": "20261203125546",
+      "name": "aviso_so_peca_nova",
+      "statements_sha256": "8542213480310427918b64c8a97887cd79e1c26b83983b5e9bccec05e2ae0ccd"
+    },
+    {
+      "version": "20261203152541",
+      "name": "intermediador_completo",
+      "statements_sha256": "9f00cdebd68455aca4a2f3d99de8c8af39c6cd73c83c9a37e71787d2a10095c5"
+    },
+    {
+      "version": "20261203225926",
+      "name": "metadado_de_arquivo_travado",
+      "statements_sha256": "e178759819e999022f2f2dc2b7b3ae5e7d15ca3adcbb43a9ea5de74821653203"
+    },
+    {
+      "version": "20261203225935",
+      "name": "post_novo_nasce_story_ou_reel",
+      "statements_sha256": "cea94125e0e068d62bc72d499e5068195e946136c275b1ddc3b1a67d39324b8d"
     }
   ],
   "pending_migrations": [
     {
-      "version": "20261125202100",
-      "name": "mcp_project_grants",
-      "path": "supabase/migrations/20261125202100_mcp_project_grants.sql",
-      "local_sha256": "02bc14c59515938b6895c54c83cd37f260890cc1caebb359edd2af5e2dc94d16",
-      "statements_sha256": "afe80289ac2692add5bbafe572b740cdbd87d71bc068ed1235b3bb549955d3a2",
+      "version": "20261204130611",
+      "name": "mcp_project_grants_aditivo",
+      "path": "supabase/migrations/20261204130611_mcp_project_grants_aditivo.sql",
+      "local_sha256": "822468de9386dfbd369ac767b354973b618f8a09ced3d848e44348db687f1b50",
+      "statements_sha256": "b80c9af1b1d4a3187e543dceb192877543bc9c651e12b781119dab4e4aca4b8c",
       "hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261125202200",
-      "name": "mcp_project_video_upload",
-      "path": "supabase/migrations/20261125202200_mcp_project_video_upload.sql",
-      "local_sha256": "05289667d228b8dd32a2a82494e0792341af7338c70a640b10f8af11d8229f63",
-      "statements_sha256": "e282d3c9bb7a14763affa7cda74159e1170f9495d7cdaa0aecb6b6fa141915df",
+      "version": "20261204130614",
+      "name": "mcp_project_video_upload_aditivo",
+      "path": "supabase/migrations/20261204130614_mcp_project_video_upload_aditivo.sql",
+      "local_sha256": "67fb12306b450596582b7aadf54d51a600d497e86c2de27e432f69acb5023b46",
+      "statements_sha256": "58aef2dabe2433f2f22a07bd67111d97d07f0c23b1c2e3aa3aff7954caa8f137",
       "hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261125211700",
-      "name": "meta_conexao_token_da_conta",
-      "path": "supabase/migrations/20261125211700_meta_conexao_token_da_conta.sql",
-      "local_sha256": "e1c4f5934cd96f0e79de9df0ced57b01aa902db29d41acb32a05910864297931",
-      "statements_sha256": "2db795200c1688df50937b238d97ceb57ffe92432e452705f518135fc3c7af1e",
-      "hash_mode": "supabase_cli_split"
-    },
-    {
-      "version": "20261130173600",
+      "version": "20261204143219",
       "name": "agenda_respeita_aprovacao_dispensada",
-      "path": "supabase/migrations/20261130173600_agenda_respeita_aprovacao_dispensada.sql",
+      "path": "supabase/migrations/20261204143219_agenda_respeita_aprovacao_dispensada.sql",
       "local_sha256": "0d32d7ba55b9bc043d37373bda069942c8bb5dc138f7d3179aaf47d5c6a2f8f3",
       "statements_sha256": "ca5d12cc9bd8aa9babace5c95fdaea50884da23fca697af58aa82cb6100f82c7",
       "hash_mode": "supabase_cli_split"

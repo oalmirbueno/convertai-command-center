@@ -19,7 +19,7 @@ import {
  * lê. Salva sozinho, sem depender do "Salvar" do cadastro.
  *
  * Desde 27/11/2026 a Agenda e o publicador usam a regra exata 'dispensada'
- * (migration 20261130173600): a peça aprovada pela agência segue sem a
+ * (migration 20261204143219): a peça aprovada pela agência segue sem a
  * decisão do cliente e cada publicação registra a dispensa. Salvar aqui não
  * agenda nem publica nada.
  */
