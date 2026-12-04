@@ -202,7 +202,7 @@ export async function chamarMesa(
 }
 
 /** Chama uma RPC do banco como a pessoa (auth.uid() = ela), para as regras da RPC valerem. */
-export async function rpcComoPessoa(nome: RpcDaPonte, args: Record<string, unknown>, ctx: AuthContext): Promise<unknown> {
+export async function rpcLeituraComoPessoa(nome: string, args: Record<string, unknown>, ctx: AuthContext): Promise<unknown> {
   const token = await tokenDaPessoa(ctx);
   const { url, anon } = enderecoDoProjeto();
   const cliente = createClient(url, anon, {
@@ -212,6 +212,11 @@ export async function rpcComoPessoa(nome: RpcDaPonte, args: Record<string, unkno
   const { data, error } = await cliente.rpc(nome, args);
   if (error) throw falha('rpc_recusada', `${nome}: ${error.message}`);
   return data;
+}
+
+/** Igual a rpcLeituraComoPessoa, com a lista fechada das RPCs de escrita da ponte. */
+export async function rpcComoPessoa(nome: RpcDaPonte, args: Record<string, unknown>, ctx: AuthContext): Promise<unknown> {
+  return await rpcLeituraComoPessoa(nome, args, ctx);
 }
 
 /**
