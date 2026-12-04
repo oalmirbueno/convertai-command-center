@@ -218,12 +218,13 @@ export function aplicarMioloEnxuto<C extends Pick<CardDirecao, "ordem" | "funcao
  * Uma chamada ao redator para as lâminas longas (2 em diante). Nenhuma longa:
  * nada é chamado. Falha: tudo como estava. Devolve o custo da chamada.
  */
-export async function enxugarMiolo<C extends Pick<CardDirecao, "ordem" | "funcao" | "texto_exato" | "blocos">>(
+export async function enxugarMiolo<C extends Pick<CardDirecao, "ordem" | "funcao" | "texto_exato" | "blocos" | "texto_literal">>(
   cards: C[],
   conceito: string | null | undefined,
   escrever: (sistema: string, pedido: string) => Promise<{ json: unknown; custoUsd: number }>,
 ): Promise<{ cards: C[]; mudou: number[]; longas: number[]; custoUsd: number; erro?: string }> {
-  const longas = cards.filter((c) => passaDoLimite(c, cards.length)).map((c) => c.ordem);
+  // 04/12/2026: a copy literal da equipe (texto_literal) nunca é enxugada.
+  const longas = cards.filter((c) => !c.texto_literal && passaDoLimite(c, cards.length)).map((c) => c.ordem);
   if (!longas.length) return { cards, mudou: [], longas, custoUsd: 0 };
   try {
     const r = await escrever(INSTRUCOES_MIOLO_ENXUTO, pedidoDoMioloEnxuto(cards, conceito, longas));

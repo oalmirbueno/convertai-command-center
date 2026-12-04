@@ -4,27 +4,47 @@
  * e prancha-de-referencias.ts) para a tela. Sem travessão.
  */
 
-export type Fidelidade = "identica" | "proxima" | "inspirada" | "criativa";
+export type Fidelidade = "estilo" | "identica" | "proxima" | "inspirada" | "criativa";
 
+/** Os 4 níveis de replicar (também usados pelo editor de vídeo, que não tem o Estilo). */
 export const FIDELIDADES: { valor: Fidelidade; rotulo: string; dica: string }[] = [
-  { valor: "identica", rotulo: "Idêntica", dica: "Refaz a referência com a marca, o texto e a foto desta lâmina. É o padrão." },
+  { valor: "identica", rotulo: "Idêntica", dica: "Refaz a referência com a marca, o texto e a foto desta lâmina (Fazer igual)." },
   { valor: "proxima", rotulo: "Próxima", dica: "Mesmo layout e mesma grade; pose, enquadramento, elementos secundários e detalhes novos." },
   { valor: "inspirada", rotulo: "Inspirada", dica: "A referência vira guia de estilo e do sistema gráfico; a composição é nova." },
   { valor: "criativa", rotulo: "Criativa", dica: "Só o clima, a paleta e a energia da referência; composição e ideia novas." },
 ];
 
-export const ROTULO_DA_FIDELIDADE: Record<Fidelidade, string> = { identica: "Idêntica", proxima: "Próxima", inspirada: "Inspirada", criativa: "Criativa" };
+/**
+ * 04/12/2026 (dono: "escolher a referência não é mandar replicar"): no Estúdio e na Mesa Ads o padrão é o
+ * Estilo: a referência guia só atmosfera, paleta, material e linguagem, e a lâmina segue a direção. Os outros
+ * níveis replicam, só quando a equipe escolhe.
+ */
+export const FIDELIDADE_PADRAO: Fidelidade = "estilo";
+export const MAX_REFERENCIAS_DE_ESTILO = 3;
+export const FIDELIDADES_DO_ESTUDIO: { valor: Fidelidade; rotulo: string; dica: string }[] = [
+  { valor: "estilo", rotulo: "Estilo", dica: "Só o estilo: atmosfera, paleta, material e linguagem; a composição é a da direção, sem copiar layout nem cena. É o padrão." },
+  ...FIDELIDADES,
+];
+
+export const ROTULO_DA_FIDELIDADE: Record<Fidelidade, string> = { estilo: "Estilo", identica: "Idêntica", proxima: "Próxima", inspirada: "Inspirada", criativa: "Criativa" };
 
 export function fidelidadeValida(v: unknown): Fidelidade | null {
-  return v === "identica" || v === "proxima" || v === "inspirada" || v === "criativa" ? v : null;
+  return v === "estilo" || v === "identica" || v === "proxima" || v === "inspirada" || v === "criativa" ? v : null;
 }
 
-/** O nível que vale na lâmina: o dela, senão o do trabalho, senão Idêntica (igual ao servidor). */
+/** O nível que vale na lâmina: o dela, senão o do trabalho, senão Estilo (igual ao servidor). */
 export function fidelidadeDaLamina(card: { fidelidade_referencia?: unknown } | null | undefined, direcao: { fidelidade_referencia?: unknown } | null | undefined): Fidelidade {
-  return fidelidadeValida(card ? card.fidelidade_referencia : null) || fidelidadeValida(direcao ? direcao.fidelidade_referencia : null) || "identica";
+  return fidelidadeValida(card ? card.fidelidade_referencia : null) || fidelidadeValida(direcao ? direcao.fidelidade_referencia : null) || FIDELIDADE_PADRAO;
 }
 
-/** Corpo do configurar: na lâmina, null volta para o padrão do trabalho; no conjunto, null volta para Idêntica. */
+/** O papel de cada escolhida pelo nível: no Estilo nenhuma dá o layout; replicando, a 1ª dá a estrutura. */
+export function papelDaReferencia(indice: number, total: number, f: Fidelidade): string {
+  if (f === "estilo") return total <= 1 ? "estilo (clima, paleta, material)" : `${indice + 1}ª: estilo`;
+  if (total <= 1) return "layout a replicar";
+  return indice === 0 ? "1ª: estrutura e layout" : `${indice + 1}ª: tratamento da imagem`;
+}
+
+/** Corpo do configurar: na lâmina, null volta para o padrão do trabalho; no conjunto, null volta para Estilo. */
 export function corpoDaFidelidade(alvo: "lamina" | "conjunto", valor: Fidelidade | null, ordem?: number): Record<string, unknown> {
   return alvo === "lamina" ? { card: { ordem, fidelidade_referencia: valor } } : { conjunto: { fidelidade_referencia: valor } };
 }

@@ -29,11 +29,18 @@
  * próxima capa não repetir.
  */
 
-export type FidelidadeDaReferencia = "identica" | "proxima" | "inspirada" | "criativa";
-export const FIDELIDADES: FidelidadeDaReferencia[] = ["identica", "proxima", "inspirada", "criativa"];
-export const FIDELIDADE_PADRAO: FidelidadeDaReferencia = "identica";
+/** Estilo é o padrão. Os demais níveis exigem escolha explícita. */
+export type FidelidadeDaReferencia = "estilo" | "identica" | "proxima" | "inspirada" | "criativa";
+export const FIDELIDADES: FidelidadeDaReferencia[] = ["estilo", "identica", "proxima", "inspirada", "criativa"];
+export const FIDELIDADE_PADRAO: FidelidadeDaReferencia = "estilo";
+/** Referências escolhidas por alvo (conjunto ou lâmina), no Estúdio, na Mesa Ads e na arte rápida. */
+export const MAX_REFERENCIAS_DE_ESTILO = 3;
+
+/** Só estilo: a lâmina segue a direção (modo normal) e a referência entra só como guia de estilo. */
+export const soEstilo = (f: FidelidadeDaReferencia) => f === "estilo";
 
 export const ROTULO_DA_FIDELIDADE: Record<FidelidadeDaReferencia, string> = {
+  estilo: "Estilo",
   identica: "Idêntica",
   proxima: "Próxima",
   inspirada: "Inspirada",
@@ -45,7 +52,7 @@ export function fidelidadeDaReferencia(v: unknown): FidelidadeDaReferencia | nul
   return FIDELIDADES.indexOf(v as FidelidadeDaReferencia) >= 0 ? v as FidelidadeDaReferencia : null;
 }
 
-/** O nível que vale na lâmina: o dela, senão o padrão do trabalho, senão Idêntica. */
+/** O nível que vale na lâmina: o dela, senão o padrão do trabalho, senão Estilo (04/12/2026; antes, Idêntica). */
 export function fidelidadeDaLamina(card: { fidelidade_referencia?: unknown } | null | undefined, direcao: { fidelidade_referencia?: unknown } | null | undefined): FidelidadeDaReferencia {
   return fidelidadeDaReferencia(card ? card.fidelidade_referencia : null) || fidelidadeDaReferencia(direcao ? direcao.fidelidade_referencia : null) || FIDELIDADE_PADRAO;
 }
@@ -103,7 +110,8 @@ export function capasNoHistorico(trabalhos: { cards?: unknown }[] | null | undef
       const mesma = !!refId && referencias.indexOf(refId) >= 0;
       saida.push({
         referencias,
-        fidelidade: fidelidadeDaReferencia(v.fidelidade_referencia) || FIDELIDADE_PADRAO,
+        // Versão antiga do replicar sem o nível gravado: era a Idêntica (o padrão de então), não o Estilo de hoje.
+        fidelidade: fidelidadeDaReferencia(v.fidelidade_referencia) || "identica",
         variedade: variedadeGravada(v.variedade),
         mesmaReferencia: mesma,
         moldeLido: lidos.some((l) => l && l.lido === true && (!refId || l.referencia_id === refId)),
@@ -217,7 +225,7 @@ export type EntradaDaVariedade = {
  * lugar em que a referência põe o título.
  */
 export function escolherVariedade(e: EntradaDaVariedade): EscolhaDeVariedade {
-  if (e.fidelidade === "identica") return {};
+  if (e.fidelidade === "identica" || e.fidelidade === "estilo") return {};
   const mesmas = e.historico.filter((h) => h.mesmaReferencia);
   const usadas = (eixo: EixoDaVariedade) =>
     // As da mesma referência primeiro; as outras capas do cliente também contam.
@@ -243,6 +251,7 @@ export function escolherVariedade(e: EntradaDaVariedade): EscolhaDeVariedade {
 }
 
 const REGRA_QUE_FICA: Record<Exclude<FidelidadeDaReferencia, "identica">, string> = {
+  estilo: "só a atmosfera, a paleta, o material e a linguagem da referência",
   proxima: "a grade e a posição dos blocos de texto da referência",
   inspirada: "o estilo e o sistema gráfico da referência",
   criativa: "o clima e a energia da referência",
@@ -260,7 +269,7 @@ export function blocoDaVariedade(e: {
   escolha: EscolhaDeVariedade;
   layoutDaReferencia?: string | null;
 }): string {
-  if (e.fidelidade === "identica") return "";
+  if (e.fidelidade === "identica" || e.fidelidade === "estilo") return "";
   const mesmas = e.historico.filter((h) => h.mesmaReferencia);
   const outras = e.historico.filter((h) => !h.mesmaReferencia);
   const resumoDe = (v: EscolhaDeVariedade | null) => (v ? [v.pose, v.camera, v.texto, v.elemento, v.destaque ? `destaque ${v.destaque}` : ""].filter(Boolean).join(", ") : "");
@@ -293,6 +302,7 @@ export function blocoDaVariedade(e: {
  * Idêntica: a legenda de sempre). A 2ª referência continua só o acabamento.
  */
 export function rotuloDaReferenciaNaFidelidade(f: FidelidadeDaReferencia, indice: number): string | null {
+  if (f === "estilo") return rotuloDaReferenciaDeEstilo(indice);
   if (f === "identica" || indice > 0) return null;
   if (f === "proxima") return "REFERÊNCIA 1 escolhida pela equipe: a grade e a posição dos blocos desta lâmina; pose, enquadramento e elementos secundários são novos";
   if (f === "inspirada") return "REFERÊNCIA 1 escolhida pela equipe: guia de estilo e do sistema gráfico; a composição desta lâmina é nova";
@@ -310,4 +320,11 @@ export function serieNaFidelidade(e: { fidelidade: FidelidadeDaReferencia; ordem
     `SÉRIE (lâmina ${e.ordem} de ${e.total}): a capa desta série já foi gerada (imagem ${e.capa}).`,
     "- Mantenha dela a marca aplicada: as mesmas cores, fontes e tratamento, para a série parecer uma só; a composição e a cena desta lâmina são outras (sem repetir a pessoa, o objeto nem o cenário da capa), e o texto é o desta lâmina.",
   ].join("\n");
+}
+
+// ---------------------------------------------------------------- só estilo (04/12/2026)
+
+/** Legenda do anexo de uma referência no nível Estilo: nunca base, layout, cena nem elemento. */
+export function rotuloDaReferenciaDeEstilo(indice: number): string {
+  return `REFERÊNCIA DE ESTILO ${indice + 1} escolhida pela equipe: só atmosfera, paleta, material e linguagem gráfica; não é imagem base, layout, grade nem cena a copiar`;
 }

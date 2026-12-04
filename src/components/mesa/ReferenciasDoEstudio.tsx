@@ -13,6 +13,7 @@ import EstudioAvisoSemFonte from "./EstudioAvisoSemFonte";
 import EstudioRostoDaReferencia from "./EstudioRostoDaReferencia";
 import SeletorDeReferencias, { MiniaturasEscolhidas, type AbaDoSeletor } from "./SeletorDeReferencias";
 import { gravarTrabalhoNoCache, type TrabalhoGravado } from "./estudioUtil";
+import { fidelidadeDaLamina, MAX_REFERENCIAS_DE_ESTILO, papelDaReferencia } from "./fidelidadeDaReferencia";
 import type { CardDaDirecao, Trabalho } from "./useItensDoMes";
 
 /**
@@ -23,10 +24,12 @@ import type { CardDaDirecao, Trabalho } from "./useItensDoMes";
  * do conjunto) e vai para o estúdio pelo "configurar", sem custo. Id do banco
  * da agência leva "g:".
  *
- * Até 2 por alvo (25/09): o gerador só usa 2, e antes a tela deixava marcar 4
- * (a 3ª e a 4ª eram ignoradas sem aviso). Com referência escolhida, a lâmina
- * é recomposta seguindo o layout dela (modo replicar referência): a 1ª dá a
- * estrutura e a 2ª o tratamento. A escolha entra no cache na hora.
+ * Até 3 por alvo (04/12/2026; eram 2): a tela, o configurar e o gerador usam o
+ * mesmo teto, e a 4ª nunca é ignorada calada. Escolher não é replicar: no
+ * nível Estilo (o padrão) a referência guia só atmosfera, paleta, material e
+ * linguagem e a lâmina segue a direção; os níveis Idêntica, Próxima,
+ * Inspirada e Criativa recompõem a lâmina pelo layout dela (modo replicar
+ * referência), só quando escolhidos. A escolha entra no cache na hora.
  */
 
 export type AlvoDasReferencias = "conjunto" | "lamina";
@@ -34,13 +37,12 @@ type AbaDasReferencias = "cliente" | "banco";
 
 const POR_PAGINA = 24;
 const PREFIXO_GLOBAL = "g:";
-/** O gerador replica no máximo 2 referências por lâmina (1ª estrutura, 2ª tratamento). */
-export const MAX_NO_ESTUDIO = 2;
+/** Até 3 referências por lâmina ou conjunto (Estilo: todas só estilo; replicando: 1ª estrutura, as outras tratamento). */
+export const MAX_NO_ESTUDIO = MAX_REFERENCIAS_DE_ESTILO;
 
-/** O papel de cada escolhida no modo replicar referência, na ordem da escolha. */
+/** O papel de cada escolhida no modo replicar referência, na ordem da escolha (o nível Estilo usa papelDaReferencia). */
 export function papelDaEscolhida(indice: number, total: number): string {
-  if (total <= 1) return "layout a replicar";
-  return indice === 0 ? "1ª: estrutura e layout" : "2ª: tratamento da imagem";
+  return papelDaReferencia(indice, total, "identica");
 }
 
 const iguais = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.indexOf(x) >= 0);
@@ -57,6 +59,7 @@ export default function ReferenciasDoEstudio({
   onReabrir,
   referenciaNaHora = false,
   extrasDoEstudio = false,
+  fidelidadeVisual = false,
 }: {
   trabalho: Trabalho;
   /** Trabalho entregue: a escolha não salva até reabrir (antes a tela marcava e o servidor recusava calado). */
@@ -80,6 +83,11 @@ export default function ReferenciasDoEstudio({
    * quem não liga (Estúdio Ads) segue igual.
    */
   extrasDoEstudio?: boolean;
+  /**
+   * 04/12/2026: só o controle da fidelidade VISUAL à referência (Estilo, Idêntica...), sem os extras do
+   * Estúdio (adaptar a copy, rosto, prancha, fonte). A Arte Ads liga; o Estúdio usa extrasDoEstudio.
+   */
+  fidelidadeVisual?: boolean;
 }) {
   const { clientId } = useMesa();
   const queryClient = useQueryClient();
@@ -117,7 +125,7 @@ export default function ReferenciasDoEstudio({
     setSalvando((n) => n + 1);
     fila.current = fila.current.then(async () => {
       try {
-        const r = await chamarFuncao<{ trabalho?: TrabalhoGravado }>("estudio-arte", {
+        const r = await chamarFuncao<{ trabalho?: TrabalhoGravado; avisos_das_referencias?: string[] }>("estudio-arte", {
           acao: "configurar",
           trabalho_id: trabalho.id,
           ...(alvoDaVez === "lamina" && ordem !== null
@@ -125,6 +133,8 @@ export default function ReferenciasDoEstudio({
             : { conjunto: { referencias_ids: lista } }),
         });
         gravarTrabalhoNoCache(queryClient, clientId, r && r.trabalho);
+        // 04/12/2026: a 4ª em diante não é cortada calada: o servidor avisa e a tela mostra.
+        if (r && r.avisos_das_referencias && r.avisos_das_referencias.length) toast.warning("Referências", { description: r.avisos_das_referencias.join(" ") });
         onAtualizar();
       } catch (e) {
         setRascunho(null);
@@ -142,6 +152,9 @@ export default function ReferenciasDoEstudio({
     onAtualizar();
   };
 
+  // 04/12/2026: o nível que vale no alvo (Estilo é o padrão); os textos da tela seguem ele, nunca "replica" no Estilo.
+  const nivel = fidelidadeDaLamina(alvoReal === "lamina" ? cardSelecionado : null, trabalho.direcao);
+  const soEstilo = nivel === "estilo";
   const resumo = useMemo(() => {
     if (alvoReal === "lamina") {
       return daLamina.length
@@ -149,9 +162,11 @@ export default function ReferenciasDoEstudio({
         : `A lâmina ${cardSelecionado?.ordem} usa as do conjunto. Escolha aqui para ela ter as próprias.`;
     }
     return doConjunto.length
-      ? "O gerador replica estas de perto em todas as lâminas que não têm as próprias."
+      ? soEstilo
+        ? "O gerador usa estas só como estilo (clima, paleta, material e linguagem) em todas as lâminas que não têm as próprias; a composição é a da direção."
+        : "O gerador replica estas de perto em todas as lâminas que não têm as próprias."
       : "Nenhuma escolhida: o estúdio escolhe sozinho entre as do cliente, as em destaque primeiro, sem replicar layout.";
-  }, [alvoReal, daLamina.length, doConjunto.length, cardSelecionado?.ordem]);
+  }, [alvoReal, daLamina.length, doConjunto.length, cardSelecionado?.ordem, soEstilo]);
 
   const doBanco = escolhidas.filter((id) => id.indexOf(PREFIXO_GLOBAL) === 0).length;
   const abaDoSeletor: AbaDoSeletor = abaLocal || aba;
@@ -214,11 +229,29 @@ export default function ReferenciasDoEstudio({
           />
         )}
         {escolhidas.length > 0 && (
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            {escolhidas.length === 1
+          <p className="text-[11px] leading-snug text-muted-foreground" data-papel-das-referencias={nivel}>
+            {soEstilo
+              ? `Estilo: ${escolhidas.length === 1 ? "a referência dá" : "as referências dão"} só o clima, a paleta, o material e a linguagem; a composição, a cena e o texto vêm da direção. Para refazer o layout dela, escolha Idêntica na fidelidade.`
+              : escolhidas.length === 1
               ? "A lâmina segue o layout desta referência, com as cores, as fontes e a logo da marca, o texto exato e a foto da lâmina."
-              : "Com duas: a 1ª dá a estrutura e o layout; a 2ª dá o tratamento da imagem e os elementos gráficos."}
+              : "A 1ª dá a estrutura e o layout; as outras dão o tratamento da imagem e os elementos gráficos."}
           </p>
+        )}
+        {/* 04/12/2026: a Arte Ads mostra só a fidelidade visual (sem os extras do Estúdio). */}
+        {fidelidadeVisual && !extrasDoEstudio && escolhidas.length > 0 && (
+          <div className="min-w-0 pt-1" data-fidelidade-visual="">
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">
+              Fidelidade visual à referência{alvoReal === "lamina" && cardSelecionado ? ` (lâmina ${cardSelecionado.ordem})` : " (criativo)"}
+            </p>
+            <EstudioFidelidadeDaReferencia
+              alvo={alvoReal}
+              ordem={cardSelecionado ? cardSelecionado.ordem : undefined}
+              escolha={alvoReal === "lamina" && cardSelecionado ? cardSelecionado.fidelidade_referencia : trabalho.direcao?.fidelidade_referencia}
+              doTrabalho={trabalho.direcao?.fidelidade_referencia}
+              bloqueado={entregue}
+              onSalvar={salvarConfig}
+            />
+          </div>
         )}
         {extrasDoEstudio && escolhidas.length > 0 && (
           <div className="min-w-0 space-y-2 pt-1">

@@ -64,6 +64,8 @@ import {
   PAPEIS_NA_TELA,
   papelPeloNome,
   pedidoProntoParaIr,
+  pedidoPassaDoLimite,
+  MAX_CHARS_DO_PEDIDO,
   ROTULO_CURTO_DO_PAPEL,
   ROTULO_DA_PECA,
   ROTULO_DO_PAPEL,
@@ -356,7 +358,10 @@ function PedidoDaArteRapida({
     : null;
   // A fidelidade aparece quando há conteúdo de referência: o post (com conteúdo), "Fazer igual" ou uma referência.
   const temFazerIgual = arquivos.some((a) => a.papel === "arte_para_melhorar");
-  const comReferencia = !!(postLido && usaConteudoDoPost(modoDoPost)) || temFazerIgual || arquivos.some((a) => a.papel === "referencia");
+  // 04/12/2026: a fidelidade de CONTEÚDO (Idêntico, Próximo, Criativo) é do post com conteúdo e do Fazer igual.
+  // Referência solta é só estilo: não tem conteúdo a seguir e não mostra este controle (independentes).
+  const comReferencia = !!(postLido && usaConteudoDoPost(modoDoPost)) || temFazerIgual;
+  const pedidoLongo = pedidoPassaDoLimite(pedido);
   const fidelidadeNaTela: Fidelidade = fidelidade || fidelidadePadrao({ temFazerIgual, pedido });
   // Cards a ler por visão (post com conteúdo e "Fazer igual"): entram na estimativa.
   const cardsParaLer = (postLido && usaConteudoDoPost(modoDoPost) ? postLido.imagens.length : 0) + arquivos.filter((a) => a.papel === "arte_para_melhorar").length;
@@ -490,7 +495,14 @@ function PedidoDaArteRapida({
             rows={4}
             placeholder={PLACEHOLDER}
             className="min-h-[112px] resize-y border-0 bg-transparent px-3 py-2.5 text-[14px] leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+            aria-invalid={pedidoLongo || undefined}
           />
+          {/* 04/12/2026: o pedido vai inteiro, sem corte calado; acima do teto, o aviso aparece e o botão espera. */}
+          {pedidoLongo && (
+            <p className="px-3 pb-1 text-[12px] text-destructive" role="alert" data-pedido-longo="">
+              {pedido.trim().length.toLocaleString("pt-BR")} de {MAX_CHARS_DO_PEDIDO.toLocaleString("pt-BR")} caracteres: nada é cortado. Resuma ou mande o texto longo como arquivo.
+            </p>
+          )}
           {(fotosDoAcervo.length > 0 || anexos.lista.length > 0) && (
             <ul className="grid grid-cols-3 gap-2 sm:gap-3 px-3 pb-2 sm:grid-cols-4 xl:grid-cols-6" aria-label="Imagens do pedido">
               {fotosDoAcervo.map((f) => (

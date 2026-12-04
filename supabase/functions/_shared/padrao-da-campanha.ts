@@ -156,7 +156,7 @@ export function resumoDoPadraoParaAPeca(p: PadraoDaCampanha | null): string {
 
 /**
  * As referências e a fidelidade de uma peça da campanha com padrão: as do padrão na frente (todas as peças com
- * o mesmo guia), até 4, e "inspirada" (mesmo sistema gráfico, composição nova; a referência nunca é editada nem
+ * o mesmo guia), até 3, e "inspirada" (mesmo sistema gráfico, composição nova; a referência nunca é editada nem
  * colada). Sem padrão: as da peça como estão.
  */
 export function referenciasDaPecaComPadrao(
@@ -168,5 +168,6 @@ export function referenciasDaPecaComPadrao(
   if (!p) return { referencias_ids: atuais, fidelidade_referencia: fidelidade || null };
   const juntas: string[] = [];
   p.referencias_ids.concat(atuais).forEach((id) => { if (juntas.indexOf(id) < 0) juntas.push(id); });
-  return { referencias_ids: juntas.slice(0, 4), fidelidade_referencia: fidelidade || "inspirada" };
+  // 04/12/2026: até 3, o teto do gerador (MAX_REFERENCIAS_DO_PADRAO, igual ao MAX_REFERENCIAS_DE_ESTILO); antes 4, e a 4ª era ignorada calada.
+  return { referencias_ids: juntas.slice(0, MAX_REFERENCIAS_DO_PADRAO), fidelidade_referencia: fidelidade || "inspirada" };
 }

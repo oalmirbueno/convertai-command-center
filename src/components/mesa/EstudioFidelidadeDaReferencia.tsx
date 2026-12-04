@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { textoDoErro } from "@/lib/mesa/api";
-import { corpoDaFidelidade, FIDELIDADES, ROTULO_DA_FIDELIDADE, fidelidadeValida, type Fidelidade } from "./fidelidadeDaReferencia";
+import { corpoDaFidelidade, FIDELIDADE_PADRAO, FIDELIDADES_DO_ESTUDIO as FIDELIDADES, ROTULO_DA_FIDELIDADE, fidelidadeValida, type Fidelidade } from "./fidelidadeDaReferencia";
 
 /**
  * Fidelidade à referência (frente E, 25/09 à noite; dono: "ter os controles
@@ -11,6 +11,9 @@ import { corpoDaFidelidade, FIDELIDADES, ROTULO_DA_FIDELIDADE, fidelidadeValida,
  * de sempre), Próxima, Inspirada e Criativa. Na lâmina, sem escolha própria,
  * vale o padrão do trabalho (mostrado no título). Grava pelo configurar, sem
  * custo; vale na próxima geração.
+ *
+ * 04/12/2026: 5 passos. Estilo (o padrão novo) vem primeiro: a referência só guia o estilo e a lâmina segue
+ * a direção; Idêntica (Fazer igual), Próxima, Inspirada e Criativa replicam, só quando escolhidas.
  */
 export default function EstudioFidelidadeDaReferencia({
   alvo,
@@ -33,8 +36,8 @@ export default function EstudioFidelidadeDaReferencia({
 }) {
   const [salvando, setSalvando] = useState(false);
   const propria = fidelidadeValida(escolha);
-  const herdada = fidelidadeValida(doTrabalho) || "identica";
-  const atual: Fidelidade = propria || (alvo === "lamina" ? herdada : "identica");
+  const herdada = fidelidadeValida(doTrabalho) || FIDELIDADE_PADRAO;
+  const atual: Fidelidade = propria || (alvo === "lamina" ? herdada : FIDELIDADE_PADRAO);
 
   const escolher = async (v: Fidelidade | null) => {
     if (bloqueado || salvando) return;
@@ -42,12 +45,12 @@ export default function EstudioFidelidadeDaReferencia({
     if (v === null && !propria) return;
     setSalvando(true);
     try {
-      // No conjunto, voltar para Idêntica tira o campo (o padrão de sempre).
-      await onSalvar(corpoDaFidelidade(alvo, alvo === "conjunto" && v === "identica" ? null : v, ordem));
+      // No conjunto, voltar para o padrão (Estilo) tira o campo; Idêntica e os outros níveis ficam gravados.
+      await onSalvar(corpoDaFidelidade(alvo, alvo === "conjunto" && v === FIDELIDADE_PADRAO ? null : v, ordem));
       toast.success(
         alvo === "lamina"
           ? `Lâmina ${ordem}: ${v ? ROTULO_DA_FIDELIDADE[v] : `a do trabalho (${ROTULO_DA_FIDELIDADE[herdada]})`}`
-          : `Fidelidade do trabalho: ${ROTULO_DA_FIDELIDADE[v || "identica"]}`,
+          : `Fidelidade do trabalho: ${ROTULO_DA_FIDELIDADE[v || FIDELIDADE_PADRAO]}`,
         { description: "Vale na próxima geração com referência." },
       );
     } catch (e) {
@@ -62,7 +65,7 @@ export default function EstudioFidelidadeDaReferencia({
       <div
         role="radiogroup"
         aria-label={alvo === "lamina" ? `Fidelidade à referência da lâmina ${ordem}` : "Fidelidade à referência do trabalho"}
-        className={`grid grid-cols-4 gap-0.5 rounded-full bg-muted p-0.5 ${compacto ? "max-w-[300px]" : ""}`}
+        className={`grid grid-cols-5 gap-0.5 rounded-full bg-muted p-0.5 ${compacto ? "max-w-[340px]" : ""}`}
       >
         {FIDELIDADES.map((f) => {
           const marcada = f.valor === atual;
