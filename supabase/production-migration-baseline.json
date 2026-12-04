@@ -3473,6 +3473,14 @@
       "remote_name": "post_novo_nasce_story_ou_reel",
       "remote_statements_sha256": "6d1054d684f13aa48dcdfe2830e87c79d6463e0cf8902b456fb506df9b620eea",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261204130000",
+      "path": "supabase/migrations/20261204130000_carrossel_na_ordem_das_laminas.sql",
+      "local_sha256": "5b951cf611fdebddde65417c6f91e44dd09bab2e505932bb0e94c1c84af66d1a",
+      "remote_name": "carrossel_na_ordem_das_laminas",
+      "remote_statements_sha256": "0768cc5f67a9a8d385ed3c2fdf7e530594c71cd9112995467f32810b46531aee",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
