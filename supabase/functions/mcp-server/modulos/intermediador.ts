@@ -50,6 +50,7 @@ import {
   perguntasDaFoto, perguntasDaPesquisa, perguntasDoPedido, pesquisaServe, RETORNO, SISTEMA_DA_PESQUISA,
 } from './intermediador-completo.ts';
 import { lerCerebro, registrarAprendizado } from '../../_shared/cerebro-do-cliente.ts';
+import { blocosDeEnvio, jaSaiu, partesDoIntegral, type Origem } from './intermediador-continuar.ts';
 import {
   conferirResultado, JANELA_DA_SEMANA_MS, lerMesmoAssunto, lerResultado, MEMORIA_DO_RESULTADO_MS, pedidoDoResultado, perguntaEhResultado,
   perguntasDoMesmoAssunto, perguntasDoResultado, semanaAnterior, textoDoResultado,
@@ -99,6 +100,14 @@ export interface Assunto {
   resposta: Record<string, unknown> | null; motivo: string | null; devolvido_em: string | null; fechado_em: string | null;
   criado_em: string;
   consulta?: Consulta | null;
+  /** 2.55.0: modo opcional "continuar" (continua a conversa sem esperar o cliente); sem ele, o fluxo de sempre. */
+  modo?: 'perguntar' | 'continuar';
+  /** 2.55.0: conteúdo que sai como está (só dividido em partes), no modo continuar. */
+  integral?: string | null;
+  /** 2.55.0: no modo continuar, só marca alguém se o pedido mandou. */
+  mencionar?: boolean;
+  /** 2.55.0: quem pediu de verdade (ex.: "Atlas, via Fred, a pedido do Almir") e o pedido do dono. */
+  origem?: Origem | null;
 }
 export interface Envio {
   id: string; assunto_id: string | null; tipo: string; destino: 'grupo' | 'dono'; texto: string; texto_previa: string;
@@ -121,7 +130,7 @@ export interface MsgGrupo {
   texto: string | null; transcricao: string | null; transcricao_status: string | null; descricao_midia: string | null;
   resposta_a: string | null; occurred_at: string; received_at: string;
 }
-type NovoAssunto = Pick<Assunto, 'client_id' | 'group_id' | 'grupo_nome' | 'tema' | 'pergunta' | 'para_que' | 'contexto' | 'marcar_numero' | 'marcar_nome' | 'marcar_numeros' | 'marcar_nomes' | 'o_que_conta' | 'pode_perguntar_de_volta' | 'prazo_horas' | 'pedido_por' | 'responder_para' | 'idempotency_key'>;
+type NovoAssunto = Pick<Assunto, 'client_id' | 'group_id' | 'grupo_nome' | 'tema' | 'pergunta' | 'para_que' | 'contexto' | 'marcar_numero' | 'marcar_nome' | 'marcar_numeros' | 'marcar_nomes' | 'o_que_conta' | 'pode_perguntar_de_volta' | 'prazo_horas' | 'pedido_por' | 'responder_para' | 'idempotency_key'> & Partial<Pick<Assunto, 'modo' | 'integral' | 'mencionar' | 'origem'>>;
 
 export interface PortaDoIntermediador {
   agora(): number;
@@ -180,7 +189,7 @@ export interface PortaDoIntermediador {
 
 // ─── A porta para o banco ───────────────────────────────────────
 
-const COL_ASSUNTO = 'id, client_id, group_id, grupo_nome, tema, pergunta, para_que, contexto, marcar_numero, marcar_nome, marcar_numeros, marcar_nomes, o_que_conta, pode_perguntar_de_volta, prazo_horas, pedido_por, responder_para, idempotency_key, estado, pergunta_msg_id, perguntado_em, vence_em, lido_ate, envios_ao_cliente, perguntou_de_volta, itens, ouvidas, resposta, motivo, devolvido_em, fechado_em, criado_em, consulta';
+const COL_ASSUNTO = 'id, client_id, group_id, grupo_nome, tema, pergunta, para_que, contexto, marcar_numero, marcar_nome, marcar_numeros, marcar_nomes, o_que_conta, pode_perguntar_de_volta, prazo_horas, pedido_por, responder_para, idempotency_key, estado, pergunta_msg_id, perguntado_em, vence_em, lido_ate, envios_ao_cliente, perguntou_de_volta, itens, ouvidas, resposta, motivo, devolvido_em, fechado_em, criado_em, consulta, modo, integral, mencionar, origem';
 const COL_ENVIO = 'id, assunto_id, tipo, destino, texto, texto_previa, mencoes, estado, message_id, criado_em, feito_em, mencao_id, client_id, group_id, grupo_nome, message_ids, foto_id';
 
 const COL_FOTO = 'id, client_id, file_name, description, mime_type, size_bytes, visibility, sensitivity, status, approval_status, agency_approval_status, archived_at, storage_bucket, storage_path, created_at';
@@ -515,6 +524,7 @@ export function mostrarAssunto(a: Assunto) {
     perguntado_em: a.perguntado_em, vence_em: a.vence_em, mensagens_ao_cliente: a.envios_ao_cliente,
     ouvidas: a.ouvidas.map((o) => ({ como: o.como, tipo: o.tipo, texto: o.texto, em: o.em })),
     ...(a.resposta ? { resposta: a.resposta } : {}), ...(resultadoDe(a) ? { resultado_da_semana: resultadoDe(a) } : {}), ...(a.motivo ? { motivo: a.motivo } : {}), fechado_em: a.fechado_em,
+    ...(a.modo === 'continuar' ? { modo: 'continuar', integral: !!a.integral, mencionar: !!a.mencionar, origem: a.origem ?? null } : {}),
     ...(a.consulta ? { consulta: { para: a.consulta.para, pergunta_do_cliente: a.consulta.pergunta, perguntou_em: a.consulta.perguntou_em, respondida: !!a.consulta.respondida_em, ...(a.consulta.resposta ? { resposta: a.consulta.resposta } : {}), ...(a.consulta.nao_sabe ? { nao_sabe: true } : {}) } } : {}),
   };
 }
@@ -532,6 +542,15 @@ function respostaEstruturada(a: Assunto, n: Notas | null, estado: string) {
 }
 
 function textoDaDevolucao(a: Assunto, r: ReturnType<typeof respostaEstruturada>) {
+  if (a.modo === 'continuar') {
+    const ids = ((r as { message_ids?: string[] }).message_ids ?? []);
+    const como: Record<string, string> = {
+      entregue: 'saiu no grupo', previa: 'foi só ao WhatsApp do Almir (modo prévia); nada saiu no grupo',
+      precisa_do_almir: 'pode não ter saído inteira (a ponte não confirmou); não repeti', vencido: 'não saiu (ficou fora do horário)',
+    };
+    return [`${a.grupo_nome}: a continuação sobre "${a.tema}" ${como[r.estado] ?? r.estado}.`, ids.length ? `Mensagens no WhatsApp: ${ids.join(', ')}` : '',
+      a.motivo ? `Motivo: ${a.motivo}` : '', `Detalhe: aceleriq_intermediador_estado assunto_id="${a.id}".`].filter(Boolean).join('\n');
+  }
   const titulo: Record<string, string> = {
     respondido: 'respondeu', respondido_em_parte: 'respondeu em parte', vencido: 'não respondeu no prazo',
     precisa_do_almir: 'pediu algo que é do Almir',
@@ -556,12 +575,22 @@ const pedirSchema = z.object({
   para_que: z.string().trim().min(3).max(160).optional(),
   contexto: z.string().trim().min(3).max(1000).optional(),
   marcar: z.string().max(80).optional(),
-  o_que_conta: z.array(z.string().trim().min(2).max(120)).min(1).max(4),
+  o_que_conta: z.array(z.string().trim().min(2).max(120)).min(1).max(4).optional(),
   pode_perguntar_de_volta: z.boolean().optional(),
   prazo_horas: z.number().int().min(2).max(72).optional(),
   responder_para: z.string().max(40).optional(),
   idempotency_key: z.string().min(8).max(128),
-}).strict();
+  // 2.55.0: modos opcionais; sem eles, nada muda.
+  modo: z.enum(['perguntar', 'continuar']).optional(),
+  integral: z.string().trim().min(3).max(6000).optional(),
+  quem_pediu: z.string().trim().min(2).max(120).optional(),
+  a_pedido_do_dono: z.string().trim().min(3).max(600).optional(),
+}).strict().superRefine((d, c) => {
+  if ((d.modo ?? 'perguntar') !== 'perguntar') return;
+  if (!d.o_que_conta) c.addIssue({ code: z.ZodIssueCode.invalid_type, expected: 'array', received: 'undefined', path: ['o_que_conta'], message: 'Required' });
+  if (d.integral) c.addIssue({ code: z.ZodIssueCode.custom, path: ['integral'], message: 'integral só vale com modo "continuar"' });
+});
+type PedidoValido = z.infer<typeof pedirSchema>;
 
 export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta: PortaDoIntermediador = portaDoBanco()) {
   const p = pedirSchema.safeParse(input ?? {});
@@ -572,9 +601,11 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
 
   const ja = await porta.assuntoPorChave(d.idempotency_key);
   if (ja) return { ok: true, repetido: true, ...mostrarAssunto(ja), aviso: 'Este pedido já existia com a mesma idempotency_key. Nada novo foi aberto.' };
+  if (d.modo === 'continuar') return await pedirContinuacao(d, eu.slug, ctx, porta);
+  const o_que_conta = d.o_que_conta as string[];
 
   if (d.contexto && pareceTerSegredo(d.contexto)) throw new ErroDaFerramenta('tem_segredo', 'O contexto parece ter senha, token ou chave. Nada foi aberto.', null, false);
-  for (const t of [d.tema, d.pergunta, d.para_que ?? '', ...d.o_que_conta].filter(Boolean)) {
+  for (const t of [d.tema, d.pergunta, d.para_que ?? '', ...o_que_conta].filter(Boolean)) {
     if (pareceTerSegredo(t)) throw new ErroDaFerramenta('tem_segredo', 'O pedido parece ter senha, token ou chave. Nada foi aberto.', null, false);
     const motivo = perguntaProibida(t);
     if (motivo) {
@@ -605,7 +636,7 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
   // 2.49.1: autoria de peça da agência não se pergunta ao cliente (muitas são feitas com IA ou banco de imagens).
   let pecaDaAgencia = 0;
   try {
-    pecaDaAgencia = probabilidadeNoul((await porta.jev({ pedido: { tema: d.tema, pergunta: d.pergunta, pontos: d.o_que_conta } }, perguntaSobrePecaDaAgencia())).answers.peca_da_agencia) ?? 0;
+    pecaDaAgencia = probabilidadeNoul((await porta.jev({ pedido: { tema: d.tema, pergunta: d.pergunta, pontos: o_que_conta } }, perguntaSobrePecaDaAgencia())).answers.peca_da_agencia) ?? 0;
   } catch {
     await porta.evento(null, 'peca_da_agencia_sem_jev', { tema: d.tema });
   }
@@ -621,7 +652,7 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
 
   const a = await porta.criarAssunto({
     client_id: d.client_id, group_id: grupo.group_id, grupo_nome: grupo.rotulo, tema: d.tema, pergunta: d.pergunta, para_que: d.para_que ?? null, contexto: d.contexto ?? null,
-    marcar_numero: pessoa.numero, marcar_nome: pessoa.nome, marcar_numeros: escolhidas.map((p) => p.numero), marcar_nomes: escolhidas.map((p) => p.nome ?? ''), o_que_conta: d.o_que_conta,
+    marcar_numero: pessoa.numero, marcar_nome: pessoa.nome, marcar_numeros: escolhidas.map((p) => p.numero), marcar_nomes: escolhidas.map((p) => p.nome ?? ''), o_que_conta,
     pode_perguntar_de_volta: d.pode_perguntar_de_volta ?? true, prazo_horas: d.prazo_horas ?? 24,
     pedido_por: eu.slug, responder_para: responder, idempotency_key: d.idempotency_key,
   });
@@ -638,6 +669,54 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
   };
 }
 
+/**
+ * 2.55.0 (Almir, 04/12): modo opcional "continuar". Um agente da casa (Fred, Atlas pelo Fred, Jori, Hermes...) repassa
+ * um pedido do dono e o assistente continua a conversa no grupo sem esperar o cliente: lê as últimas mensagens, manda
+ * só o que falta, no tom da conversa, e só marca alguém se o pedido trouxer "marcar". Com "integral", o conteúdo sai
+ * como está (falas e passo a passo), só dividido em partes legíveis. Não passa pela fila do grupo nem pela semana
+ * (não é pergunta); as travas de sempre valem (sem segredo, cobrança, contrato, link ou termo interno).
+ */
+async function pedirContinuacao(d: PedidoValido, por: string, ctx: AuthContext, porta: PortaDoIntermediador) {
+  for (const t of [d.tema, d.pergunta, d.contexto ?? '', d.integral ?? '', d.quem_pediu ?? '', d.a_pedido_do_dono ?? '']) {
+    if (t && pareceTerSegredo(t)) throw new ErroDaFerramenta('tem_segredo', 'O pedido parece ter senha, token ou chave. Nada foi aberto.', null, false);
+  }
+  const dica: Record<string, string> = {
+    termo_interno: 'O que sai no grupo não cita agente, ferramenta ou termo interno.',
+    assunto_do_almir: 'Cobrança, contrato, desconto e orçamento são com o Almir: use aceleriq_marcar_precisa_de_voce.',
+    link: 'Sem link; descreva a peça pelo nome.',
+  };
+  const conferir: [string, string[]][] = [[d.tema, ['assunto_do_almir', 'link']], [d.pergunta, ['assunto_do_almir', 'link']], [d.integral ?? '', ['termo_interno', 'assunto_do_almir', 'link']]];
+  for (const [t, barra] of conferir) {
+    const motivo = t ? perguntaProibida(t) : null;
+    if (motivo && barra.includes(motivo)) throw new ErroDaFerramenta(`pedido_recusado_${motivo}`, `Isto não pode sair no grupo assim (${motivo}).`, dica[motivo] ?? null, false);
+  }
+  const responder = (d.responder_para ?? por).trim().toLowerCase();
+  if (!(await porta.operadorExiste(responder))) throw new ErroDaFerramenta('nao_encontrado', `"${responder}" não está no cadastro de agentes.`, 'Confira em aceleriq_escritorio_diretorio.', false);
+  const grupo = await porta.grupoDoCliente(d.client_id);
+  if (!grupo) throw new ErroDaFerramenta('sem_grupo', 'Este cliente não tem grupo de WhatsApp lido pela Aceleriq.', 'O intermediador só fala em grupo que o leitor dos grupos já lê.', false);
+  const pessoas = await porta.pessoasDoGrupo(d.client_id);
+  const escolhidas = escolherPessoas(pessoas, d.marcar);
+  if (!escolhidas[0]) {
+    throw new ErroDaFerramenta('sem_pessoa', d.marcar ? `Ninguém do cliente chamado "${d.marcar}" falou no grupo nos últimos 60 dias.` : 'Ninguém do cliente falou no grupo nos últimos 60 dias.', 'Sem conversa recente não há o que continuar.', false);
+  }
+  const origem: Origem = { quem_pediu: d.quem_pediu ?? por, a_pedido_do_dono: d.a_pedido_do_dono ?? null };
+  const a = await porta.criarAssunto({
+    client_id: d.client_id, group_id: grupo.group_id, grupo_nome: grupo.rotulo, tema: d.tema, pergunta: d.pergunta, para_que: d.para_que ?? null, contexto: d.contexto ?? null,
+    marcar_numero: escolhidas[0].numero, marcar_nome: escolhidas[0].nome, marcar_numeros: escolhidas.map((p) => p.numero), marcar_nomes: escolhidas.map((p) => p.nome ?? ''),
+    o_que_conta: d.o_que_conta ?? [d.pergunta.slice(0, 120)], pode_perguntar_de_volta: false, prazo_horas: d.prazo_horas ?? 24,
+    pedido_por: por, responder_para: responder, idempotency_key: d.idempotency_key,
+    modo: 'continuar', integral: d.integral ?? null, mencionar: !!d.marcar, origem,
+  });
+  await porta.evento(a.id, 'pedido', { por, modo: 'continuar', integral: !!d.integral, origem });
+  if (ctx.resultRefHolder) ctx.resultRefHolder.value = `intermediador_assuntos:${a.id}`;
+  return {
+    ok: true,
+    ...mostrarAssunto(a),
+    como_acompanhar: 'Quando sair no WhatsApp, a confirmação (com os ids das mensagens) chega na sua caixa do Escritório. O estado a qualquer hora: aceleriq_intermediador_estado.',
+    quando: 'Na próxima rodada (cerca de 1 min), das 8h às 21h, sem esperar o cliente nem a fila do grupo.',
+  };
+}
+
 const RESPONDIDOS = ['respondido', 'respondido_em_parte'];
 
 /**
@@ -645,14 +724,14 @@ const RESPONDIDOS = ['respondido', 'respondido_em_parte'];
  * recebe a resposta guardada e nada vai ao cliente. Aberto ou na fila: junta ao que existe. Já perguntado e sem
  * resposta (vencido, com o Almir): não pergunta de novo. Jev fora do ar: abre normalmente (o resto das travas segue).
  */
-async function mesmoAssuntoDaSemana(porta: PortaDoIntermediador, d: z.infer<typeof pedirSchema>, por: string) {
+async function mesmoAssuntoDaSemana(porta: PortaDoIntermediador, d: PedidoValido, por: string) {
   const desde = porta.agora() - JANELA_DA_SEMANA_MS;
   const recentes = (await porta.assuntos({ client_id: d.client_id, desde: iso(desde), limite: 200 }))
-    .filter((x) => x.estado !== 'cancelado' && x.estado !== 'previa' && Date.parse(x.criado_em) >= desde);
+    .filter((x) => x.estado !== 'cancelado' && x.estado !== 'previa' && x.modo !== 'continuar' && Date.parse(x.criado_em) >= desde);
   if (!recentes.length) return null;
   let igual: Assunto | null;
   try {
-    const { state, questions } = perguntasDoMesmoAssunto({ tema: d.tema, pergunta: d.pergunta, o_que_conta: d.o_que_conta }, recentes);
+    const { state, questions } = perguntasDoMesmoAssunto({ tema: d.tema, pergunta: d.pergunta, o_que_conta: d.o_que_conta ?? [] }, recentes);
     igual = lerMesmoAssunto(await porta.jev(state, questions), recentes);
   } catch {
     await porta.evento(null, 'semana_sem_jev', { por, tema: d.tema });
@@ -665,7 +744,7 @@ async function mesmoAssuntoDaSemana(porta: PortaDoIntermediador, d: z.infer<type
     return { ok: true, ja_respondido_na_semana: true, ...mostrarAssunto(a), aviso: `O cliente já respondeu isto em ${String(a.fechado_em ?? '').slice(0, 10)}; nada foi perguntado de novo. O que ele disse está em "resposta".` };
   }
   if (a.estado === 'na_fila') {
-    const pontos = [...new Set([...a.o_que_conta, ...d.o_que_conta])].slice(0, 4);
+    const pontos = [...new Set([...a.o_que_conta, ...(d.o_que_conta ?? [])])].slice(0, 4);
     const contexto = [a.contexto, d.contexto].filter(Boolean).join('\n').slice(0, 1000) || null;
     a = (await porta.atualizarAssunto(a.id, { o_que_conta: pontos, contexto }, ['na_fila'])) ?? a;
   }
@@ -855,11 +934,11 @@ async function avisarDono(porta: PortaDoIntermediador, a: Assunto, motivo: strin
   await porta.criarEnvio({ assunto_id: a.id, tipo: 'aviso_dono', destino: 'dono', texto, texto_previa: texto, mencoes: [] });
 }
 
-async function finalizar(porta: PortaDoIntermediador, a: Assunto, estado: string, n: Notas | null, motivo: string | null) {
+async function finalizar(porta: PortaDoIntermediador, a: Assunto, estado: string, n: Notas | null, motivo: string | null, extra?: Record<string, unknown>) {
   const agora = iso(porta.agora());
   const base = { ...a, estado, motivo };
-  const resposta = respostaEstruturada(base, n, estado);
-  const fechado = await porta.atualizarAssunto(a.id, { estado, motivo, resposta, fechado_em: agora }, ['na_fila', ...ESTADOS_ABERTOS]);
+  const resposta = { ...respostaEstruturada(base, n, estado), ...(extra ?? {}) };
+  const fechado = await porta.atualizarAssunto(a.id, { estado, motivo, resposta, fechado_em: agora }, ['na_fila', ...ESTADOS_ABERTOS, 'entregando']);
   if (!fechado) return null;
   const msg = await porta.devolver(fechado, textoDaDevolucao(fechado, resposta));
   await porta.atualizarAssunto(a.id, { devolvido_em: agora });
@@ -1417,6 +1496,72 @@ export async function registrarResultados(porta: PortaDoIntermediador): Promise<
   return feitas;
 }
 
+/** 2.55.0: as continuações na fila saem agora (8h às 21h), cada uma uma vez. */
+export async function cuidarDasContinuacoes(porta: PortaDoIntermediador): Promise<string[]> {
+  const feito: string[] = [];
+  const agora = porta.agora();
+  for (const a of (await porta.assuntos({ estados: ['na_fila'] })).filter((x) => x.modo === 'continuar')) {
+    if (agora - Date.parse(a.criado_em) > (a.prazo_horas + 48) * 3_600_000) {
+      await finalizar(porta, a, 'vencido', null, 'ficou fora do horário sem sair');
+      feito.push('continuacao_vencida');
+      continue;
+    }
+    if (!emHorario('continuacao', agora)) { feito.push('continuacao_fora_do_horario'); continue; }
+    const segurado = await porta.ultimoEvento(a.id, 'texto_segurado');
+    if (segurado && agora - Date.parse(segurado) < 15 * 60_000) continue;
+    feito.push(await continuarConversa(porta, a));
+  }
+  return feito;
+}
+
+/** Lê o grupo, separa o que falta e deixa os envios prontos para o VPS (sem marcar ninguém, salvo pedido). */
+export async function continuarConversa(porta: PortaDoIntermediador, a: Assunto): Promise<string> {
+  const agora = porta.agora();
+  const noGrupo = (await porta.mensagens(a.group_id, iso(agora - 2 * 86_400_000))).map(conteudoDe);
+  let blocos: string[];
+  if (a.integral) {
+    const partes = partesDoIntegral(a.integral);
+    const faltam = partes.filter((p) => !jaSaiu(p, noGrupo));
+    await porta.evento(a.id, 'integral_dividido', { partes: partes.length, ja_saiu: partes.length - faltam.length });
+    if (!faltam.length) {
+      await finalizar(porta, a, 'entregue', null, 'tudo já estava na conversa do grupo; nada repetido');
+      return 'continuacao_ja_estava';
+    }
+    if (a.mencionar) faltam[0] = `${MARCA} ${faltam[0]}`;
+    blocos = blocosDeEnvio(faltam);
+  } else {
+    const escrito = await escreverTexto(porta, a, 'continuacao');
+    if ('motivo' in escrito) {
+      await porta.evento(a.id, escrito.pendente ? 'texto_aguardando_reserva' : 'texto_segurado', { tipo: 'continuacao', motivo: escrito.motivo });
+      return 'continuacao_segurada';
+    }
+    blocos = [a.mencionar ? `${MARCA} ${escrito.texto}` : escrito.texto];
+  }
+  const aberto = await porta.atualizarAssunto(a.id, { estado: 'entregando', perguntado_em: iso(agora) }, ['na_fila']);
+  if (!aberto) return 'continuacao_ja_em_curso';
+  const marcados = marcadosDe(a);
+  let criados = 0;
+  for (const b of blocos) {
+    const t = comPessoa(b, marcados.map((p) => p.numero), marcados.map((p) => p.nome));
+    if (await porta.criarEnvio({ assunto_id: a.id, tipo: 'continuacao', destino: 'grupo', texto: t.texto, texto_previa: t.texto_previa, mencoes: t.mencoes })) criados++;
+  }
+  await porta.atualizarAssunto(a.id, { envios_ao_cliente: a.envios_ao_cliente + criados });
+  await porta.evento(a.id, 'continuacao', { envios: criados, integral: !!a.integral, mencionar: !!a.mencionar });
+  return 'continuacao';
+}
+
+/** Quando todos os envios da continuação voltaram do VPS: fecha e devolve com os ids das mensagens. */
+async function fecharContinuacao(porta: PortaDoIntermediador, a: Assunto): Promise<{ ok: boolean; estado: string; repetido?: undefined; aviso?: undefined; message_ids?: string[] }> {
+  const todos = (await porta.envios({ assunto_id: a.id })).filter((x) => x.tipo === 'continuacao');
+  if (todos.some((x) => x.estado === 'pendente')) return { ok: true, estado: a.estado };
+  const message_ids = todos.flatMap((x) => x.message_ids?.length ? x.message_ids : x.message_id ? [x.message_id] : []);
+  const incerto = todos.some((x) => x.estado === 'incerto');
+  const estado = incerto ? 'precisa_do_almir' : todos.length && todos.every((x) => x.estado === 'previa') ? 'previa' : 'entregue';
+  if (incerto) await avisarDono(porta, a, 'A ponte não confirmou se parte da continuação saiu no grupo. Não repeti para não duplicar: confira no WhatsApp.');
+  await finalizar(porta, a, estado, null, incerto ? 'envio incerto' : null, { message_ids, mensagens: message_ids.length });
+  return { ok: true, estado, message_ids };
+}
+
 export async function intermediadorRodada(input: unknown, ctx: AuthContext, porta: PortaDoIntermediador = portaDoBanco()) {
   const p = rodadaSchema.safeParse(input ?? {});
   if (!p.success) throw erroDeEntrada(p.error);
@@ -1434,6 +1579,9 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
   // 1b) 2.49: assunto de resultado que fechou vira memória da semana (cérebro do cliente e agente que pede).
   for (const k of await registrarResultados(porta)) conta(k);
 
+  // 1c) 2.55.0: continuação pedida pelo dono (modo opcional): sai sem esperar o cliente nem a fila do grupo.
+  for (const k of await cuidarDasContinuacoes(porta)) conta(k);
+
   // 2) Fila: abre o próximo de cada grupo livre.
   const abertos = await porta.assuntos({ estados: ESTADOS_ABERTOS });
   const ocupados = new Set(abertos.map((a) => a.group_id));
@@ -1442,6 +1590,7 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
   const doDia = (await porta.assuntos({ estados: ['perguntando', 'esperando', 'lembrado', 'respondido', 'respondido_em_parte', 'vencido', 'precisa_do_almir', 'previa'], limite: 500 }))
     .filter((a) => a.perguntado_em && new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(a.perguntado_em)) === hojeSP);
   for (const a of fila) {
+    if (a.modo === 'continuar') continue;
     // Pedido que nunca saiu da fila também vence (fila parada não pode virar promessa eterna).
     if (agora - Date.parse(a.criado_em) > (a.prazo_horas + 48) * 3_600_000) {
       await finalizar(porta, a, 'vencido', null, 'ficou na fila sem horário livre no grupo');
@@ -1541,6 +1690,7 @@ export async function intermediadorEnvioFeito(input: unknown, ctx: AuthContext, 
   const a = await porta.assunto(e.assunto_id);
   if (!a) return { ok: true };
   await porta.evento(a.id, `envio_${d.resultado}`, { tipo: e.tipo, message_id: d.message_id ?? null });
+  if (e.tipo === 'continuacao') return await fecharContinuacao(porta, a);
   if (e.tipo !== 'pergunta' || e.destino !== 'grupo') return { ok: true, estado: a.estado };
 
   if (d.resultado === 'enviado') {
@@ -1614,13 +1764,13 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
     name: 'aceleriq_intermediador_pedir',
     title: 'Intermediador: perguntar ao cliente no grupo',
     description:
-      'Pede ao Intermediador dos grupos que pergunte algo ao cliente no grupo de WhatsApp dele, marcando a pessoa. A mensagem é escrita na hora, no contexto do cliente e da conversa do grupo, e conferida pelo Jev antes de sair. Ele escuta só a resposta daquele tema (texto, áudio transcrito ou imagem descrita), faz no máximo uma pergunta de volta, agradece e devolve a resposta estruturada na sua caixa do Escritório. Um assunto por grupo de cada vez (os outros esperam na fila); pergunta nova só em dia útil, 8h às 19h; prazo padrão 24 h, com um lembrete. A pergunta é o que o time precisa saber (o assistente reescreve com naturalidade): sem termo interno, sem cobrança, desconto ou contrato (isso é com o Almir), sem link nem travessão. o_que_conta lista os pontos que, respondidos, encerram o assunto. Não promete preço, prazo nem desconto. Repetir com a mesma idempotency_key não abre outro. Não repete na semana: se o mesmo assunto foi pedido ao cliente nos últimos 7 dias (o Jev compara o sentido, não o texto), volta ja_respondido_na_semana com a resposta guardada, juntado (pedido aberto ou na fila; seus pontos entram nele) ou ja_perguntado_na_semana (sem resposta; não pergunta de novo). Traz ultimo_resultado_do_cliente quando o cliente já contou o resultado de uma semana.',
+      'Pede ao Intermediador dos grupos que pergunte algo ao cliente no grupo de WhatsApp dele, marcando a pessoa. A mensagem é escrita na hora, no contexto do cliente e da conversa do grupo, e conferida pelo Jev antes de sair. Ele escuta só a resposta daquele tema (texto, áudio transcrito ou imagem descrita), faz no máximo uma pergunta de volta, agradece e devolve a resposta estruturada na sua caixa do Escritório. Um assunto por grupo de cada vez (os outros esperam na fila); pergunta nova só em dia útil, 8h às 19h; prazo padrão 24 h, com um lembrete. A pergunta é o que o time precisa saber (o assistente reescreve com naturalidade): sem termo interno, sem cobrança, desconto ou contrato (isso é com o Almir), sem link nem travessão. o_que_conta lista os pontos que, respondidos, encerram o assunto. Não promete preço, prazo nem desconto. Repetir com a mesma idempotency_key não abre outro. Não repete na semana: se o mesmo assunto foi pedido ao cliente nos últimos 7 dias (o Jev compara o sentido, não o texto), volta ja_respondido_na_semana com a resposta guardada, juntado (pedido aberto ou na fila; seus pontos entram nele) ou ja_perguntado_na_semana (sem resposta; não pergunta de novo). Traz ultimo_resultado_do_cliente quando o cliente já contou o resultado de uma semana. Modo opcional (2.55.0): modo "continuar", só a pedido do dono, continua a conversa sem esperar o cliente e sem marcar ninguém (a não ser que venha marcar); com integral, o conteúdo sai completo, só dividido em partes. A confirmação volta com os ids das mensagens.',
     scopes: ['aceleriq:write'],
     annotations: ESCRITA,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['client_id', 'tema', 'pergunta', 'o_que_conta', 'idempotency_key'],
+      required: ['client_id', 'tema', 'pergunta', 'idempotency_key'],
       properties: {
         operator: OPERATOR,
         client_id: { type: 'string', format: 'uuid', description: 'O cliente (precisa ter grupo lido pela Aceleriq).' },
@@ -1629,7 +1779,11 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
         contexto: { type: 'string', minLength: 3, maxLength: 1000, description: 'Opcional: o que você já sabe do assunto e do cliente que ajuda a perguntar direito (o assistente usa para não perguntar o óbvio e para responder dúvidas do cliente). Sem segredo.' },
         para_que: { type: 'string', minLength: 3, maxLength: 160, description: 'Opcional: para que o time precisa disso, ex.: "para o post de fim de ano". Entra em poucas palavras na mensagem.' },
         marcar: { type: 'string', maxLength: 80, description: 'Quem marcar: o primeiro nome da pessoa do cliente a quem o assunto se refere, "dono" (quem mais fala) ou "todos". Sem nada: a pessoa que responde quase sempre ou, se não houver uma, todos do cliente.' },
-        o_que_conta: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'string', minLength: 2, maxLength: 120 }, description: 'Os pontos que precisam vir na resposta, ex.: ["abre ou não dia 24", "horário"].' },
+        o_que_conta: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'string', minLength: 2, maxLength: 120 }, description: 'Obrigatório no modo de sempre (perguntar): os pontos que precisam vir na resposta, ex.: ["abre ou não dia 24", "horário"].' },
+        modo: { type: 'string', enum: ['perguntar', 'continuar'], description: 'Opcional. Padrão "perguntar" (o fluxo de sempre). "continuar": só quando o dono pediu (você repassa): continua a conversa no grupo sem esperar o cliente, lendo as últimas mensagens e mandando só o que falta, no tom da conversa; não marca ninguém a não ser que venha "marcar". "pergunta" diz o que falta dizer. Sai na próxima rodada, 8h às 21h, sem fila. Nada de preço, prazo ou promessa.' },
+        integral: { type: 'string', minLength: 3, maxLength: 6000, description: 'Só com modo "continuar": conteúdo que o dono pediu completo (ex.: roteiro com falas e passo a passo). Sai como está, sem resumir, só dividido em partes legíveis; o que já saiu igual no grupo não se repete.' },
+        quem_pediu: { type: 'string', minLength: 2, maxLength: 120, description: 'Opcional: quem pediu de verdade, quando você repassa, ex.: "Atlas, via Fred, a pedido do Almir". Fica no registro.' },
+        a_pedido_do_dono: { type: 'string', minLength: 3, maxLength: 600, description: 'Opcional (use no modo continuar): o pedido do dono, com as palavras dele. Fica no registro.' },
         pode_perguntar_de_volta: { type: 'boolean', description: 'Padrão true: se faltar um ponto, pergunta só ele, uma vez.' },
         prazo_horas: { type: 'integer', minimum: 2, maximum: 72, description: 'Padrão 24. Lembrete na metade; vencido avisa o Almir.' },
         responder_para: { type: 'string', maxLength: 40, description: 'Slug de quem recebe a resposta (padrão: você).' },

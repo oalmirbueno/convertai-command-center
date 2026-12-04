@@ -14,7 +14,7 @@ import { pareceTerSegredo } from './escritorio-regras.ts';
 
 /** O escritor põe este marcador onde vai a menção; o código troca por @numero (grupo) ou @Nome (prévia). */
 export const MARCA = '@{pessoa}';
-export type TipoDeTexto = 'pergunta' | 'de_volta' | 'lembrete' | 'fechamento' | 'humano' | 'quem_e' | 'mencao' | 'resposta' | 'confirmando';
+export type TipoDeTexto = 'pergunta' | 'de_volta' | 'lembrete' | 'fechamento' | 'humano' | 'quem_e' | 'mencao' | 'resposta' | 'confirmando' | 'continuacao';
 // Só abre e lembra marcando; no meio da conversa ninguém é marcado de novo (pedido do Almir, 25/11).
 export const COM_MENCAO: ReadonlySet<TipoDeTexto> = new Set(['pergunta', 'lembrete']);
 
@@ -62,6 +62,8 @@ const O_QUE_ESCREVER: Record<TipoDeTexto, string> = {
   resposta: 'O cliente perguntou algo a você sobre este assunto. Responda curto, usando só a conversa e o contexto do cliente, e se fizer sentido retome o ponto que ainda falta. Se não der para responder sem inventar, responda exatamente [ALMIR] e nada mais.',
   confirmando: 'O cliente perguntou algo do assunto que você precisa confirmar com o time antes de responder. Diga, curto e natural, que vai confirmar e já volta com a resposta. Não responda a dúvida, não chute, não diga horário nem quem vai confirmar.',
   mencao: 'Alguém marcou você no grupo. Responda à pessoa que marcou, no contexto da conversa, fazendo o que a tarefa abaixo pede.',
+  // 2.55.0: modo opcional "continuar" (pedido do dono repassado por um agente): segue a conversa sem esperar o cliente.
+  continuacao: 'O time pediu para continuar esta conversa agora, sem esperar o cliente responder. Leia as últimas mensagens do grupo e mande só o que ainda falta dizer do que o time pediu (o que já saiu no grupo não se repete), no mesmo tom da conversa, como quem completa o que acabou de falar. Não cumprimente de novo, não marque nem chame ninguém pelo nome, não faça pergunta se o pedido não pedir uma.',
   quem_e: 'A pessoa perguntou quem está falando. Diga, curto e simpático, que é o assistente da Aceleriq que ajuda o time a organizar essas confirmações e que o Almir está no grupo também. Não diga que é uma pessoa e não use a palavra robô.',
 };
 
@@ -242,9 +244,16 @@ export function perguntasDoTexto(tipo: TipoDeTexto, itens: string[], falta?: str
       instructions: 'As mensagens em "mensagens_em_sequencia" (mandadas uma atrás da outra, como gente faz no WhatsApp) soam como uma pessoa da agência falando naturalmente com o cliente, em continuidade com a conversa recente (não parecem texto pronto, formulário ou robô)? Mensagens curtas em sequência e até 3 itens curtos com "•" são normais no WhatsApp; parágrafo longo com várias perguntas não é.',
     },
   };
-  const pontos = tipo === 'pergunta' ? itens : tipo === 'de_volta' && falta ? [falta] : [];
+  if (tipo === 'continuacao') {
+    q.promete = {
+      type: 'noul',
+      instructions: 'A mensagem em "mensagem" promete ao cliente preço, valor, prazo, desconto ou resultado, ou afirma algo que não está em "contexto", na conversa nem em "pedido"? O que está em "pedido" é o que o time pediu para dizer: repetir isso não conta.',
+      criteria: { true: 'Promete preço, prazo, desconto ou resultado, ou inventa fato', false: 'Só diz o que o time pediu, sem prometer nem inventar' },
+    };
+  }
+  const pontos = tipo === 'pergunta' || tipo === 'continuacao' ? itens : tipo === 'de_volta' && falta ? [falta] : [];
   pontos.forEach((item, i) => {
-    q[`cobre_${i}`] = { type: 'noul', instructions: { pergunta: 'A mensagem pede claramente este ponto à pessoa?', ponto: item } };
+    q[`cobre_${i}`] = { type: 'noul', instructions: { pergunta: tipo === 'continuacao' ? 'A mensagem diz ao cliente o que este ponto pede?' : 'A mensagem pede claramente este ponto à pessoa?', ponto: item } };
   });
   return q;
 }
