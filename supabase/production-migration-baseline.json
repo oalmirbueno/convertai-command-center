@@ -3497,6 +3497,14 @@
       "remote_name": "agenda_respeita_aprovacao_dispensada",
       "remote_statements_sha256": "ca5d12cc9bd8aa9babace5c95fdaea50884da23fca697af58aa82cb6100f82c7",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261204155200",
+      "path": "supabase/migrations/20261204155200_mesa_cliente_drive.sql",
+      "local_sha256": "1d246e2fe70eb768293e12053bd46e4abbf86e5127654c67db182e0adfc1fe9e",
+      "remote_name": "mesa_cliente_drive",
+      "remote_statements_sha256": "a21d6b6a4a4456a0ba9acd5034252f2998ca48c1a184f2c4adc6fac4640d9f1b",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
