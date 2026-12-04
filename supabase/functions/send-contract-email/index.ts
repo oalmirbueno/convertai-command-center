@@ -127,50 +127,50 @@ Deno.serve(async (req) => {
   <meta name="supported-color-schemes" content="light only">
   <title>Contrato para assinatura</title>
 </head>
-<body style="margin:0;padding:32px 16px;background-color:#F4F4F4;font-family:Outfit,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+<body style="margin:0;padding:32px 16px;background-color:#EBECEE;font-family:Outfit,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
   <div style="max-width:600px;margin:0 auto;">
-    <div style="background-color:#0D0D0D;padding:28px 32px;border-radius:16px 16px 0 0;border-bottom:2px solid #00FF66;text-align:left;">
+    <div style="background-color:#111111;padding:28px 32px;border-radius:16px 16px 0 0;border-bottom:2px solid #C4FF41;text-align:left;">
       <img src="${EMAIL_LOGO_URL}" alt="AcelerIQ" width="140" style="display:block;height:auto;" />
     </div>
-    <div style="background-color:#ffffff;border-radius:0 0 16px 16px;padding:40px 36px;border:1px solid #ECECEC;border-top:none;box-shadow:0 1px 2px rgba(0,0,0,0.04);">
-      <h1 style="font-size:26px;font-weight:700;color:#0D0D0D;margin:0 0 18px;line-height:1.25;letter-spacing:-0.01em;">
+    <div style="background-color:#ffffff;border-radius:0 0 16px 16px;padding:40px 36px;border:1px solid #E3E4E7;border-top:none;box-shadow:0 1px 2px rgba(0,0,0,0.04);">
+      <h1 style="font-size:26px;font-weight:700;color:#111111;margin:0 0 18px;line-height:1.25;letter-spacing:-0.01em;">
         Olá, ${safeFullName} 👋
       </h1>
-      <p style="font-size:15px;color:#3a3a3a;line-height:1.65;margin:0 0 22px;">
-        Você recebeu um contrato para assinatura digital${safeSignerName ? `, já assinado por <strong style="color:#0D0D0D;">${safeSignerName}</strong>` : ""}.
+      <p style="font-size:15px;color:#3A3C40;line-height:1.65;margin:0 0 22px;">
+        Você recebeu um contrato para assinatura digital${safeSignerName ? `, já assinado por <strong style="color:#111111;">${safeSignerName}</strong>` : ""}.
       </p>
-      <div style="margin:0 0 28px;padding:18px 20px;background-color:#F7F7F7;border-left:3px solid #00FF66;border-radius:8px;">
-        <div style="font-size:11px;color:#8a8a8a;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px;font-weight:600;">Contrato</div>
-        <div style="font-size:16px;color:#0D0D0D;font-weight:600;">${safeTitle}</div>
-        ${safeHash ? `<div style="font-size:12px;color:#6b6b6b;margin-top:6px;">Código do documento: ${safeHash}</div>` : ""}
+      <div style="margin:0 0 28px;padding:18px 20px;background-color:#F3F4F5;border-left:3px solid #C4FF41;border-radius:8px;">
+        <div style="font-size:11px;color:#5F6369;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px;font-weight:600;">Contrato</div>
+        <div style="font-size:16px;color:#111111;font-weight:600;">${safeTitle}</div>
+        ${safeHash ? `<div style="font-size:12px;color:#5F6369;margin-top:6px;">Código do documento: ${safeHash}</div>` : ""}
       </div>
-      <p style="font-size:15px;color:#3a3a3a;line-height:1.65;margin:0 0 28px;">
+      <p style="font-size:15px;color:#3A3C40;line-height:1.65;margin:0 0 28px;">
         Para assinar, basta clicar no botão abaixo. Você será direcionado ao portal AcelerIQ, onde poderá ler o documento na íntegra e assiná-lo de forma segura.
       </p>
       <div style="text-align:center;margin:0 0 28px;">
-        <a href="${signUrl}" style="background-color:#0D0D0D;color:#00FF66;font-size:14px;font-weight:700;border-radius:10px;padding:14px 28px;text-decoration:none;display:inline-block;letter-spacing:0.02em;">
+        <a href="${signUrl}" style="background-color:#C4FF41;color:#111111;font-size:14px;font-weight:700;border-radius:10px;padding:14px 28px;text-decoration:none;display:inline-block;letter-spacing:0.02em;">
           Assinar contrato →
         </a>
       </div>
-      <p style="font-size:13px;color:#8a8a8a;margin:28px 0 0;line-height:1.6;">
+      <p style="font-size:13px;color:#5F6369;margin:28px 0 0;line-height:1.6;">
         Ou copie e cole este link no navegador:<br>
-        <span style="color:#3a3a3a;word-break:break-all;">${signUrl}</span>
+        <span style="color:#3A3C40;word-break:break-all;">${signUrl}</span>
       </p>
     </div>
     <div style="padding:24px 8px 8px;text-align:left;">
-      <hr style="border:none;border-top:1px solid #E5E5E5;margin:0 0 20px;" />
-      <div style="font-size:12px;font-weight:700;letter-spacing:0.22em;color:#0D0D0D;margin:0 0 6px;">
-        ACELER<span style="color:#00B84A;">IQ</span>
+      <hr style="border:none;border-top:1px solid #DEE0E3;margin:0 0 20px;" />
+      <div style="font-size:12px;font-weight:700;letter-spacing:0.22em;color:#111111;margin:0 0 6px;">
+        ACELER<span style="color:#05291C;">IQ</span>
       </div>
-      <div style="font-size:12px;color:#6b6b6b;margin:0 0 10px;line-height:1.5;">
+      <div style="font-size:12px;color:#5F6369;margin:0 0 10px;line-height:1.5;">
         Performance OS para times que entregam.
       </div>
-      <div style="font-size:12px;color:#6b6b6b;margin:0 0 8px;">
-        <a href="${PORTAL_URL}" style="color:#0D0D0D;text-decoration:none;">${PORTAL_HOST}</a>
+      <div style="font-size:12px;color:#5F6369;margin:0 0 8px;">
+        <a href="${PORTAL_URL}" style="color:#111111;text-decoration:none;">${PORTAL_HOST}</a>
         ·
-        <a href="mailto:contato@aceleriq.com" style="color:#0D0D0D;text-decoration:none;">contato@aceleriq.com</a>
+        <a href="mailto:contato@aceleriq.com" style="color:#111111;text-decoration:none;">contato@aceleriq.com</a>
       </div>
-      <div style="font-size:11px;color:#9a9a9a;margin:8px 0 0;">
+      <div style="font-size:11px;color:#5F6369;margin:8px 0 0;">
         © ${year} AcelerIQ. Todos os direitos reservados.
       </div>
     </div>

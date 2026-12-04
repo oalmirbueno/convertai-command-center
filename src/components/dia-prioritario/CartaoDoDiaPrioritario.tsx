@@ -60,7 +60,7 @@ export default function CartaoDoDiaPrioritario({ clientId, recorrente, agora, co
         data-dia-prioritario={dia ? String(dia) : "sem-dia"}
         data-hoje={hoje ? "sim" : undefined}
         data-compacto=""
-        className={juntar("flex min-w-0 items-center rounded-lg px-4 py-3", hoje ? "ds-accent" : "bg-accent-soft")}
+        className={juntar("flex min-w-0 items-center rounded-lg px-4 py-3", hoje ? "ds-accent" : "ring-1 ring-inset ring-border bg-card")}
       >
         <span className={juntar("mr-3 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full", hoje ? "bg-foreground/10 text-foreground" : "bg-accent-solid text-on-accent")}><CalendarHeart className="h-4 w-4" aria-hidden="true" /></span>
         <p className="min-w-0 flex-1 text-[13px] leading-5 text-foreground">
@@ -88,7 +88,8 @@ export default function CartaoDoDiaPrioritario({ clientId, recorrente, agora, co
       className={juntar(
         // Rodada ousada (15/11/2026): no próprio dia o cartão vira o destaque sólido na cor da marca.
         "min-w-0 rounded-lg px-5 py-5 transition-colors sm:px-6 sm:py-6",
-        hoje ? "ds-accent" : "bg-accent-soft",
+        // Correção de 02/12 (faixa lima): fora do dia, superfície de cartão (era a menta larga); a lima fica no ícone.
+        hoje ? "ds-accent" : "ring-1 ring-inset ring-border bg-card",
       )}
     >
       <div className="flex min-w-0 items-start">

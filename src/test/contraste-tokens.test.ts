@@ -24,7 +24,7 @@ describe("contraste: a conta da WCAG", () => {
 
   it("lê os dois temas do index.css e o claro herda do escuro", () => {
     const { escuro, claro } = lerTokensDoCss(css);
-    expect(escuro["--background"]).toBe("240 4% 4.5%");
+    expect(escuro["--background"]).toBe("158 78% 5.5%");
     expect(claro["--card"]).toBe("0 0% 100%");
     expect(claro["--radius"]).toBe(escuro["--radius"]);
   });
@@ -38,21 +38,23 @@ describe("contraste dos tokens (60-30-10, WCAG 2.2 AA)", () => {
 
   it("botão e anel passam 3:1 contra o fundo e o cartão nos dois temas", () => {
     const graficos = linhas.filter((l) => l.grupo === "grafico");
-    expect(graficos.length).toBe(8);
+    expect(graficos.length).toBe(24);
     expect(graficos.filter((l) => !l.passa).map(fmt)).toEqual([]);
   });
 
-  it("o verde do claro fica em 145 80% 38% (decisão do Almir, 19/11 15h14): só os 6 pares de botão e anel são exceção, com piso", () => {
-    const { claro } = lerTokensDoCss(css);
-    expect(claro["--primary"]).toBe("145 80% 38%");
-    const excecoes = linhas.filter((l) => l.excecao);
-    expect(excecoes.map((l) => `${l.tema}|${l.par}`).sort()).toEqual([...EXCECOES_DO_DONO].sort());
-    for (const l of excecoes) {
-      expect(l.grupo === "grafico" || l.par.startsWith("verde: botão")).toBe(true);
-      expect(l.razao).toBeGreaterThanOrEqual(PISO_DA_EXCECAO);
-      expect(l.razao).toBeLessThan(l.minimo);
-    }
-    // O texto sobre o botão NÃO é exceção: passa 4,5:1.
+  // 19/11/2026 o Almir manteve 145 80% 38% como exceção (6 pares de botão e anel do claro). Em 02/12/2026 a
+  // paleta 2027 a substitui no preview (branch rebrand/cores-2027): ônix no claro passa 3:1 com folga. Se a
+  // paleta 2027 não for aprovada/publicada, a exceção volta (ver EXCECOES_DO_DONO).
+  it("paleta 2027: no claro o botão e o anel são ônix com texto lima, e não há exceção nenhuma", () => {
+    const { escuro, claro } = lerTokensDoCss(css);
+    expect(claro["--primary"]).toBe("0 0% 6.7%");
+    expect(claro["--primary-foreground"]).toBe("78.6 100% 62.7%");
+    expect(escuro["--primary"]).toBe("78.6 100% 62.7%");
+    expect(escuro["--primary-foreground"]).toBe("0 0% 6.7%");
+    expect([...EXCECOES_DO_DONO]).toEqual([]);
+    expect(PISO_DA_EXCECAO).toBeGreaterThan(0);
+    expect(linhas.filter((l) => l.excecao).map(fmt)).toEqual([]);
+    // O texto sobre o botão passa 4,5:1.
     const textoNoBotao = linhas.filter((l) => l.par === "primary-foreground / primary" || l.par === "verde: texto no botão");
     expect(textoNoBotao.length).toBeGreaterThan(0);
     for (const l of textoNoBotao) expect(l.razao).toBeGreaterThanOrEqual(4.5);
@@ -74,9 +76,21 @@ describe("contraste dos tokens (60-30-10, WCAG 2.2 AA)", () => {
     expect(SUPERFICIES_DO_TEMA.light).toEqual({ fundo: claro["--background"], cartao: claro["--card"] });
   });
 
-  it("um destaque só: no claro, o verde de preenchimento é o mesmo em botão, anel, menu e gráfico", () => {
-    const { claro } = lerTokensDoCss(css);
-    for (const t of ["--accent", "--ring", "--sidebar-primary", "--sidebar-ring", "--chart-1"]) expect(claro[t]).toBe(claro["--primary"]);
+  it("um destaque só: o preenchimento é o mesmo em botão, anel e menu (no escuro também no gráfico e no cartão sólido)", () => {
+    const { escuro, claro } = lerTokensDoCss(css);
+    for (const t of ["--ring", "--sidebar-primary", "--sidebar-ring"]) expect(claro[t]).toBe(claro["--primary"]);
+    for (const t of ["--ring", "--sidebar-primary", "--sidebar-ring", "--chart-1", "--accent-solid"]) expect(escuro[t]).toBe(escuro["--primary"]);
+    // Correção de 02/12 (faixa lima): --accent é hover/foco/seleção de item de menu, lista e command,
+    // então é superfície sutil e NÃO a lima: verde-profundo #164B38 no escuro, menta suave #F3FBE6 no claro.
+    expect(escuro["--accent"]).toBe("158 55% 19%");
+    expect(escuro["--accent"]).not.toBe(escuro["--primary"]);
+    expect(claro["--accent"]).toBe("82.9 72.4% 94.3%");
+    for (const tokens of [escuro, claro]) {
+      expect(razaoDeContraste(tokens["--accent-foreground"], tokens["--accent"])).toBeGreaterThanOrEqual(4.5);
+    }
+    // Paleta 2027 no claro: gráfico verde-profundo #05291C (a lima some no branco), cartão sólido lima.
+    expect(claro["--chart-1"]).toBe("158 78% 9%");
+    expect(claro["--accent-solid"]).toBe(escuro["--primary"]);
   });
 
   it("a cor da empresa troca também o cartão de destaque, com texto que lê", () => {
@@ -108,7 +122,7 @@ describe("contraste dos tokens (60-30-10, WCAG 2.2 AA)", () => {
     expect(SUPERFICIES_DA_TINTA.dark.poco).toBe(escuro["--card-ink-well"]);
     expect(SUPERFICIES_DA_TINTA.light.cartao).toBe(claro["--card-ink"]);
     expect(SUPERFICIES_DA_TINTA.light.poco).toBe(claro["--card-ink-well"]);
-    expect(css).toMatch(/\.light \.ds-ink \{[^}]*--primary-foreground: 150 30% 4%;/);
+    expect(css).toMatch(/\.light \.ds-ink \{[^}]*--primary-foreground: 0 0% 6.7%;/);
     expect(css).toMatch(/\.dark \.ds-ink,[^{]*\{[^}]*--primary-foreground: 0 0% 100%;/);
   });
 

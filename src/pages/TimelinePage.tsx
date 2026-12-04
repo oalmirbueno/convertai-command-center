@@ -87,7 +87,7 @@ const typeLabels: Record<string, string> = {
 const statusBadge: Record<string, string> = {
   active: "bg-muted text-success",
   planning: "bg-warning/10 text-warning",
-  review: "bg-accent/10 text-accent",
+  review: "bg-accent-soft text-primary",
   completed: "bg-muted text-muted-foreground",
 };
 

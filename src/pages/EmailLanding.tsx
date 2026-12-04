@@ -664,7 +664,7 @@ export default function EmailLanding() {
                     </p>
                     <p className="el-total-nota">
                       Você vê a mensalidade e a migração no pedido, antes de confirmar.{" "}
-                      <button type="button" onClick={() => void precos.refetch()} style={{ border: 0, background: "none", padding: 0, color: "#00ff6a", font: "inherit", cursor: "pointer", textDecoration: "underline" }}>
+                      <button type="button" onClick={() => void precos.refetch()} style={{ border: 0, background: "none", padding: 0, color: "#c4ff41", font: "inherit", cursor: "pointer", textDecoration: "underline" }}>
                         Tentar de novo
                       </button>
                     </p>
