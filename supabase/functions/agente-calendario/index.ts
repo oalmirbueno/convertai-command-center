@@ -156,7 +156,7 @@ import { conferirLegendasComJev } from "./modulos/legendas-com-jev.ts";
 import { lerConferencia, perguntasDaConferencia, type PecaParaConferir } from "./modulos/conferencia-da-campanha.ts";
 import { normalizarPadrao, type PadraoDaCampanha } from "../_shared/padrao-da-campanha.ts";
 import { blocoDoTomDaCampanha, nichoRegulado, ofertaInformada, tomDaCampanha } from "./modulos/tom-da-campanha.ts";
-import { blocoDoEsquema, esquemaDaCampanha } from "./modulos/esquemas-de-campanha.ts";
+import { blocoDoEsquema, esquemaDaCampanha, esquemaPorId } from "./modulos/esquemas-de-campanha.ts";
 // 22/10/2026: a linha do tempo da campanha (fases e datas em código; o modelo só escreve o conteúdo).
 import { blocoDaLinhaDoTempo, calcularLinhaDoTempo, faseDaEtapa, faseNaData, type LinhaDoTempo, normalizarLinhaDoTempo, vagasDasPecas, type VagaDaPeca } from "./modulos/linha-do-tempo.ts";
 import { type ConteudoDaPonta, conteudoDasPontas, ESQUEMA_DAS_PONTAS, itensDaReorganizacao, reorganizarPecas } from "./modulos/reorganizar-campanha.ts";
@@ -5548,7 +5548,9 @@ async function campanhaCriar(servico: SupabaseClient, chamador: Chamador, corpo:
   if (!pedidoTexto) throw new ErroHttp(400, "pedido_vazio", "Descreva a campanha (tema, ocasião, oferta).");
   // 22/10/2026: as fases e as datas saem da linha do tempo (código), pelo esquema da ocasião.
   const hypeDaLinha = corpo.hype && typeof corpo.hype === "object" ? String((corpo.hype as Record<string, unknown>).titulo ?? "") : "";
-  const esquemaDaLinha = esquemaDaCampanha(`${texto(corpo.nome, 120)} ${pedidoTexto} ${hypeDaLinha}`, tipoValido(corpo.tipo));
+  // 04/12/2026: a ocasião nomeada no título vale sobre a citada no pedido (Natal no título, Black no pedido: Natal).
+  // Sem ocasião no título (a rota MCP não manda nome), vale a declarada no começo do pedido ("Campanha de Natal ...").
+  const esquemaDaLinha = esquemaDaCampanha(`${texto(corpo.nome, 120)} ${pedidoTexto} ${hypeDaLinha}`, tipoValido(corpo.tipo), texto(corpo.nome, 120), pedidoTexto);
   const linha = linhaDaCriacao(corpo, esquemaDaLinha.id, hojeSaoPaulo());
   const inicio = linha.inicio;
   const fim = linha.fim;
@@ -5610,13 +5612,14 @@ async function campanhaCriar(servico: SupabaseClient, chamador: Chamador, corpo:
   const vagasDaSerie: VagaDaPeca[] = doCalendario.vagas;
   const avisosDaLinha = linha.avisos.concat(doCalendario.avisos);
   // 22/10/2026: "O que o mercado está fazendo" (opcional, custo antes na tela) e o bloco comercial da campanha.
+  // 04/12/2026: o esquema da criação manda também no mercado e no bloco comercial (o que vai gravado em briefing.esquema).
+  const esquemaDaCriacao = esquemaDaLinha.id !== "promocional" ? esquemaDaLinha : esquemaDaCampanha(`${texto(corpo.nome, 120)} ${pedidoTexto} ${hypeDaLinha}`, tipoDaCriacao.tipo, texto(corpo.nome, 120), pedidoTexto);
   const mercadoP = corpo.mercado === true
-    ? pesquisarMercado(servico, { clientId, campanhaId, nome: texto(corpo.nome, 120), pedido: pedidoTexto, tipo: tipoDaCriacao.tipo, ctx, userId: chamador.userId, modeloId: corpo.modelo_id }).catch((e) => (registrarFalha("agente-calendario: pesquisa de mercado falhou", e), { mercado: null, custo: 0 }))
+    ? pesquisarMercado(servico, { clientId, campanhaId, nome: texto(corpo.nome, 120), pedido: pedidoTexto, tipo: tipoDaCriacao.tipo, esquema: esquemaDaCriacao.id, ctx, userId: chamador.userId, modeloId: corpo.modelo_id }).catch((e) => (registrarFalha("agente-calendario: pesquisa de mercado falhou", e), { mercado: null, custo: 0 }))
     : Promise.resolve({ mercado: null as MercadoDaCampanha | null, custo: 0 });
   const doMercado = await mercadoP;
   const tomEscolhido = tomDaCampanha((corpo.briefing && typeof corpo.briefing === "object" ? (corpo.briefing as Record<string, unknown>).tom_da_campanha : null) ?? corpo.tom_da_campanha);
-  const esquemaDaCriacao = esquemaDaLinha.id !== "promocional" ? esquemaDaLinha : esquemaDaCampanha(`${texto(corpo.nome, 120)} ${pedidoTexto} ${hypeDaLinha}`, tipoDaCriacao.tipo);
-  const blocoComercial = blocoComercialDaCampanha({ nome: texto(corpo.nome, 120), pedido: `${pedidoTexto} ${esquemaDaCriacao.palavras[0]}`, briefing: { ...briefingDaEquipe, tom_da_campanha: tomEscolhido, ...(doMercado.mercado ? { mercado: doMercado.mercado } : {}) }, identidade: { tipo: tipoDaCriacao.tipo } }, ctx);
+  const blocoComercial = blocoComercialDaCampanha({ nome: texto(corpo.nome, 120), pedido: `${pedidoTexto} ${esquemaDaCriacao.palavras[0]}`, briefing: { ...briefingDaEquipe, tom_da_campanha: tomEscolhido, esquema: esquemaDaCriacao.id, ...(doMercado.mercado ? { mercado: doMercado.mercado } : {}) }, identidade: { tipo: tipoDaCriacao.tipo } }, ctx);
   const pedido = `${contextoEmTexto(ctx, { inicio, fim, parametros: {} })}
 
 PEDIDO DE CAMPANHA DA EQUIPE: ${pedidoTexto}
@@ -6272,7 +6275,8 @@ function blocoComercialDaCampanha(c: { nome?: string | null; pedido?: string | n
   const kit = (ctx && ctx.kit_marca && typeof ctx.kit_marca === "object" ? ctx.kit_marca : {}) as { contexto?: Record<string, unknown> };
   const nicho = nichoRegulado(`${kit.contexto?.negocio ?? ""} ${kit.contexto?.segmento ?? ""}`);
   const tipo = (c.identidade && typeof c.identidade === "object" ? (c.identidade as Record<string, unknown>).tipo : null) as string | null;
-  const esquema = esquemaDaCampanha(`${c.nome ?? ""} ${c.pedido ?? ""} ${extra}`, tipo);
+  // 04/12/2026: o esquema válido gravado em briefing.esquema vale (campanha reaberta ou reparada); sem ele, a regra de antes.
+  const esquema = esquemaPorId(b.esquema) ?? esquemaDaCampanha(`${c.nome ?? ""} ${c.pedido ?? ""} ${extra}`, tipo);
   const mercado = normalizarMercado(b.mercado);
   return [
     blocoDoTomDaCampanha(tomDaCampanha(b.tom_da_campanha), { nicho, temOferta: ofertaInformada(normalizarBriefing(b)) }),
@@ -6285,8 +6289,9 @@ function blocoComercialDaCampanha(c: { nome?: string | null; pedido?: string | n
  * Pesquisa de mercado da campanha ("O que o mercado está fazendo"): campanhas reais atuais do tipo e do nicho,
  * pela pesquisa na web do motor de texto. Só entra padrão com fonte que a busca citou; sem fonte, nada.
  */
-async function pesquisarMercado(servico: SupabaseClient, a: { clientId: string; campanhaId: string; nome: string; pedido: string; tipo: string | null; ctx: Awaited<ReturnType<typeof montarContexto>>; userId: string; modeloId?: unknown }): Promise<{ mercado: MercadoDaCampanha | null; custo: number }> {
-  const esquema = esquemaDaCampanha(`${a.nome} ${a.pedido}`, a.tipo);
+async function pesquisarMercado(servico: SupabaseClient, a: { clientId: string; campanhaId: string; nome: string; pedido: string; tipo: string | null; esquema?: unknown; ctx: Awaited<ReturnType<typeof montarContexto>>; userId: string; modeloId?: unknown }): Promise<{ mercado: MercadoDaCampanha | null; custo: number }> {
+  // 04/12/2026: o esquema da criação ou o gravado em briefing.esquema vale; sem esquema válido, a regra de antes.
+  const esquema = esquemaPorId(a.esquema) ?? esquemaDaCampanha(`${a.nome} ${a.pedido}`, a.tipo);
   const { modelo, raciocinio } = await resolverModelo(a.modeloId, "low", { pesquisaWeb: true });
   const kit = (a.ctx.kit_marca ?? {}) as { contexto?: Record<string, unknown> };
   const s = await chamarTexto({
@@ -6323,7 +6328,7 @@ async function campanhaMercado(servico: SupabaseClient, chamador: Chamador, corp
   const inicio = c.periodo_inicio ?? hojeSaoPaulo();
   const ctx = await montarContexto(servico, c.client_id, inicio, c.periodo_fim ?? somarDias(inicio, 21), marcaDaChamada(servico, c.client_id, corpo));
   const tipo = ((c.identidade ?? {}) as Record<string, unknown>).tipo as string | null;
-  const r = await pesquisarMercado(servico, { clientId: c.client_id, campanhaId: c.id, nome: c.nome, pedido: c.pedido ?? "", tipo, ctx, userId: chamador.userId, modeloId: corpo.modelo_id });
+  const r = await pesquisarMercado(servico, { clientId: c.client_id, campanhaId: c.id, nome: c.nome, pedido: c.pedido ?? "", tipo, esquema: ((c.briefing ?? {}) as Record<string, unknown>).esquema, ctx, userId: chamador.userId, modeloId: corpo.modelo_id });
   await somarCustoDaCampanha(servico, c.id, c.client_id, r.custo);
   if (!r.mercado) return json({ campanha: c, mercado: null, aviso_da_acao: "A pesquisa não trouxe campanha com fonte real: nada entrou no briefing.", custo_usd: r.custo });
   const briefing = { ...((c.briefing ?? {}) as Record<string, unknown>), mercado: r.mercado };

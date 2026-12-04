@@ -103,7 +103,8 @@ function memoria(opcoes: { slug?: string; grau?: string; jev?: Jev } = {}) {
     envios: async (f) => structuredClone(envios.filter((e) => (!f.assunto_id || e.assunto_id === f.assunto_id) && (!f.estado || e.estado === f.estado))),
     envio: async (i) => structuredClone(envios.find((e) => e.id === i) ?? null),
     criarEnvio: async (e) => {
-      if (envios.some((x) => x.assunto_id === e.assunto_id && x.tipo === e.tipo)) return null;
+      // Como o índice do banco (2.55.0): um envio de cada tipo por assunto, menos a continuação.
+      if (e.tipo !== 'continuacao' && envios.some((x) => x.assunto_id === e.assunto_id && x.tipo === e.tipo)) return null;
       const n: Envio = { ...e, id: id(), estado: 'pendente', message_id: null, criado_em: new Date(agora).toISOString(), feito_em: null };
       envios.push(n);
       return structuredClone(n);
@@ -1146,4 +1147,102 @@ Deno.test('2.52 foto permitida: só do cliente, já vista ou vinda do grupo', ()
   assert(fotoPermitida(f, CLIENTE));
   assert(fotoPermitida({ ...f, visibility: 'internal', agency_approval_status: 'not_requested', description: 'Enviado por Thiélo no grupo de WhatsApp em 26/11' }, CLIENTE));
   for (const x of [{ client_id: SEM_GRUPO }, { visibility: 'internal' }, { sensitivity: 'confidential' }, { approval_status: 'rejected' }, { agency_approval_status: 'pending' }, { mime_type: 'application/pdf' }, { size_bytes: 9_000_000 }, { archived_at: '2026-01-01' }]) assert(!fotoPermitida({ ...f, ...x }, CLIENTE), JSON.stringify(x));
+});
+
+// ─── 2.55.0: modos opcionais "continuar" e "integral" ───────────
+
+const ROTEIRO = [
+  'Djonatan, grava todas as cenas e falas. A edição é com a gente. Limpa a lente, grava na vertical em 1080p, usa luz natural de frente e testa imagem e voz por cinco segundos. Vídeo 1. Rotina. 1. Filma o que te ocupou e conta por que saiu mais tarde. 2. Filma o relógio, vira a câmera pro rosto e fala “Olha a hora que eu consegui sair hoje”. 3. Mostra a chegada: “Deu tempo. Por pouco, mas deu”. Se perdeu o horário, grava o final real.',
+  'Vídeo 2. Humor. 1. Apoia o celular e grava sentado no banco com cara de concentração por três segundos. 2. Filma teu rosto de perto com a mesma expressão. Depois afasta o celular e grava o momento de levantar pra treinar. 3. Em lugar tranquilo grava as duas falas no mesmo tom sério: “Respira. Foca na próxima”. Faz uma pausa. “Será que eu tirei a roupa da máquina?”.',
+].join('\n\n');
+
+const CONTINUAR = {
+  client_id: CLIENTE, tema: 'roteiro completo dos vídeos', pergunta: 'Mandar o roteiro completo dos vídeos, com falas e passo a passo.',
+  modo: 'continuar', integral: ROTEIRO, quem_pediu: 'Atlas, via Fred, a pedido do Almir', a_pedido_do_dono: 'Manda os roteiros completos no grupo, sem marcar ninguém.',
+  responder_para: 'fred', idempotency_key: 'fred:verzelo:roteiro:20261125',
+};
+
+Deno.test('continuar integral: sai sem esperar o cliente, sem marcar, completo e sem repetir o que já saiu', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  await perguntar(m); // um assunto do fluxo de sempre já está esperando no mesmo grupo
+  // O resumo já tinha saído; uma parte do roteiro também (igual, só com pontuação diferente).
+  m.mensagens.push({ id: 'BOT1', remetente: '554197483429', remetente_nome: 'Aceleriq', papel: 'bot', tipo: 'texto', texto: 'Vídeo 2 Humor 1 Apoia o celular e grava sentado no banco com cara de concentração por três segundos', transcricao: null, transcricao_status: 'nao_aplicavel', descricao_midia: null, resposta_a: null, occurred_at: new Date(QUARTA_10H).toISOString(), received_at: new Date(QUARTA_10H).toISOString() });
+  const r = await intermediadorPedir(CONTINUAR, ctx(), m.porta);
+  assertEquals(r.estado, 'na_fila');
+  assertEquals((r as { modo?: string }).modo, 'continuar');
+  assertEquals((r as { origem?: { quem_pediu: string } }).origem?.quem_pediu, 'Atlas, via Fred, a pedido do Almir');
+  const escritasAntes = m.escritas.length;
+  const rodada = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  const cont = rodada.envios.filter((e) => e.tipo === 'continuacao');
+  assert(cont.length >= 1);
+  assertEquals(m.escritas.length, escritasAntes, 'o integral não passa pelo escritor');
+  const tudo = cont.map((e) => e.texto).join(PARTE);
+  assert(!tudo.includes('@'), 'ninguém marcado');
+  assert(cont.every((e) => e.mencoes.length === 0));
+  assert(tudo.includes('“Olha a hora que eu consegui sair hoje”'));
+  assert(tudo.includes('2. Filma o relógio, vira a câmera pro rosto'));
+  assert(tudo.includes('“Será que eu tirei a roupa da máquina?”'));
+  assert(cont.every((e) => e.texto.split(PARTE).length <= 3 && e.texto.length <= 1500));
+  // O assunto de sempre continua esperando a resposta do cliente.
+  assertEquals(m.assuntos.find((a) => a.modo !== 'continuar')!.estado, 'esperando');
+  const ids: string[] = [];
+  for (const [i, e] of cont.entries()) {
+    const partes = e.texto.split(PARTE).map((_, k) => `3EBCONT${i}${k}`);
+    ids.push(...partes);
+    await intermediadorEnvioFeito({ envio_id: e.envio_id, resultado: 'enviado', message_id: partes[partes.length - 1], ...(partes.length > 1 ? { message_ids: partes } : {}) }, ctx(), m.porta);
+  }
+  const a = m.assuntos.find((x) => x.modo === 'continuar')!;
+  assertEquals(a.estado, 'entregue');
+  assertEquals((a.resposta as { message_ids: string[] }).message_ids, ids);
+  const dev = m.devolvidas.at(-1)!;
+  assert(dev.texto.includes('saiu no grupo') && dev.texto.includes(ids[0]));
+  // Rodada seguinte não manda de novo.
+  const outra = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(outra.envios.filter((e) => e.tipo === 'continuacao').length, 0);
+});
+
+Deno.test('continuar integral: a parte que já saiu igual no grupo não vai de novo', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  m.cliente(MARCADA, 'blz');
+  m.mensagens.push({ id: 'BOT2', remetente: '554197483429', remetente_nome: 'Aceleriq', papel: 'bot', tipo: 'texto', texto: 'Vídeo 2. Humor.\n1. Apoia o celular e grava sentado no banco com cara de concentração por três segundos.\n2. Filma teu rosto de perto com a mesma expressão. Depois afasta o celular e grava o momento de levantar pra treinar.\n3. Em lugar tranquilo grava as duas falas no mesmo tom sério: “Respira. Foca na próxima”. Faz uma pausa. “Será que eu tirei a roupa da máquina?”.', transcricao: null, transcricao_status: 'nao_aplicavel', descricao_midia: null, resposta_a: null, occurred_at: new Date(QUARTA_10H - 60_000).toISOString(), received_at: new Date(QUARTA_10H - 60_000).toISOString() });
+  await intermediadorPedir(CONTINUAR, ctx(), m.porta);
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  const tudo = r.envios.filter((e) => e.tipo === 'continuacao').map((e) => e.texto).join(PARTE);
+  assert(tudo.includes('Vídeo 1. Rotina.'));
+  assert(!tudo.includes('Vídeo 2. Humor.'));
+});
+
+Deno.test('continuar sem integral: escritor recebe a tarefa de continuar, sem menção; com marcar, marca', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  m.cliente(MARCADA, 'Beleza, vou ver isso');
+  m.setEscritor((u) => (u.includes('continuar esta conversa agora') ? 'E já deixa separado o vídeo da fachada também.' : null));
+  await intermediadorPedir({ ...CONTINUAR, integral: undefined, pergunta: 'Pedir também o vídeo da fachada.' }, ctx(), m.porta);
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  const e = r.envios.find((x) => x.tipo === 'continuacao')!;
+  assertEquals(e.texto, 'E já deixa separado o vídeo da fachada também.');
+  assertEquals(e.mencoes, []);
+
+  const m2 = memoria({ slug: 'intermediador' });
+  m2.cliente(MARCADA, 'Beleza, vou ver isso');
+  m2.setEscritor((u) => (u.includes('continuar esta conversa agora') ? 'E já deixa separado o vídeo da fachada também.' : null));
+  await intermediadorPedir({ ...CONTINUAR, integral: undefined, pergunta: 'Pedir também o vídeo da fachada.', marcar: 'Carla', idempotency_key: 'fred:verzelo:fachada:1' }, ctx(), m2.porta);
+  const r2 = await intermediadorRodada({ modo: 'grupos' }, ctx(), m2.porta);
+  const e2 = r2.envios.find((x) => x.tipo === 'continuacao')!;
+  assertEquals(e2.mencoes, [`${MARCADA}@s.whatsapp.net`]);
+  assert(e2.texto.startsWith(`@${MARCADA} `));
+});
+
+Deno.test('continuar: só com pedido explícito; fluxo de sempre exige o_que_conta; travas e horário valem', async () => {
+  const m = memoria({ slug: 'intermediador' });
+  const { o_que_conta: _o, ...semPontos } = PEDIDO;
+  await assertRejects(() => intermediadorPedir(semPontos, ctx(), m.porta));
+  await assertRejects(() => intermediadorPedir({ ...PEDIDO, integral: 'Roteiro completo aqui.' }, ctx(), m.porta));
+  await assertRejects(() => intermediadorPedir({ ...CONTINUAR, integral: 'O orçamento da gravação fica em R$ 500.' }, ctx(), m.porta));
+  await assertRejects(() => intermediadorPedir({ ...CONTINUAR, integral: 'Veja em https://exemplo.com' }, ctx(), m.porta));
+  // 22h em São Paulo: fica para o dia seguinte.
+  m.avancar(12 * 60);
+  await intermediadorPedir(CONTINUAR, ctx(), m.porta);
+  const r = await intermediadorRodada({ modo: 'grupos' }, ctx(), m.porta);
+  assertEquals(r.envios.filter((e) => e.tipo === 'continuacao').length, 0);
+  assertEquals(r.feito.continuacao_fora_do_horario, 1);
 });
