@@ -13,7 +13,7 @@ import type { IdDaPeca, ParametrosDaPeca } from "../../../../lib/editor/motion/c
  * Sem import de "@/": o worker empacota este arquivo com o Remotion.
  */
 
-export const VERDE_ACELERIQ = "#00FF66";
+export const VERDE_ACELERIQ = "#C4FF41";
 
 /**
  * Fontes livres (OFL) servidas pelo painel em /editor/fontes e copiadas pelo

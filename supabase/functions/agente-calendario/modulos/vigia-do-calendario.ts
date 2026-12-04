@@ -57,8 +57,13 @@ export type HypeDosFatos = {
   formato?: string | null;
   nota?: number | null;
   por_que_agora?: string | null;
-  pauta?: { tema?: unknown; gancho?: unknown; laminas?: unknown; legenda?: unknown } | null;
+  pauta?: { tema?: unknown; gancho?: unknown; laminas?: unknown; legenda?: unknown; evento?: unknown } | null;
 };
+
+/** Evento com data conferida: datas ISO verdadeiras e a página oficial (https) que a busca de fato leu. */
+export type EventoDaPauta = { inicio: string; fim: string; fonte: string };
+/** O que a busca grava em `pauta.evento`: null = tema comum; campos nulos = evento que não deu para conferir. */
+export type EventoGravado = EventoDaPauta | { inicio: null; fim: null; fonte: null } | null;
 
 export type FatosDoCliente = {
   client_id: string;
@@ -76,7 +81,7 @@ export type FatosDoCliente = {
   hypes?: HypeDosFatos[] | null;
   ruins?: Array<{ titulo: string; alcance?: number | null; mediana?: number | null; dia?: string | null }> | null;
   projeto_id?: string | null;
-  tarefa?: { id: string; project_id: string; titulo: string; status: string; descricao?: string | null; due_date?: string | null } | null;
+  tarefa?: { id: string; project_id: string; titulo: string; status: string; kanban_status?: string | null; descricao?: string | null; due_date?: string | null } | null;
   saldo_usd?: number | null;
   autor?: string | null;
   estado_anterior?: {
@@ -121,6 +126,8 @@ export type Pauta = {
   /** O assunto em alta de onde veio (titulo do item da busca). */
   assunto: string;
   nota: number | null;
+  /** null = tema comum; objeto = evento conferido. Sem a chave = pauta antiga (só a de nicho segue valendo). */
+  evento?: EventoDaPauta | null;
 };
 
 // ------------------------------------------------------------------ datas (AAAA-MM-DD, sem fuso)
@@ -264,6 +271,78 @@ export function temaParecido(a: unknown, b: unknown): boolean {
   return new Set(comuns).size >= 3;
 }
 
+// ------------------------------------------------------------------ evento com data e fonte oficial
+
+/** AAAA-MM-DD que existe no calendário (30/02 não passa). */
+const dataIso = (v: unknown): string | null => {
+  const d = typeof v === "string" ? v.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const t = Date.parse(`${d}T12:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d ? d : null;
+};
+
+/** Link https sem usuário nem senha. */
+const linkSeguro = (v: unknown): URL | null => {
+  try {
+    const u = new URL(typeof v === "string" ? v.trim() : "");
+    return u.protocol === "https:" && !u.username && !u.password && u.hostname.includes(".") ? u : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A mesma página, comparada pela própria URL: origem inteira (protocolo, domínio e porta exatos), caminho
+ * (sem barra final), consulta codificada (sem utm) e âncora.
+ */
+const chaveDoLink = (u: URL) => {
+  const consulta = new URLSearchParams([...u.searchParams].filter(([k]) => !/^utm_/i.test(k))).toString();
+  return `${u.origin}${u.pathname.replace(/\/+$/, "")}?${consulta}${u.hash}`;
+};
+
+const vazio = (v: unknown) => v == null || (typeof v === "string" && !v.trim());
+
+/**
+ * O registro do evento de um item da busca. Só o tema marcado como atemporal (eh_evento false) e com os
+ * campos de evento vazios devolve null; item sem a marca e sem dados não é tema comum. Evento só
+ * fica conferido com data ISO verdadeira, fonte https sem credenciais, declarada como primária (organizador,
+ * local ou órgão) e presente nas páginas que a busca realmente leu; senão volta com os campos nulos.
+ */
+export function eventoDoItem(item: Record<string, unknown>, fontesLidas: Array<string | null | undefined>): EventoGravado {
+  const semDados = vazio(item.evento_inicio) && vazio(item.evento_fim) && vazio(item.evento_fonte) && item.evento_fonte_primaria !== true;
+  if (item.eh_evento === false && semDados) return null;
+  const semConferir = { inicio: null, fim: null, fonte: null };
+  const inicio = dataIso(item.evento_inicio);
+  const fim = vazio(item.evento_fim) ? inicio : dataIso(item.evento_fim);
+  const fonte = linkSeguro(item.evento_fonte);
+  if (!inicio || !fim || fim < inicio || !fonte || item.evento_fonte_primaria !== true) return semConferir;
+  const lidas = new Set(fontesLidas.map(linkSeguro).filter((u): u is URL => u !== null).map(chaveDoLink));
+  return lidas.has(chaveDoLink(fonte)) ? { inicio, fim, fonte: fonte.href } : semConferir;
+}
+
+/** O registro gravado ainda é um evento conferido (relido do banco, então conferido de novo). */
+export function eventoConferido(e: unknown): e is EventoDaPauta {
+  const o = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
+  const inicio = dataIso(o.inicio), fim = dataIso(o.fim);
+  return !!inicio && !!fim && fim >= inicio && linkSeguro(o.fonte) !== null;
+}
+
+/**
+ * O tema pode virar pauta automática hoje? Tema comum (evento null) pode. Evento só com o registro conferido
+ * e começando DEPOIS de hoje. Sem a chave (gravado antes do registro): só o tema de nicho, que não tem data;
+ * o hype antigo pode ser um evento sem data conferida e fica fora até a próxima busca.
+ */
+export function temaValeHoje(evento: unknown, origem: unknown, hoje: string): boolean {
+  if (evento === undefined) return origem === "nicho";
+  if (evento === null) return true;
+  return eventoConferido(evento) && evento.inicio > hoje;
+}
+
+/** As pautas guardadas no estado que ainda valem hoje (evento que passou ou sem registro sai). */
+export function pautasQueValem(pautas: unknown, hoje: string): Pauta[] {
+  return (Array.isArray(pautas) ? pautas : []).filter((p): p is Pauta => !!p && typeof p === "object" && temaValeHoje((p as Pauta).evento, (p as Pauta).origem, hoje));
+}
+
 const FORMATOS_DA_PAUTA = ["carrossel", "estatico", "foto", "video"] as const;
 type FormatoDaPauta = (typeof FORMATOS_DA_PAUTA)[number];
 const formatoDoHype = (f: unknown): FormatoDaPauta => {
@@ -307,12 +386,13 @@ export function escolherPautas(
   if (!quantas) return [];
   const ocupados = [...(opcoes.temasNaAgenda ?? []), ...(opcoes.evitar ?? [])].filter(Boolean);
   const candidatos = (hypes ?? [])
-    .filter((h) => hypeValeHoje(h, opcoes.hoje))
+    .filter((h) => hypeValeHoje(h, opcoes.hoje) && temaValeHoje(h.pauta?.evento, h.tipo, opcoes.hoje))
     .map((h) => {
       const p = (h.pauta ?? {}) as Record<string, unknown>;
-      const tema = String(p.tema ?? h.titulo ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+      const tema = String(p.tema || h.titulo || "").replace(/\s+/g, " ").trim().slice(0, 140);
       return {
         h,
+        evento: h.pauta?.evento,
         tema,
         gancho: String(p.gancho ?? "").replace(/\s+/g, " ").trim().slice(0, 140),
         legenda: String(p.legenda ?? "").replace(/\s+/g, " ").trim().slice(0, 400),
@@ -347,9 +427,74 @@ export function escolherPautas(
       origem: c.h.tipo === "nicho" ? "nicho" : "hype",
       assunto: String(c.h.titulo).slice(0, 160),
       nota: typeof c.h.nota === "number" ? c.h.nota : null,
+      ...(c.evento === undefined ? {} : { evento: c.evento as EventoDaPauta | null }),
     });
   }
   return saida;
+}
+
+// ------------------------------------------------------------------ geração de pautas (desligada por padrão)
+
+/**
+ * A ronda (medir, alertar, tratar atraso) vale para todos. Escrever pauta e tarefa é à parte e nasce
+ * DESLIGADO: só para o cliente listado nesta configuração do servidor (ids separados por vírgula; vazia ou
+ * ausente = ninguém) e com o projeto da tarefa em andamento. Para desligar, basta tirar o id da lista.
+ */
+export const CONFIG_DAS_PAUTAS = "VIGIA_PAUTAS_CLIENTES";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const minusculo = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+/** Os clientes da lista explícita. Só id inteiro conta: curinga, nome ou texto solto não liga ninguém. */
+export function clientesComPautas(config: unknown): Set<string> {
+  return new Set((typeof config === "string" ? config : "").split(",").map(minusculo).filter((id) => UUID.test(id)));
+}
+
+export type ProjetoLido = { id: string; client_id?: string | null; status?: string | null; deleted_at?: string | null };
+/** Projeto em que a vigia pode escrever: o da tarefa que já existe; sem tarefa, o candidato da tarefa nova. */
+const projetoAlvo = (f: FatosDoCliente): string | null => (f.tarefa ? f.tarefa.project_id : f.projeto_id) || null;
+const PROJETO_EM_ANDAMENTO = new Set(["active", "planning"]);
+
+/** Os projetos a conferir (uma leitura só), apenas dos clientes da lista. */
+export function projetosParaConferir(fatos: FatosDoCliente[], optIn: Set<string>): string[] {
+  return [...new Set(fatos.filter((f) => optIn.has(minusculo(f.client_id)) && !tarefaTerminal(f.tarefa)).map(projetoAlvo).filter((id): id is string => !!id))];
+}
+
+/**
+ * A vigia gera pauta e mexe na tarefa deste cliente? Só com o cliente na lista E o projeto alvo lido agora,
+ * do próprio cliente, "active" ou "planning" e não excluído. `projetos` null (a leitura falhou) = ninguém.
+ * Tarefa que os fatos já mostram concluída, cancelada ou arquivada: o cliente fica só na ronda.
+ */
+export function geraPautas(f: FatosDoCliente, optIn: Set<string>, projetos: ProjetoLido[] | null | undefined): boolean {
+  const alvo = projetoAlvo(f);
+  if (!alvo || !optIn.has(minusculo(f.client_id)) || !Array.isArray(projetos) || tarefaTerminal(f.tarefa)) return false;
+  const p = projetos.find((x) => x && x.id === alvo);
+  return !!p && minusculo(p.client_id) === minusculo(f.client_id) && !p.deleted_at && PROJETO_EM_ANDAMENTO.has(minusculo(p.status));
+}
+
+const STATUS_TERMINAL = new Set(["done", "completed", "concluida", "concluido", "cancelled", "canceled", "cancelada", "cancelado", "archived", "arquivada", "arquivado"]);
+
+/** Tarefa concluída, cancelada ou arquivada (no status ou na coluna do Kanban): a vigia não toca nem reabre. */
+export function tarefaTerminal(t: { status?: unknown; kanban_status?: unknown } | null | undefined): boolean {
+  return !!t && [t.status, t.kanban_status].some((s) => STATUS_TERMINAL.has(semAcento(String(s ?? "")).trim()));
+}
+
+/** Texto que o Orion revisou à mão (o marcador vale em qualquer caixa e com qualquer espaço): a vigia não reescreve. */
+export function revisadoPeloOrion(texto: unknown): boolean {
+  return /revisado\s+pelo\s+orion/.test(semAcento(String(texto ?? "")));
+}
+
+/**
+ * As linhas do estado separadas pelo conjunto de colunas: cada gravação leva só as colunas que todas as suas
+ * linhas têm, então a coluna omitida (pautas e preparo de quem está com a geração desligada) fica como está.
+ */
+export function lotesPorColunas<L extends Record<string, unknown>>(linhas: L[]): L[][] {
+  const lotes = new Map<string, L[]>();
+  for (const l of linhas) {
+    const chave = Object.keys(l).sort().join(",");
+    lotes.set(chave, [...(lotes.get(chave) ?? []), l]);
+  }
+  return [...lotes.values()];
 }
 
 // ------------------------------------------------------------------ preparar (quando e quanto)
@@ -376,6 +521,31 @@ export function urgencia(c: Classificacao, m: Medida): number {
 // ------------------------------------------------------------------ a tarefa (uma por cliente)
 
 export const ORIGEM_DA_TAREFA = "vigia:calendario";
+export const FONTE_DA_TAREFA = "agente:vigia";
+
+export type TarefaConferida = { id: string; source?: string | null; origem_externa?: string | null; status?: string | null; kanban_status?: string | null; deleted_at?: string | null };
+
+/** A tarefa é da vigia (fonte e origem), existe, não foi excluída e não está concluída, cancelada nem arquivada. */
+export function tarefaDaVigiaAberta(t: Omit<TarefaConferida, "id"> | null | undefined): boolean {
+  return !!t && t.source === FONTE_DA_TAREFA && t.origem_externa === ORIGEM_DA_TAREFA && !t.deleted_at && !tarefaTerminal(t);
+}
+
+/** As tarefas que já existem dos candidatos à geração (uma leitura só). Candidato sem tarefa não pede leitura. */
+export function tarefasParaConferir(candidatos: FatosDoCliente[]): string[] {
+  return [...new Set(candidatos.map((f) => f.tarefa?.id).filter((id): id is string => !!id))];
+}
+
+/**
+ * Dos candidatos (lista + projeto em andamento), quem gera de fato. Os fatos não trazem a coluna do Kanban:
+ * quem já tem tarefa só gera com ela lida agora e aberta, da vigia. `tarefas` null (a leitura falhou) tira
+ * só quem tem tarefa; quem não tem segue.
+ */
+export function clientesQueGeram(candidatos: FatosDoCliente[], tarefas: TarefaConferida[] | null | undefined): Set<string> {
+  return new Set(candidatos.filter((f) => {
+    if (!f.tarefa) return true;
+    return Array.isArray(tarefas) && tarefaDaVigiaAberta(tarefas.find((t) => t && t.id === f.tarefa?.id));
+  }).map((f) => f.client_id));
+}
 const ROTULO_DO_FORMATO: Record<FormatoDaPauta, string> = { carrossel: "Carrossel", estatico: "Estático", foto: "Foto", video: "Vídeo (gravar)" };
 
 /** "Cliente · Conteúdo · preparar N posts até dd/mm" (ou o atraso, quando é só isso). */
@@ -384,6 +554,94 @@ export function tituloDaTarefa(cliente: string, c: Classificacao, atrasados: num
   if (c.faltam > 0 && c.preparar_ate) return `${nome} · Conteúdo · preparar ${plural(c.faltam, "post", "posts")} até ${ddmm(c.preparar_ate)}`;
   if (atrasados > 0) return `${nome} · Conteúdo · resolver ${plural(atrasados, "agendado que não saiu", "agendados que não saíram")}`;
   return `${nome} · Conteúdo · calendário em dia`;
+}
+
+/**
+ * O trecho da pauta dentro do texto da tarefa (o único que a vigia reescreve numa tarefa que já existe).
+ * Vazio quando não há pauta nem falta de post.
+ */
+export function blocoDasPautas(pautas: Pauta[], faltam: number, preparo?: string | null): string {
+  const linhas: string[] = [];
+  if (pautas.length) {
+    linhas.push("Pauta pronta (em alta agora; gere e aprove nas Mesas):");
+    pautas.forEach((p, i) => {
+      linhas.push(`${i + 1}. [${ROTULO_DO_FORMATO[p.formato]}] ${p.tema}${p.gancho ? ` · gancho: "${p.gancho}"` : ""}`);
+      if (p.legenda) linhas.push(`   legenda: ${p.legenda}`);
+    });
+    if (pautas.length < faltam) linhas.push(`Faltam ${faltam - pautas.length}: use Propor temas no Mês.`);
+  } else if (faltam > 0) {
+    linhas.push(preparo === "sem_saldo"
+      ? "Sem pauta pronta: a carteira de IA do cliente está sem saldo para buscar o que está em alta. Use Propor temas no Mês depois de recarregar."
+      : "Sem pauta pronta ainda: use Propor temas no Mês.");
+  }
+  return linhas.join("\n");
+}
+
+/** Teto do texto de uma tarefa da vigia. */
+export const LIMITE_DO_TEXTO_DA_TAREFA = 4000;
+
+/**
+ * O texto de uma tarefa que já existe, com o trecho da pauta trocado. Só troca quando o trecho que a vigia
+ * escreveu da última vez (`antigo`) está inteiro no texto, igual letra por letra, uma vez só e em linhas
+ * próprias; o resto do texto (o que a equipe escreveu) fica como está. null = não mexer no texto (sempre
+ * null no texto com o marcador "Revisado pelo Orion").
+ */
+export function textoComPautasTrocadas(atual: string | null | undefined, antigo: string, novo: string): string | null {
+  if (!atual || !antigo || antigo === novo || revisadoPeloOrion(atual)) return null;
+  const i = atual.indexOf(antigo);
+  const fim = i + antigo.length;
+  if (i < 0 || i !== atual.lastIndexOf(antigo)) return null;
+  if ((i > 0 && atual[i - 1] !== "\n") || (fim < atual.length && atual[fim] !== "\n")) return null;
+  const texto = atual.slice(0, i) + novo + atual.slice(fim);
+  return texto.length <= LIMITE_DO_TEXTO_DA_TAREFA ? texto : null;
+}
+
+/** O texto da tarefa com a prova do fechamento no fim; null (não mexer) quando não cabe: nunca corta o que está escrito. */
+export function textoComProva(atual: string, prova: string): string | null {
+  const candidato = `${atual}${prova}`;
+  return candidato.length <= LIMITE_DO_TEXTO_DA_TAREFA ? candidato : null;
+}
+
+export type TarefaLida = {
+  description: string | null;
+  updated_at: string | null;
+  status?: string | null;
+  kanban_status?: string | null;
+  source?: string | null;
+  origem_externa?: string | null;
+  deleted_at?: string | null;
+  project_id?: string | null;
+};
+
+/**
+ * Grava a tarefa sem passar por cima de ninguém. Lê na hora o texto, a versão (updated_at), o status e a
+ * coluna do Kanban, a fonte, a origem e o projeto; não escreve na tarefa concluída, cancelada, arquivada,
+ * excluída, de outra fonte ou origem ou que saiu do projeto conferido. TODA escrita compara a versão lida (texto ou só os outros
+ * campos): se alguém fechou ou editou entre a leitura e a escrita, a escrita não entra e a vigia lê de novo,
+ * uma vez, com as mesmas conferências. Nunca grava sem comparar. O texto com o marcador "Revisado pelo
+ * Orion" fica como está, inclusive no fechamento (aí vão só os outros campos).
+ */
+export async function gravarTarefaSemPisar<C extends Record<string, unknown>>(
+  io: {
+    ler: () => Promise<TarefaLida | null>;
+    /** Grava só se a versão (updated_at) ainda for a lida. Devolve se alguma linha foi gravada. */
+    gravar: (campos: C & { description?: string }, versao: string) => Promise<boolean>;
+  },
+  campos: C,
+  texto: (atual: string) => string | null,
+  projetoId?: string | null,
+): Promise<"com_texto" | "sem_texto" | "nada"> {
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const lida = await io.ler();
+    if (!lida || !lida.updated_at || !tarefaDaVigiaAberta(lida)) return "nada";
+    if (projetoId && lida.project_id !== projetoId) return "nada";
+    const atual = lida.description ?? "";
+    const novo = revisadoPeloOrion(atual) ? null : texto(atual);
+    const comTexto = novo !== null && novo !== atual;
+    if (!comTexto && !Object.keys(campos).length) return "nada";
+    if (await io.gravar(comTexto ? { ...campos, description: novo } : campos, lida.updated_at)) return comTexto ? "com_texto" : "sem_texto";
+  }
+  return "nada";
 }
 
 /** O texto da tarefa: enxuto, o que fazer primeiro. */
@@ -401,20 +659,8 @@ export function descricaoDaTarefa(args: {
   const linhas: string[] = [];
   linhas.push(`Situação: ${c.situacao}${c.motivos.length ? ` (${c.motivos.join("; ")})` : ""}.`);
   linhas.push(`Último post: ${args.ultimoPost ? ddmm(String(args.ultimoPost)) : "nenhum"} · próximos 14 dias: ${m.prox14} de ${m.meta_semana * 2} · meta ${m.meta_semana} por semana${m.meta_fonte === "padrao" ? " (padrão; ajuste em Posts por mês na Entrega)" : ""}.`);
-  if (args.pautas.length) {
-    linhas.push("");
-    linhas.push("Pauta pronta (em alta agora; gere e aprove nas Mesas):");
-    args.pautas.forEach((p, i) => {
-      linhas.push(`${i + 1}. [${ROTULO_DO_FORMATO[p.formato]}] ${p.tema}${p.gancho ? ` · gancho: "${p.gancho}"` : ""}`);
-      if (p.legenda) linhas.push(`   legenda: ${p.legenda}`);
-    });
-    if (args.pautas.length < c.faltam) linhas.push(`Faltam ${c.faltam - args.pautas.length}: use Propor temas no Mês.`);
-  } else if (c.faltam > 0) {
-    linhas.push("");
-    linhas.push(args.preparo === "sem_saldo"
-      ? "Sem pauta pronta: a carteira de IA do cliente está sem saldo para buscar o que está em alta. Use Propor temas no Mês depois de recarregar."
-      : "Sem pauta pronta ainda: use Propor temas no Mês.");
-  }
+  const bloco = blocoDasPautas(args.pautas, c.faltam, args.preparo);
+  if (bloco) linhas.push("", bloco);
   const ruins = (args.ruins ?? []).filter((r) => r && r.titulo).slice(0, 3);
   if (ruins.length) linhas.push(`Evitar (foram mal, alcance abaixo da metade do normal): ${ruins.map((r) => `"${String(r.titulo).slice(0, 60)}"`).join(", ")}.`);
   const atrasados = (args.atrasados ?? []).slice(0, 3);

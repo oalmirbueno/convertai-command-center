@@ -15,81 +15,103 @@
    * Cor 60-30-10 (19/11/2026, docs/design/SISTEMA.md seção 0.1):
    *   60% base: --background, --sidebar-background.
    *   30% superfícies: --card, --popover, --secondary, --muted.
-   *   10% destaque, UM só (o verde): --primary, --accent, --accent-solid, --ring.
+   *   10% destaque, UM só (o verde): --primary, --accent-solid, --ring (--accent é hover sutil desde 02/12).
    *   Texto neutro (--foreground, --muted-foreground) não conta como cor.
    * WCAG 2.2 AA medido por `npm run design:contraste` (a CI barra regressão em
    * src/test/contraste-tokens.test.ts): texto 4,5:1; botão e anel 3:1 contra
    * fundo e cartão. Escuro: verde 14,5:1 no fundo. Claro: o verde de
    * preenchimento segue 145 80% 38% por decisão do Almir (19/11, 15h14): 2,59:1 no
    * fundo e 2,91:1 no cartão, EXCEÇÃO registrada em verificacoes.ts (EXCECOES_DO_DONO).
+   *
+   * Paleta Aceleriq 2027 (02/12/2026, preview na branch rebrand/cores-2027; mapa em
+   * docs/design/PALETA-2027-MAPA.md): o destaque passa a ser a lima #C4FF41. Escuro:
+   * verde-profundo (rodada 2: fundo #031911, cartão #05291C), botão lima com texto ônix (15,40:1 no fundo). Claro:
+   * fundo gelo, cartão branco, botão ônix com texto lima e anel ônix (sem exceção). Lava
+   * #FF4F2A só em erro/alerta. O musgo #3F8E0B é só do símbolo da logo, não entra na UI.
    */
   :root,
   .dark {
-    /* Página #0b0b0c, cartão #151517, poço e controle #1c1c1f. */
-    --background: 240 4% 4.5%;
+    /*
+     * Paleta Aceleriq 2027 (02/12/2026, preview, branch rebrand/cores-2027): área escura = ônix
+     * levemente esverdeado + verde-profundo (#05291C), matiz 158. Página #0d1412, cartão #0e2019.
+     * Rodada 2 (02/12/2026, Almir: "mais verde-escuro"): o verde-profundo aparece de verdade.
+     * Cartão = o próprio #05291C; página = verde-profundo escurecido #031911; popover, poço,
+     * borda e campo sobem de degrau no mesmo matiz (#083525, #0b3a29, #14503a, #1b5a43).
+     */
+    --background: 158 78% 5.5%;
     --foreground: 0 0% 98%;
 
-    --card: 240 5% 8.6%;
+    --card: 158 78% 9%;
     --card-foreground: 0 0% 98%;
 
-    --popover: 240 5% 10.5%;
+    --popover: 158 74% 12%;
     --popover-foreground: 0 0% 98%;
 
-    --primary: 145 100% 50%;
-    --primary-foreground: 150 30% 4%;
-    /* Verde usado como TEXTO (text-primary): no escuro é o próprio verde vivo. */
-    --primary-text: 145 100% 50%;
+    /* Lima #C4FF41, a cor da marca; texto em cima sempre ônix #111111 (15,94:1). */
+    --primary: 78.6 100% 62.7%;
+    --primary-foreground: 0 0% 6.7%;
+    /* Lima usado como TEXTO (text-primary): no escuro é a própria lima (13,23:1 no cartão). */
+    --primary-text: 78.6 100% 62.7%;
 
-    --secondary: 240 5% 11.6%;
-    --secondary-foreground: 240 5% 84%;
+    --secondary: 158 68% 13.5%;
+    --secondary-foreground: 158 10% 84%;
 
-    --muted: 240 5% 11.6%;
-    /* #a1a1aa: 7,4:1 sobre o cartão. */
-    --muted-foreground: 240 5% 65%;
+    --muted: 158 68% 13.5%;
+    --muted-foreground: 158 10% 68%;
 
-    --accent: 145 100% 50%;
-    --accent-foreground: 150 30% 4%;
+    /* Correção de 02/12 (faixa lima): --accent é hover/foco/seleção de item de menu, lista,
+       command e calendário; lima ali pintava a linha inteira. Agora é um degrau verde-profundo
+       acima do popover (#164B38), texto branco 98% em cima. A lima segue em --primary e --ring. */
+    --accent: 158 55% 19%;
+    --accent-foreground: 0 0% 98%;
 
-    --destructive: 0 92% 66%;
-    /* Vermelho claro no escuro: o texto em cima é quase preto (6,6:1; branco dava 3,2:1). */
-    --destructive-foreground: 0 60% 5%;
+    /* Lava #FF4F2A: só alerta e erro. Texto em cima ônix (5,76:1). */
+    --destructive: 10.4 100% 58.2%;
+    --destructive-foreground: 0 0% 6.7%;
 
-    --success: 145 100% 50%;
+    --success: 78.6 100% 62.7%;
     --warning: 43 100% 56%;
     --info: 205 100% 62%;
 
-    /* Tons suaves de estado (fundo de etiqueta, de aviso, de célula). */
-    --accent-soft: 145 70% 11%;
-    --success-soft: 145 70% 11%;
+    /* Tons suaves de estado (fundo de etiqueta, de aviso, de célula). Lima a 12% sobre o cartão
+       verde-profundo (#1c4320; lima em cima 9,46:1). */
+    --accent-soft: 126.2 41.1% 18.6%;
+    --success-soft: 126.2 41.1% 18.6%;
     --warning-soft: 43 75% 12%;
-    --danger-soft: 0 62% 15%;
+    --danger-soft: 10 45% 12%;
     --info-soft: 205 65% 14%;
 
-    /* Borda: o branco a 6% sobre o cartão, em cor sólida. */
-    --border: 240 4% 14%;
-    --input: 240 4% 19%;
-    --ring: 145 100% 50%;
+    /* Borda e campo: um degrau acima do cartão, no mesmo matiz. */
+    --border: 158 60% 19.5%;
+    --input: 158 54% 23%;
+    --ring: 78.6 100% 62.7%;
 
-    /* Destaque sólido (cartão verde) e o texto quase preto que vai em cima. */
-    --accent-solid: 145 100% 50%;
-    --on-accent: 150 30% 4%;
-    --on-accent-muted: 150 45% 14%;
-    --accent-solid-deep: 145 100% 41%;
+    /* Destaque sólido (cartão lima) e o texto ônix que vai em cima; poço em líquen #C4E328. */
+    --accent-solid: 78.6 100% 62.7%;
+    --on-accent: 0 0% 6.7%;
+    --on-accent-muted: 0 0% 6.7%;
+    --accent-solid-deep: 69.9 77% 52.4%;
 
-    /* Cartão de tinta: no escuro ele é o cartão CLARO da fileira. */
-    --card-ink: 240 6% 94%;
-    --card-ink-foreground: 240 6% 7%;
-    --card-ink-muted: 240 4% 36%;
-    --card-ink-well: 240 5% 87%;
-    --card-ink-border: 240 5% 84%;
-    --card-ink-accent: 145 85% 22%;
+    /* Cartão de tinta: no escuro ele é o cartão CLARO da fileira (gelo #EBECEE, texto ônix). */
+    --card-ink: 220 8.1% 92.7%;
+    --card-ink-foreground: 0 0% 6.7%;
+    --card-ink-muted: 220 4% 36%;
+    --card-ink-well: 220 8% 87%;
+    --card-ink-border: 220 7% 84%;
+    --card-ink-accent: 80 90% 20%;
 
-    /* Gráficos: a marca e os tons de apoio (violeta, lima, âmbar, azul). */
-    --chart-1: 145 100% 50%;
+    /* Gráficos: a marca (lima) e os tons de apoio (violeta, gelo, âmbar, azul). */
+    --chart-1: 78.6 100% 62.7%;
     --chart-2: 255 92% 76%;
-    --chart-3: 75 95% 62%;
+    --chart-3: 220 8.1% 92.7%;
     --chart-4: 28 100% 64%;
     --chart-5: 205 100% 62%;
+
+    /* Donut "Conteúdos do ciclo" (rodada 2, 02/12/2026): no mês = lima, programados = verde médio,
+       publicados antes = gelo a meia-luz. Cada um 3:1 no cartão; lima × verde médio 3,14:1; verde médio × trilho 3,09:1 (revisão do Codex). */
+    --donut-ciclo-1: 78.6 100% 62.7%;
+    --donut-ciclo-2: 158 45% 40%;
+    --donut-ciclo-3: 220 8% 69%;
 
     /* Cantos (v4, como nas referências): cartão 28 px (lg), bloco interno e controle 16 px (md), etiqueta 10 px (sm). */
     --radius: 1.75rem;
@@ -100,99 +122,108 @@
     --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.035);
     --shadow-pop: 0 24px 56px -16px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.4);
 
-    --sidebar-background: 240 4% 4.5%;
-    --sidebar-foreground: 240 5% 65%;
-    --sidebar-primary: 145 100% 50%;
-    --sidebar-primary-foreground: 150 30% 4%;
-    --sidebar-accent: 240 5% 11.6%;
+    --sidebar-background: 158 78% 5.5%;
+    --sidebar-foreground: 158 10% 68%;
+    --sidebar-primary: 78.6 100% 62.7%;
+    --sidebar-primary-foreground: 0 0% 6.7%;
+    --sidebar-accent: 158 68% 13.5%;
     --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 240 4% 14%;
-    --sidebar-ring: 145 100% 50%;
+    --sidebar-border: 158 60% 19.5%;
+    --sidebar-ring: 78.6 100% 62.7%;
   }
 
   .light {
-    /* Fundo cinza claro quase neutro e cartão branco por cima, sem borda pesada. */
-    --background: 140 8% 94.5%;
-    --foreground: 240 8% 7%;
+    /* Paleta 2027 (02/12/2026, preview): fundo gelo #EBECEE e cartão branco por cima, texto ônix. */
+    --background: 220 8.1% 92.7%;
+    --foreground: 0 0% 6.7%;
 
     --card: 0 0% 100%;
-    --card-foreground: 240 8% 7%;
+    --card-foreground: 0 0% 6.7%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 240 8% 7%;
+    --popover-foreground: 0 0% 6.7%;
 
     /*
-     * v4 (15/11/2026, dono: "botões sem leitura"): o texto EM CIMA do verde é
-     * quase preto (branco dava 2,9:1). 19/11: o verde de preenchimento FICA em
-     * 38% de luz (o PR #160 chegou a baixar para 34%; o Almir mandou manter o
-     * verde atual, 15h14). Botão 2,59:1 no fundo e 2,91:1 no cartão: exceção
-     * decidida pelo dono. Texto quase preto em cima: 6,73:1. O verde usado como
-     * texto (text-primary) é o --primary-text (6,47:1 sobre branco), ligado
-     * no tailwind.config.ts.
+     * Paleta 2027: sobre claro o botão primário é ônix com texto lima (variante aprovada do DS,
+     * .aq-btn--txt-lima, 15,94:1). Ônix passa 3:1 com folga contra o gelo (15,97:1) e o branco
+     * (18,88:1): acabam as 6 exceções do verde 145 80% 38% de 19/11. O destaque como texto
+     * (text-primary, --primary-text) também é ônix.
      */
-    --primary: 145 80% 38%;
-    --primary-foreground: 150 30% 4%;
-    --primary-text: 145 85% 23%;
+    --primary: 0 0% 6.7%;
+    --primary-foreground: 78.6 100% 62.7%;
+    --primary-text: 0 0% 6.7%;
 
-    --secondary: 140 8% 94.5%;
-    --secondary-foreground: 240 5% 24%;
+    --secondary: 220 8.1% 92.7%;
+    --secondary-foreground: 220 5% 24%;
 
-    --muted: 140 8% 94.5%;
-    --muted-foreground: 240 4% 40%;
+    --muted: 220 8.1% 92.7%;
+    /* #585858 (text.muted do DS): 6,02:1 sobre o gelo. */
+    --muted-foreground: 0 0% 34.5%;
 
-    --accent: 145 80% 38%;
-    --accent-foreground: 150 30% 4%;
+    /* Correção de 02/12 (faixa lima): hover/foco de item de menu e lista em menta suave
+       #F3FBE6 (era menta-viva #E2F69A, forte demais para a linha inteira), texto ônix. */
+    --accent: 82.9 72.4% 94.3%;
+    --accent-foreground: 0 0% 6.7%;
 
-    --destructive: 0 74% 45%;
+    /* Tom de texto da lava (matiz 10,4, mais fundo): 6,02:1 no branco, texto branco em cima. */
+    --destructive: 10.4 80% 40%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Tons de estado escuros o bastante para texto sobre branco e sobre o tom suave (4,5:1 ou mais). */
-    --success: 145 85% 23%;
+    /* Tons de estado escuros o bastante para texto sobre branco e sobre o tom suave (4,5:1 ou mais).
+       Sucesso em verde-oliva de texto (7,13:1 no branco), nunca o musgo da logo. */
+    --success: 80 90% 20%;
     --warning: 30 95% 31%;
     --info: 212 90% 40%;
 
-    --accent-soft: 145 65% 92%;
-    --success-soft: 145 65% 92%;
+    /* Menta #EAF8B0 nas etiquetas de destaque e de sucesso. */
+    --accent-soft: 71 83% 83%;
+    --success-soft: 71 83% 83%;
     --warning-soft: 42 95% 90%;
-    --danger-soft: 0 85% 95%;
+    --danger-soft: 10.4 100% 95%;
     --info-soft: 210 90% 95%;
 
-    --border: 140 6% 90.5%;
-    --input: 140 6% 86%;
-    --ring: 145 80% 38%;
+    --border: 220 8% 88%;
+    --input: 220 7% 83%;
+    --ring: 0 0% 6.7%;
 
-    /* Verde mais vivo no cartão sólido (é superfície, não botão), com texto quase preto (9,66:1).
-       O poço dentro dele (-deep) segue em 38%: texto em cima 6,73:1. */
-    --accent-solid: 145 78% 46%;
-    --on-accent: 150 30% 4%;
-    --on-accent-muted: 150 45% 13%;
-    --accent-solid-deep: 145 80% 38%;
+    /* Cartão sólido em lima (superfície, não botão), texto ônix; poço em líquen #C4E328. */
+    --accent-solid: 78.6 100% 62.7%;
+    --on-accent: 0 0% 6.7%;
+    --on-accent-muted: 0 0% 6.7%;
+    --accent-solid-deep: 69.9 77% 52.4%;
 
-    /* Cartão de tinta: quase preto (#18181b), como o cartão preto das referências. */
-    --card-ink: 240 6% 10%;
-    --card-ink-foreground: 0 0% 98%;
-    --card-ink-muted: 240 5% 65%;
-    --card-ink-well: 240 5% 16%;
-    --card-ink-border: 240 4% 19%;
-    --card-ink-accent: 145 100% 50%;
+    /* Cartão de tinta: ônix #111111, texto branco, destaque lima. */
+    --card-ink: 0 0% 6.7%;
+    --card-ink-foreground: 0 0% 100%;
+    --card-ink-muted: 0 0% 65%;
+    --card-ink-well: 0 0% 13%;
+    --card-ink-border: 0 0% 18%;
+    --card-ink-accent: 78.6 100% 62.7%;
 
-    --chart-1: 145 80% 38%;
+    /* Verde-profundo #05291C no gráfico (a lima some no branco). */
+    --chart-1: 158 78% 9%;
     --chart-2: 255 70% 60%;
     --chart-3: 240 6% 10%;
     --chart-4: 24 95% 53%;
     --chart-5: 212 90% 46%;
 
+    /* Donut "Conteúdos do ciclo" (rodada 2): lima e menta somem no branco (1,18:1); no claro é ônix,
+       verde médio (3,12:1 com o ônix) e cinza do gelo mais escuro, cada um 3:1 no cartão branco. */
+    --donut-ciclo-1: 0 0% 6.7%;
+    --donut-ciclo-2: 158 44% 30%;
+    --donut-ciclo-3: 220 6% 57%;
+
     --shadow-card: 0 1px 2px rgba(16, 18, 20, 0.03), 0 14px 32px -22px rgba(16, 18, 20, 0.16);
     --shadow-pop: 0 24px 56px -18px rgba(16, 18, 20, 0.3), 0 2px 8px rgba(16, 18, 20, 0.06);
 
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 240 4% 36%;
-    --sidebar-primary: 145 80% 38%;
-    --sidebar-primary-foreground: 150 30% 4%;
-    --sidebar-accent: 140 8% 94.5%;
-    --sidebar-accent-foreground: 240 8% 7%;
-    --sidebar-border: 140 6% 90.5%;
-    --sidebar-ring: 145 80% 38%;
+    --sidebar-foreground: 220 4% 36%;
+    --sidebar-primary: 0 0% 6.7%;
+    --sidebar-primary-foreground: 78.6 100% 62.7%;
+    --sidebar-accent: 220 8.1% 92.7%;
+    --sidebar-accent-foreground: 0 0% 6.7%;
+    --sidebar-border: 220 8% 88%;
+    --sidebar-ring: 0 0% 6.7%;
   }
 }
 
@@ -397,13 +428,13 @@
   border-color: hsl(var(--card-ink));
   color: hsl(var(--card-ink-foreground));
 }
-/* Tinta no tema claro é fundo escuro: aviso e erro precisam do tom claro. */
+/* Tinta no tema claro é fundo escuro (ônix): aviso e erro precisam do tom claro; texto na lima é ônix. */
 .light .ds-ink {
-  --primary-foreground: 150 30% 4%;
+  --primary-foreground: 0 0% 6.7%;
   --warning: 43 100% 56%;
   --info: 205 100% 62%;
-  --destructive: 0 92% 70%;
-  --destructive-foreground: 0 60% 5%;
+  --destructive: 10.4 100% 58.2%;
+  --destructive-foreground: 0 0% 6.7%;
 }
 /* Tinta no tema escuro é fundo claro: os tons de estado do tema claro. */
 .dark .ds-ink,
@@ -411,7 +442,7 @@
   --primary-foreground: 0 0% 100%;
   --warning: 32 95% 36%;
   --info: 212 90% 42%;
-  --destructive: 0 78% 46%;
+  --destructive: 10.4 80% 40%;
   --destructive-foreground: 0 0% 100%;
 }
 
@@ -451,6 +482,12 @@
 /* Gráficos do sistema (ds/charts.tsx): a cor vem do token e segue o cartão. */
 [data-ds-chart] {
   color: hsl(var(--chart-1));
+}
+/* Donut e legenda de "Conteúdos do ciclo" (ClientJourneyDashboard): tons próprios, sem mexer nos outros gráficos. */
+.donut-ciclo {
+  --chart-1: var(--donut-ciclo-1);
+  --chart-2: var(--donut-ciclo-2);
+  --chart-3: var(--donut-ciclo-3);
 }
 
 /*
@@ -627,8 +664,10 @@ summary::-webkit-details-marker {
   .bg-card { background: white !important; border: 1px solid #e5e5e5 !important; box-shadow: none !important; }
   .text-foreground { color: #111 !important; }
   .text-muted-foreground, .text-muted-foreground\/60 { color: #555 !important; }
-  .text-primary { color: #00b85a !important; }
-  .bg-primary { background: #00b85a !important; }
+  .text-primary { color: #05291C !important; }
+  .bg-primary { background: #111111 !important; }
+  /* Texto sobre o ônix forçado: lima nos dois temas (no escuro --primary-foreground é ônix). */
+  .bg-primary, .bg-primary .text-primary-foreground { color: #C4FF41 !important; }
   .border-border, .border-border\/50, .border-border\/40, .border-border\/30 { border-color: #e5e5e5 !important; }
   /* Charts: keep together, no page break in the middle */
   section, .page-break-inside-avoid, .recharts-responsive-container, .recharts-wrapper { break-inside: avoid !important; page-break-inside: avoid !important; }

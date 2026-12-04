@@ -81,8 +81,8 @@ const metricConfig: Record<string, {
   followers_gained:   { label: "Novos Seguidores",       shortLabel: "Novos Seg.",    format: v => "+" + fmtInt(v), icon: Users,  color: "hsl(188, 94%, 43%)", unit: "pessoas",  category: "Perfil" },
   followers_total:    { label: "Total de Seguidores",    shortLabel: "Seguidores",    format: fmtInt,   icon: Users,             color: "hsl(195, 85%, 50%)", unit: "pessoas",  category: "Perfil" },
   // ── Interação ──
-  engagement:         { label: "Engajamento Total",      shortLabel: "Engajamento",   format: fmtInt,   icon: Zap,               color: "hsl(145, 100%, 50%)", unit: "interações", category: "Interação" },
-  engagement_rate:    { label: "Taxa de Engajamento",    shortLabel: "Taxa Engaj.",   format: v => fmtPct(v, 2), icon: Zap,       color: "hsl(140, 95%, 50%)", unit: "%",        category: "Interação",    benchmark: 3 },
+  engagement:         { label: "Engajamento Total",      shortLabel: "Engajamento",   format: fmtInt,   icon: Zap,               color: "hsl(78.6, 100%, 62.7%)", unit: "interações", category: "Interação" },
+  engagement_rate:    { label: "Taxa de Engajamento",    shortLabel: "Taxa Engaj.",   format: v => fmtPct(v, 2), icon: Zap,       color: "hsl(69.9, 77%, 52.4%)", unit: "%",        category: "Interação",    benchmark: 3 },
   likes:              { label: "Curtidas",               shortLabel: "Curtidas",      format: fmtInt,   icon: Star,              color: "hsl(350, 85%, 60%)", unit: "likes",    category: "Interação" },
   comments:           { label: "Comentários",            shortLabel: "Coment.",       format: fmtInt,   icon: MessageCircle,     color: "hsl(45, 90%, 55%)",  unit: "coment.",  category: "Interação" },
   shares:             { label: "Compartilhamentos",      shortLabel: "Compart.",      format: fmtInt,   icon: ArrowUpRight,      color: "hsl(210, 85%, 60%)", unit: "compart.", category: "Interação" },
@@ -99,7 +99,7 @@ const metricConfig: Record<string, {
 };
 
 const CHART_COLORS = [
-  "hsl(145, 100%, 50%)", "hsl(200, 100%, 50%)", "hsl(263, 70%, 66%)",
+  "hsl(78.6, 100%, 62.7%)", "hsl(200, 100%, 50%)", "hsl(263, 70%, 66%)",
   "hsl(38, 92%, 50%)", "hsl(346, 87%, 60%)", "hsl(188, 94%, 43%)",
   "hsl(221, 83%, 53%)", "hsl(280, 70%, 60%)",
 ];
@@ -381,7 +381,7 @@ export default function ReportDetail() {
     if (num("profile_visits") > 0 && contact > 0) {
       const r = (contact / num("profile_visits")) * 100;
       kpis.push({ label: "Perfil → Conversa", value: r.toFixed(1) + "%", detail: `${contact} de ${num("profile_visits").toLocaleString("pt-BR")} visitantes converteram`,
-        icon: ArrowRight, color: "hsl(145, 100%, 50%)", status: r > 5 ? "good" : r > 1.5 ? "warning" : "bad" });
+        icon: ArrowRight, color: "hsl(78.6, 100%, 62.7%)", status: r > 5 ? "good" : r > 1.5 ? "warning" : "bad" });
     }
     if (spend > 0 && num("purchases") > 0) {
       const v = spend / num("purchases");
@@ -1039,11 +1039,11 @@ export default function ReportDetail() {
                         <Radar
                           name="Desempenho"
                           dataKey="value"
-                          stroke="hsl(145, 100%, 50%)"
-                          fill="hsl(145, 100%, 50%)"
+                          stroke="hsl(var(--chart-1))"
+                          fill="hsl(var(--chart-1))"
                           fillOpacity={0.18}
                           strokeWidth={2}
-                          dot={{ r: 3, fill: "hsl(145, 100%, 50%)", strokeWidth: 0 }}
+                          dot={{ r: 3, fill: "hsl(var(--chart-1))", strokeWidth: 0 }}
                           isAnimationActive={false}
                         />
                         <Tooltip contentStyle={estiloDaDica} formatter={(v: any) => [v + "%", "da referência"]} />

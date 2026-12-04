@@ -3281,6 +3281,198 @@
       "remote_name": "auditoria_de_assinaturas_do_mcp",
       "remote_statements_sha256": "90db9969220d2c703cdce0ec6bd9e22259593dcabc0ce456181b3dd8cae0dc0d",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261120090000",
+      "path": "supabase/migrations/20261120090000_licencas_dk_financeiro.sql",
+      "local_sha256": "e08451a94692c1d8c608507e620ec1ef615173d776f64be88e2dd9d8224ffcfe",
+      "remote_name": "licencas_dk_financeiro",
+      "remote_statements_sha256": "00aa9c15ceb0d422901f21db9dbbeed580c1760f73b65797c4f5df0e58a37d99",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261125120000",
+      "path": "supabase/migrations/20261125120000_intermediador_dos_grupos.sql",
+      "local_sha256": "e5feda98cc6552d766122fd5620e0a3b811c3aaaa32a5b0f3aa0336c6c08a97d",
+      "remote_name": "intermediador_dos_grupos",
+      "remote_statements_sha256": "557e92250b0ab36f6e9e3caa9175f1bf2915d8b296807ea390b3853e9f3925d6",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261125150000",
+      "path": "supabase/migrations/20261125150000_intermediador_para_que.sql",
+      "local_sha256": "6140529f6498c2dd33e3d5c57cc3bb78989acc02ed2c2c8e08f5834ff4187c8f",
+      "remote_name": "intermediador_para_que",
+      "remote_statements_sha256": "9392b88cf4175c11877f54924c005210c1c38388957d89114892dc334598710b",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261125180000",
+      "path": "supabase/migrations/20261125180000_intermediador_varios_marcados.sql",
+      "local_sha256": "b47507e2b228a3f143e56582add217d51eb329bb1e9f53ef3dea64f2c0b7bdd7",
+      "remote_name": "intermediador_varios_marcados",
+      "remote_statements_sha256": "ed4d724a262a260b745c187a4ae3875cbcf19dc88e1580095a7a32dc11959733",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261125202100",
+      "path": "supabase/migrations/20261125202100_mcp_project_grants.sql",
+      "local_sha256": "02bc14c59515938b6895c54c83cd37f260890cc1caebb359edd2af5e2dc94d16",
+      "remote_name": "mcp_project_grants",
+      "remote_statements_sha256": "afe80289ac2692add5bbafe572b740cdbd87d71bc068ed1235b3bb549955d3a2",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261125202200",
+      "path": "supabase/migrations/20261125202200_mcp_project_video_upload.sql",
+      "local_sha256": "05289667d228b8dd32a2a82494e0792341af7338c70a640b10f8af11d8229f63",
+      "remote_name": "mcp_project_video_upload",
+      "remote_statements_sha256": "e282d3c9bb7a14763affa7cda74159e1170f9495d7cdaa0aecb6b6fa141915df",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261125211700",
+      "path": "supabase/migrations/20261125211700_meta_conexao_token_da_conta.sql",
+      "local_sha256": "e1c4f5934cd96f0e79de9df0ced57b01aa902db29d41acb32a05910864297931",
+      "remote_name": "meta_conexao_token_da_conta",
+      "remote_statements_sha256": "2db795200c1688df50937b238d97ceb57ffe92432e452705f518135fc3c7af1e",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261126130551",
+      "path": "supabase/migrations/20261126130551_ads_coleta_quase_tempo_real.sql",
+      "local_sha256": "baa773f5b8b20a74faf04c0fab68d5539c973f91f3e4662adf384629b079a1b5",
+      "remote_name": "ads_coleta_quase_tempo_real",
+      "remote_statements_sha256": "07707ee1545f2c6a0da534c96b5390e02717bb4614b92e843b91645e75ab797f",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261126153016",
+      "path": "supabase/migrations/20261126153016_instagram_audio_e_musica_sugerida.sql",
+      "local_sha256": "8a88bb8577de5d8dcfe13725ba014860b1c70df0f5517740c40c2fcadf44d54a",
+      "remote_name": "instagram_audio_e_musica_sugerida",
+      "remote_statements_sha256": "0e6a083d786e8f80046d12e7843a1c991f359564ae649512f47bd0dac8c23fa9",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127142626",
+      "path": "supabase/migrations/20261127142626_vigia_da_ponte_3429.sql",
+      "local_sha256": "031dd234621f1aeb6bd91680ac09b85e1dd37d74caccdd6433b1c114a9e9bd3c",
+      "remote_name": "vigia_da_ponte_3429",
+      "remote_statements_sha256": "0ec17680016b35b525f746a6fe81625a682b90a6b5451062d40c06d9ee158de4",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127160000",
+      "path": "supabase/migrations/20261127160000_intermediador_mencoes.sql",
+      "local_sha256": "031c34cdebe61d36e47716e3cc3a1ccd7a8ec91ae5ac7935884c01a0790afba0",
+      "remote_name": "intermediador_mencoes",
+      "remote_statements_sha256": "05446fb564df31e3a757050badea33d1a9ead9e768e25e00e844ffaf6a3c6969",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127170000",
+      "path": "supabase/migrations/20261127170000_intermediador_ia_sem_credito.sql",
+      "local_sha256": "af566a1656ae8092deb826c848ce7cbed3a2634551710ff3d376a87a80080104",
+      "remote_name": "intermediador_ia_sem_credito",
+      "remote_statements_sha256": "0d9762a63539365a480b6045616136597df132b7be4d959ed7b6a5b9ea93cd0e",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127180000",
+      "path": "supabase/migrations/20261127180000_intermediador_escritor_reserva.sql",
+      "local_sha256": "c5cb24644e3c8ad5805909a1fd4a6fe6e2fcdb366e6241ff4a35d26f3020c409",
+      "remote_name": "intermediador_escritor_reserva",
+      "remote_statements_sha256": "437b1e17bc70734501f36c6d1f5835bb2ae7cb47c30305e6bf693b9e5d8392f1",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127190000",
+      "path": "supabase/migrations/20261127190000_intermediador_resposta.sql",
+      "local_sha256": "1bf93f45cf36fb6180d975d3fc5a4302cf036ecc664ba14eb695c501bdedd2c7",
+      "remote_name": "intermediador_resposta",
+      "remote_statements_sha256": "6e7b7205469b6eb6da9e4b909b00bc2ce1d45c56554e6ca9979f27600bc4cdb5",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127200000",
+      "path": "supabase/migrations/20261127200000_intermediador_contexto.sql",
+      "local_sha256": "dbd2b757a7f2759f54edd757b350b3b4f4dc54f86e09e7a83ad102e121896aaa",
+      "remote_name": "intermediador_contexto",
+      "remote_statements_sha256": "d795c4535e52eec6eb596901bc0c7902b9ad187ac47a3e379511605abe2e8df8",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127210000",
+      "path": "supabase/migrations/20261127210000_intermediador_consulta.sql",
+      "local_sha256": "e21649f4f717af8255076a93e722b50a052bb52bc34c1130e5d8243d311faf5c",
+      "remote_name": "intermediador_consulta",
+      "remote_statements_sha256": "2aadaad73b10524c463a4fc6fa17d5c3d3afd6dac589d8bc86c8071663305604",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261127220000",
+      "path": "supabase/migrations/20261127220000_financeiro_corte_de_custos.sql",
+      "local_sha256": "ff81970f2b48da55d41d31a0e9ee0f9f2efcf1f78fabd820218ef4c4a49f4528",
+      "remote_name": "financeiro_corte_de_custos",
+      "remote_statements_sha256": "f1b5f878d005faffe665ab84fbf5812969a5d838915390539f3f6c8410970508",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261130122648",
+      "path": "supabase/migrations/20261130122648_crm_trafego_pago.sql",
+      "local_sha256": "7c2d2b058632c4a53884eece71cadc4c7d978a30a9c97cf2d86e139319112a08",
+      "remote_name": "crm_trafego_pago",
+      "remote_statements_sha256": "eea02214107499b5e75ace6b57da7cd5afcde18aa6e9b5f38046b8624c4156e9",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261130130510",
+      "path": "supabase/migrations/20261130130510_crm_vendedor_anuncios.sql",
+      "local_sha256": "de6ec29a6916157dfde680e9f14c93d7b705c89039f6476b34cf9b82b4613460",
+      "remote_name": "crm_vendedor_anuncios",
+      "remote_statements_sha256": "4230f624a6e93cd5d5e59c5947e2f95f4fa62a911fe0ee7890d9fb3ff22255b8",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261202100000",
+      "path": "supabase/migrations/20261202100000_grupos_para_agentes.sql",
+      "local_sha256": "86dc820b733cb307d58b5241af87dc3f2913fa2449d2e386d204d9f44587acdf",
+      "remote_name": "grupos_para_agentes",
+      "remote_statements_sha256": "a3d89edca0fef92861a5ad42d53984bcb8484d02853eda7dab467fedab96cd79",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203125546",
+      "path": "supabase/migrations/20261203125546_aviso_so_peca_nova.sql",
+      "local_sha256": "8542213480310427918b64c8a97887cd79e1c26b83983b5e9bccec05e2ae0ccd",
+      "remote_name": "aviso_so_peca_nova",
+      "remote_statements_sha256": "3d794d6a680ec0aa19df769c0bf619f555ad49ee64f27b015948bcc3a3572db9",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203152541",
+      "path": "supabase/migrations/20261203152541_intermediador_completo.sql",
+      "local_sha256": "9f00cdebd68455aca4a2f3d99de8c8af39c6cd73c83c9a37e71787d2a10095c5",
+      "remote_name": "intermediador_completo",
+      "remote_statements_sha256": "096a310f8cdef136a6fc304ff3855d976b34c277786ab1887c2e0e33953b518c",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203225926",
+      "path": "supabase/migrations/20261203225926_metadado_de_arquivo_travado.sql",
+      "local_sha256": "e178759819e999022f2f2dc2b7b3ae5e7d15ca3adcbb43a9ea5de74821653203",
+      "remote_name": "metadado_de_arquivo_travado",
+      "remote_statements_sha256": "442b86575758dc2dc4892388b848d1b9a21c02e9c4b7f5df53030dbab89c0d0d",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261203225935",
+      "path": "supabase/migrations/20261203225935_post_novo_nasce_story_ou_reel.sql",
+      "local_sha256": "cea94125e0e068d62bc72d499e5068195e946136c275b1ddc3b1a67d39324b8d",
+      "remote_name": "post_novo_nasce_story_ou_reel",
+      "remote_statements_sha256": "6d1054d684f13aa48dcdfe2830e87c79d6463e0cf8902b456fb506df9b620eea",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [

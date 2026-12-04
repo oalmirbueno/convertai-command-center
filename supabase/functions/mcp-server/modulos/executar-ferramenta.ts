@@ -69,6 +69,8 @@ interface Contexto {
   scopes: string[];
   correlationId?: string;
   resultRefHolder?: { value?: string };
+  /** Principal do cache de leitura; com concessão de projeto inclui projeto e operador. */
+  cachePrincipal?: string;
 }
 
 /** EdgeRuntime.waitUntil quando roda na Supabase; senão, só deixa a promessa seguir com catch. */
@@ -78,8 +80,8 @@ export function segundoPlanoPadrao(p: Promise<unknown>) {
   if (rt?.waitUntil) rt.waitUntil(seguro);
 }
 
-export function resultadoDeErro(codigo: string, mensagem: string, dica: string | null, transitorio: boolean, correlationId: string): Record<string, unknown> {
-  const erro = { codigo, mensagem, dica, transitorio, correlation_id: correlationId };
+export function resultadoDeErro(codigo: string, mensagem: string, dica: string | null, transitorio: boolean, correlationId: string, detalhes?: Record<string, unknown> | null): Record<string, unknown> {
+  const erro = { ...(detalhes ?? {}), codigo, mensagem, dica, transitorio, correlation_id: correlationId };
   const texto = `Erro (${codigo}): ${mensagem}${dica ? ` Próximo passo: ${dica}` : ''}${transitorio ? ' Pode tentar de novo em alguns segundos (uma vez).' : ''}`;
   return { content: [{ type: 'text', text: texto }], structuredContent: { ok: false, erro }, isError: true };
 }
@@ -125,14 +127,14 @@ export async function executarFerramenta<C extends Contexto>(
     let deCache = false;
     let idadeMs = 0;
     if (leitura && tool.cacheSeg && tool.cacheSeg > 0) {
-      const r = await cache.lerOuBuscar(chaveDoCache(ctx.keyId, tool.name, args), tool.cacheSeg * 1000, comLimite);
+      const r = await cache.lerOuBuscar(chaveDoCache(ctx.cachePrincipal ?? ctx.keyId, tool.name, args), tool.cacheSeg * 1000, comLimite);
       valor = r.valor;
       deCache = r.deCache;
       idadeMs = r.idadeMs;
     } else {
       valor = await comLimite();
     }
-    if (!leitura) cache.esquecerDoPrincipal(ctx.keyId);
+    if (!leitura) cache.esquecerDoPrincipal(ctx.cachePrincipal ?? ctx.keyId);
     const ms = agora() - inicio;
     registro.anotar(tool.name, true, ms, { deCache, repeticoes, correlationId });
     await auditar({ ...base, success: true, statusCode: 200, durationMs: ms, resultRef: resultRefHolder.value ?? null });
@@ -155,6 +157,6 @@ export async function executarFerramenta<C extends Contexto>(
     registro.anotar(tool.name, false, ms, { codigo: x.codigo, correlationId, repeticoes });
     const status = x.codigo === 'entrada_invalida' ? 400 : x.codigo === 'nao_encontrado' ? 404 : x.codigo === 'conflito' ? 409 : x.codigo === 'tempo_esgotado' ? 504 : x.transitorio ? 503 : 500;
     await auditar({ ...base, success: false, statusCode: status, durationMs: ms, errorCode: x.codigo, errorMessage: x.mensagem });
-    return { tipo: 'ok', result: resultadoDeErro(x.codigo, x.mensagem, x.dica, x.transitorio, correlationId) };
+    return { tipo: 'ok', result: resultadoDeErro(x.codigo, x.mensagem, x.dica, x.transitorio, correlationId, x.detalhes) };
   }
 }

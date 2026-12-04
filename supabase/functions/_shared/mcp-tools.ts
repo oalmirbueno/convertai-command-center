@@ -5,7 +5,11 @@
 
 import { z } from 'https://esm.sh/zod@3.23.8';
 import type { AuthContext } from './mcp-auth.ts';
-import { dataScopeAllowsTool } from './mcp-security.ts';
+import {
+  dataScopeAllowsTool,
+  isRestrictedApiKeyIdentityScope,
+  RESTRICTED_API_KEY_IDENTITY_TOOLS,
+} from './mcp-security.ts';
 import { MCP_VERSION } from './mcp-release.ts';
 import {
   ALLOWED_ENTITY_TYPES,
@@ -34,7 +38,7 @@ import {
   getCycleStatus,
   getAgendaStatus,
   db,
-} from './aceleriq-read-services.ts';
+} from '../mcp-server/modulos/aceleriq-read-services.ts';
 import {
   OPERATOR_EVENTS,
   operatorBoard,
@@ -54,7 +58,7 @@ import {
   studioDraft,
   studioRead,
   vaultOverview,
-} from './aceleriq-operators-services.ts';
+} from '../mcp-server/modulos/aceleriq-operators-services.ts';
 import { operatorDiary } from '../mcp-server/modulos/diario.ts';
 import { agentConversationsTool, agentHandoffTool } from './mcp-agentes-das-mesas.ts';
 import { browserActTool, browserSessionTool } from '../mcp-server/modulos/mcp-navegador.ts';
@@ -67,12 +71,20 @@ import { FERRAMENTAS_DO_ESCRITORIO } from '../mcp-server/modulos/escritorio.ts';
 import { FERRAMENTAS_DAS_REGRAS } from '../mcp-server/modulos/regras-permanentes.ts';
 import { FERRAMENTAS_DAS_AUTOMACOES } from '../mcp-server/modulos/automacoes.ts';
 import { FERRAMENTA_DO_DONO_NO_ESCRITORIO } from '../mcp-server/modulos/escritorio-dono.ts';
+import { FERRAMENTAS_DO_INTERMEDIADOR } from '../mcp-server/modulos/intermediador.ts';
+import { FERRAMENTAS_DOS_GRUPOS } from '../mcp-server/modulos/grupos-leitura.ts';
 import { FERRAMENTAS_DA_AUDITORIA_DE_ASSINATURAS } from '../mcp-server/modulos/auditoria-assinaturas.ts';
 import { FERRAMENTA_DE_REAGENDAR } from '../mcp-server/modulos/reagendar-publicacao.ts';
+import { FERRAMENTA_DE_CANCELAR } from '../mcp-server/modulos/cancelar-publicacao.ts';
 import { FERRAMENTA_DE_CRIAR_PUBLICACAO } from '../mcp-server/modulos/criar-publicacao-de-aprovado.ts';
+import { FERRAMENTA_DE_APROVACAO_INTERNA } from '../mcp-server/modulos/registrar-aprovacao-interna.ts';
+import { comAudioEMusica, FERRAMENTAS_DE_AUDIO_INSTAGRAM } from '../mcp-server/modulos/audio-instagram.ts';
 import { FERRAMENTA_DE_AGRUPAR_CARROSSEL } from '../mcp-server/modulos/arquivos-agrupar-carrossel.ts';
 import { FERRAMENTA_DE_POST_DE_ARQUIVO } from '../mcp-server/modulos/agenda-post-de-arquivo.ts';
 import { FERRAMENTA_DE_ENVIAR_ARQUIVO } from '../mcp-server/modulos/arquivos-enviar-para-aprovacao.ts';
+import { FERRAMENTAS_DO_PROJETO_RESTRITO } from '../mcp-server/modulos/projeto-restrito.ts';
+import { isProjectOnlyTool, projectGrantAllowsTool } from './mcp-project-access.ts';
+import { FERRAMENTA_META_CONEXOES_ESTADO } from '../mcp-server/modulos/meta-conexoes-estado.ts';
 import { FERRAMENTAS_DO_EMAIL } from '../mcp-server/modulos/email-profissional.ts';
 import { FERRAMENTA_DE_AJUSTAR_FORMATO, FERRAMENTA_DE_EDITAR_LEGENDA } from '../mcp-server/modulos/editar-legenda-publicacao.ts';
 import { FERRAMENTAS_DE_PRECISA_DE_VOCE_E_REVISAO } from '../mcp-server/modulos/precisa-de-voce-e-revisao.ts';
@@ -102,7 +114,7 @@ import {
   comercialMaquinaCandidatos,
   comercialRegistrarFato,
   comercialRegistrarMensagem,
-} from './aceleriq-commercial-services.ts';
+} from '../mcp-server/modulos/aceleriq-commercial-services.ts';
 import { comercialBolsoLiberar, comercialBolsoPedir, comercialPedirProposta } from '../mcp-server/modulos/comercial-conduzir.ts';
 import { comercialCobrar, comercialEntradaNova, comercialFalar, comercialHorarios, comercialMarcarReuniao, comercialRepasseMarcar, comercialRepasses } from '../mcp-server/modulos/comercial-fechar.ts';
 import { TIPOS_DE_EVIDENCIA, type TipoDeEvidencia } from './comercial-evidencia.ts';
@@ -125,7 +137,7 @@ import {
   listFinanceEntries,
   listFinancePlans,
   listFinanceRecurringRules,
-} from './aceleriq-finance-services.ts';
+} from '../mcp-server/modulos/aceleriq-finance-services.ts';
 import {
   bridgeStatus,
   bridgeStatusPublic,
@@ -186,74 +198,13 @@ import {
   listContractsSchema,
   updateContract,
   updateContractSchema,
-} from './mcp-contracts-services.ts';
+} from '../mcp-server/modulos/mcp-contracts-services.ts';
 
-export type ToolScope =
-  // Aggregate scopes (kept for backward compat — expand into granular below).
-  | 'aceleriq:read'
-  | 'aceleriq:write'
-  | 'aceleriq:finance'
-  // Granular per-resource scopes (Bloco D).
-  | 'clients:read'
-  | 'clients:write'
-  | 'projects:read'
-  | 'projects:write'
-  | 'tasks:read'
-  | 'tasks:write'
-  | 'editorial:read'
-  | 'editorial:write'
-  | 'reports:read'
-  | 'reports:write'
-  | 'briefings:read'
-  | 'files:read'
-  | 'files:write'
-  | 'files:sensitive:read'
-  | 'files:archive'
-  | 'workspace:read'
-  | 'commercial:read'
-  | 'commercial:write'
-  | 'contracts:read'
-  | 'contracts:write'
-  | 'memory:read'
-  | 'memory:propose'
-  | 'memory:write'
-  | 'mesas:write'
-  | 'escritorio:write'
-  | 'automacoes:write'
-  | 'admin';
-
-export const ALL_SCOPES: readonly ToolScope[] = [
-  'aceleriq:read',
-  'aceleriq:write',
-  'aceleriq:finance',
-  'clients:read',
-  'clients:write',
-  'projects:read',
-  'projects:write',
-  'tasks:read',
-  'tasks:write',
-  'editorial:read',
-  'editorial:write',
-  'reports:read',
-  'reports:write',
-  'briefings:read',
-  'files:read',
-  'files:write',
-  'files:sensitive:read',
-  'files:archive',
-  'workspace:read',
-  'commercial:read',
-  'commercial:write',
-  'contracts:read',
-  'contracts:write',
-  'memory:read',
-  'memory:propose',
-  'memory:write',
-  'mesas:write',
-  'escritorio:write',
-  'automacoes:write',
-  'admin',
-] as const;
+// Lista de escopos: fonte única em mcp-scope-list.ts (o metadata OAuth lê de lá
+// sem puxar o catálogo). Reexportada aqui para os importadores de sempre.
+import { ALL_SCOPES, type ToolScope } from './mcp-scope-list.ts';
+export { ALL_SCOPES };
+export type { ToolScope };
 
 // Human-readable descriptions for the OAuth consent screen and audit logs.
 export const SCOPE_DESCRIPTIONS: Record<ToolScope, { title: string; description: string; sensitive?: boolean }> = {
@@ -286,6 +237,7 @@ export const SCOPE_DESCRIPTIONS: Record<ToolScope, { title: string; description:
   'mesas:write': { title: 'Mesas: agir', description: 'Agir nas mesas com a sessão da pessoa conectada (OAuth): pedir conteúdo e gravar na agenda, criar e editar campanha, briefing e imagens, salvar oferta da Mesa Ads e mandar peça para aprovação. Cada mesa confere acesso e regra como na tela. Não publica, não agenda post e não gasta verba de anúncio.', sensitive: true },
   'escritorio:write': { title: 'Escritório: falar como dono', description: 'Ler e escrever no Escritório dos agentes como o dono, fora do painel (app do Hermes). Nenhum outro escopo concede este; não alcança cliente, gasto nem publicação.', sensitive: true },
   'automacoes:write': { title: 'Automações: ligar e desligar', description: 'Ligar ou desligar fluxos do n8n de produção, com confirmação e motivo registrados. Nenhum outro escopo concede este.', sensitive: true },
+  'escritorio:identity': { title: 'Escritório: só identidade', description: 'Chave API restrita confere apenas quem ela é no Escritório (aceleriq_escritorio_entrar). Não abre caixa, organograma, outros agentes nem outra ferramenta; OAuth não recebe este escopo.' },
   'admin': { title: 'Administrador', description: 'Bypass total de escopo. Concede acesso a todas as ferramentas.', sensitive: true },
 };
 
@@ -396,8 +348,16 @@ export const GRANULAR_SCOPE_BY_TOOL: Record<string, ToolScope> = {
   aceleriq_workspace_link_arquivo: 'workspace:read',
   aceleriq_workspace_retirar_aprovacao: 'files:write',
   aceleriq_reagendar_publicacao: 'editorial:write',
+  // MCP 2.53.0 (INF-14): desagenda sem apagar (cancel e, por padrão, reopen para planejada sem data).
+  aceleriq_cancelar_publicacao: 'editorial:write',
   // MCP 2.30 (18/11/2026): publicação planejada de post já aprovado, para depois o reagendar.
   aceleriq_criar_publicacao_de_aprovado: 'editorial:write',
+  // MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno AcelerIQ.
+  aceleriq_registrar_aprovacao_interna: 'editorial:write',
+  // MCP 2.39.3 (26/11/2026): Instagram Audio API (Reels) e música sugerida do post.
+  aceleriq_buscar_audios_instagram: 'editorial:read',
+  aceleriq_definir_audio_reel: 'editorial:write',
+  aceleriq_definir_musica_sugerida: 'editorial:write',
   // MCP 2.38 (20/11/2026): carrossel de Arquivos.
   aceleriq_arquivos_agrupar_carrossel: 'files:write',
   aceleriq_agenda_criar_post_de_arquivo: 'editorial:write',
@@ -617,8 +577,8 @@ const capabilitiesTool: ToolDefinition = {
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: READ_ANNOTATIONS,
   handler: (_input, ctx) => {
-    const visible = TOOLS
-      .filter(t => canInvoke(ctx, t) && canUseToolWithDataScope(ctx, t))
+    const visible = catalogoDe(ctx)
+      .filter(t => authorizeTool(ctx, t))
       .map(t => ({ name: t.name, description: t.description, requiredScopes: t.scopes }));
     const counts = {
       total: TOOLS.length,
@@ -874,7 +834,8 @@ const listEditorialCalendarTool = makeRead(
     required: ['client_id'],
     additionalProperties: false,
   },
-  (input, ctx) => listEditorialCalendar(input, ctx),
+  // MCP 2.39.3: post.musica_sugerida e publication.audio_reel entram como campo adicional (sem a migração, nada muda).
+  async (input, ctx) => await comAudioEMusica(await listEditorialCalendar(input, ctx)),
 );
 
 const getAgendaStatusTool = makeRead(
@@ -2052,7 +2013,7 @@ import {
   listAdsPerformance as _listAdsPerformance,
   listSocialMetrics as _listSocialMetrics,
   listSocialPosts as _listSocialPosts,
-} from './aceleriq-metrics-services.ts';
+} from '../mcp-server/modulos/aceleriq-metrics-services.ts';
 
 const getSocialMetricsTool: ToolDefinition = {
   name: 'aceleriq_get_social_metrics',
@@ -2107,7 +2068,7 @@ const listSocialPostsTool: ToolDefinition = {
 const getAdsCreativesTool: ToolDefinition = {
   name: 'aceleriq_get_ads_creatives',
   title: 'Meta Ads — desempenho por criativo',
-  description: 'O desempenho de cada PECA de anuncio, que e a pergunta que campanha nao responde: campanha diz quanto se gastou, criativo diz QUAL arte fez o trabalho. Traz nome, miniatura, imagem, titulo e texto de cada anuncio, mais gasto, impressoes, cliques, cliques no link, CTR medio e custo por clique no link no periodo, com dois rankings prontos. ATENCAO a duas coisas: o endereco da miniatura vem da Meta e EXPIRA, entao imagem que nao carrega e normal e nao defeito; e `maior_alcance_em_um_dia` NAO e a soma do alcance, porque a mesma pessoa alcancada em dois dias nao sao duas pessoas — somar daria um numero inventado.',
+  description: 'O desempenho de cada PECA de anuncio, que e a pergunta que campanha nao responde: campanha diz quanto se gastou, criativo diz QUAL arte fez o trabalho. Traz nome, miniatura, imagem, titulo e texto de cada anuncio, mais gasto, impressoes, cliques, cliques no link, CTR medio e custo por clique no link no periodo, com dois rankings prontos. ATENCAO a duas coisas: o endereco da miniatura vem da Meta e EXPIRA, entao imagem que nao carrega e normal e nao defeito; e `maior_alcance_em_um_dia` NAO e a soma do alcance, porque a mesma pessoa alcancada em dois dias nao sao duas pessoas — somar daria um numero inventado. COLETA: a resposta traz `coleta` por conta de anúncios (coletado_em, atrasada, erro, saldo_disponivel); se `atrasada` for true, diga que o número pode estar velho e cite o erro em vez de tratar como atual.',
   scopes: ['reports:read'] as const,
   annotations: READ_ANNOTATIONS,
   inputSchema: {
@@ -2134,7 +2095,7 @@ const getAdsCreativesTool: ToolDefinition = {
 const getAdsCampaignsTool: ToolDefinition = {
   name: 'aceleriq_get_ads_campaigns',
   title: 'Meta Ads — campanhas e situação',
-  description: 'As campanhas de Meta Ads do cliente com nome, objetivo, verba diária ou total configurada, datas e situação. Traz status (o que a equipe configurou) e effective_status (o que a Meta está realmente fazendo) — os dois discordam com frequência, e quem vale é o segundo: campanha marcada como ativa pode estar parada por verba, conta ou reprovação.',
+  description: 'As campanhas de Meta Ads do cliente com nome, objetivo, verba diária ou total configurada, datas e situação. Traz status (o que a equipe configurou) e effective_status (o que a Meta está realmente fazendo) — os dois discordam com frequência, e quem vale é o segundo: campanha marcada como ativa pode estar parada por verba, conta ou reprovação. COLETA: a resposta traz `coleta` por conta de anúncios (coletado_em, atrasada, erro, saldo_disponivel); se `atrasada` for true, diga que o número pode estar velho e cite o erro em vez de tratar como atual.',
   scopes: ['reports:read'] as const,
   annotations: READ_ANNOTATIONS,
   inputSchema: {
@@ -2159,7 +2120,7 @@ const getAdsCampaignsTool: ToolDefinition = {
 const getAdsPerformanceTool: ToolDefinition = {
   name: 'aceleriq_get_ads_performance',
   title: 'Meta Ads — desempenho por dia e por campanha',
-  description: 'O desempenho REAL das campanhas: investimento, alcance, exibições, cliques no link, os resultados por tipo (conversas iniciadas, cadastros, compras) e as VENDAS. Devolve o dia a dia (para ver tendência) E o total já agregado por campanha (para responder quanto rendeu). Vendas: `sales` em cada campanha e no total soma as registradas a mão no painel (WhatsApp, Instagram, balcão: dia, canal, campanha, valor quando se sabe) com as rastreadas pelo pixel, e traz custo por venda. Otimize por venda antes de otimizar por lead: campanha que vendeu recebe verba, campanha que gastou sem vender pausa ou troca criativo, lead sem venda é atendimento/oferta. ATENÇÃO ao ler: alcance NÃO se soma entre dias — a mesma pessoa alcançada em dois dias não são duas pessoas; o campo reach do agregado já é o maior dia, que é o piso honesto. Em results_by_type, qual tipo É o resultado depende do objetivo da campanha.',
+  description: 'O desempenho REAL das campanhas: investimento, alcance, exibições, cliques no link, os resultados por tipo (conversas iniciadas, cadastros, compras) e as VENDAS. Devolve o dia a dia (para ver tendência) E o total já agregado por campanha (para responder quanto rendeu). Vendas: `sales` em cada campanha e no total soma as registradas a mão no painel (WhatsApp, Instagram, balcão: dia, canal, campanha, valor quando se sabe) com as rastreadas pelo pixel, e traz custo por venda. Otimize por venda antes de otimizar por lead: campanha que vendeu recebe verba, campanha que gastou sem vender pausa ou troca criativo, lead sem venda é atendimento/oferta. ATENÇÃO ao ler: alcance NÃO se soma entre dias — a mesma pessoa alcançada em dois dias não são duas pessoas; o campo reach do agregado já é o maior dia, que é o piso honesto. Em results_by_type, qual tipo É o resultado depende do objetivo da campanha. COLETA: a resposta traz `coleta` por conta de anúncios (coletado_em, atrasada, erro, saldo_disponivel); se `atrasada` for true, diga que o número pode estar velho e cite o erro em vez de tratar como atual. CRM DO CLIENTE: com client_id vem `crm_do_cliente`, os leads que a equipe do cliente marcou como tráfego pago no CRM da Aceleriq, por campanha, com vendas, valor ganho, gasto, custo por lead e custo por venda de verdade. Antes de dizer que uma campanha vai bem ou mal, confira ali se os leads viraram venda; leads_trafego 0 com gasto alto quer dizer que ninguém marcou a origem no card, não que o anúncio não trouxe nada.',
   scopes: ['reports:read'] as const,
   annotations: READ_ANNOTATIONS,
   inputSchema: {
@@ -2182,7 +2143,7 @@ const getAdsPerformanceTool: ToolDefinition = {
 };
 
 // ─── Mesas: estudar o que foi gerado antes de rodar tráfego (v1.46.0) ──────
-import { mesaAdsContexto as _mesaAdsContexto, mesaFotoContexto as _mesaFotoContexto } from './mcp-mesas-services.ts';
+import { mesaAdsContexto as _mesaAdsContexto, mesaFotoContexto as _mesaFotoContexto } from '../mcp-server/modulos/mcp-mesas-services.ts';
 
 const mesaAdsContextoTool: ToolDefinition = {
   name: 'aceleriq_mesa_ads_contexto',
@@ -2509,7 +2470,7 @@ const mesaFotoContextoTool: ToolDefinition = {
 // Ler não basta: quando precisar, o agente AGE nas mesas. Cada ação chama a
 // função da mesa pelo servidor, com a sessão da pessoa conectada (OAuth), e a
 // mesa confere acesso e regra como na tela. A regra de negócio fica na mesa
-// (mcp-mesas-acoes.ts só leva o pedido e devolve o resultado com a prova).
+// (mcp-server/modulos/mcp-mesas-acoes.ts só leva o pedido e devolve o resultado com a prova).
 import {
   adsArteGerar as _adsArteGerar,
   adsBriefingSalvar as _adsBriefingSalvar,
@@ -2523,7 +2484,7 @@ import {
   campanhaCriar as _campanhaCriar,
   campanhaSalvar as _campanhaSalvar,
   enviarParaAprovacao as _enviarParaAprovacao,
-} from './mcp-mesas-acoes.ts';
+} from '../mcp-server/modulos/mcp-mesas-acoes.ts';
 import { cerebroLer as _cerebroLer, cerebroRegistrar as _cerebroRegistrar } from './mcp-cerebro-services.ts';
 import { AREAS_DO_CEREBRO, CATEGORIAS_DO_CEREBRO } from './cerebro-do-cliente.ts';
 
@@ -3196,7 +3157,7 @@ function makeFileTool(
 
 const prepareUploadTool = makeFileTool(
   'aceleriq_prepare_file_upload', 'Preparar upload de arquivo',
-  'Cria um rascunho interno e devolve URL assinada de upload para o bucket privado mcp-files. Agentes não publicam nem aprovam arquivos. Exige files:write e valida cliente, projeto e MIME.',
+  'Cria um rascunho interno e devolve URL assinada de upload para o bucket privado mcp-files (até 250 MB para vídeo/áudio, 50 MB para o resto; a URL vale 15 min). Vídeo/reel ou arquivo > 8 MB: use prepare → PUT (curl -X PUT --data-binary @arquivo -H \'content-type: <mime>\' \'<upload_url>\') → finalize com a MESMA idempotency_key do prepare. Nova versão de arquivo recusado (ex.: reel grande): mande revision_of_file_id com o id da versão recusada; vale a regra de aceleriq_create_file_version (mesmo cliente, versão = anterior + 1, contrato assinado não, nasce interna e sem aprovação; pasta, projeto e tags vêm do original). Agentes não publicam nem aprovam arquivos. Exige files:write e valida cliente, projeto e MIME.',
   FILES_WRITE, prepareUploadSchema,
   { type: 'object', additionalProperties: false, required: ['client_id','file_name','mime_type','size_bytes','folder','idempotency_key'], properties: {
     client_id: { type: 'string', format: 'uuid' }, project_id: { type: 'string', format: 'uuid' },
@@ -3207,26 +3168,27 @@ const prepareUploadTool = makeFileTool(
     sensitivity: { type: 'string', enum: ['normal','confidential','restricted'] },
     description: { type: 'string' },
     tags: { type: 'array', items: { type: 'string' } },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128 },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'Guarde: o finalize precisa desta MESMA chave.' },
+    revision_of_file_id: { type: 'string', format: 'uuid', description: 'Opcional. Nova versão deste arquivo (recusado e travado), pelo fluxo assinado.' },
   }},
   prepareFileUpload, true,
 );
 
 const finalizeUploadTool = makeFileTool(
   'aceleriq_finalize_file_upload', 'Finalizar upload de arquivo',
-  'Confirma upload no Storage, valida SHA-256 e tamanho, marca status=ready e enfileira extração. Coloca em quarentena se houver divergência.',
+  'Último passo do fluxo assinado (prepare → PUT na upload_url → finalize): confirma o upload no Storage, valida SHA-256 e tamanho, marca status=ready e enfileira extração. Coloca em quarentena se houver divergência. idempotency_key tem que ser a MESMA do aceleriq_prepare_file_upload que criou o file_id; chave diferente volta recusada e o upload continua aberto.',
   FILES_WRITE, finalizeUploadSchema,
   { type: 'object', additionalProperties: false, required: ['file_id','idempotency_key'], properties: {
     file_id: { type: 'string', format: 'uuid' },
     sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
-    idempotency_key: { type: 'string', minLength: 8, maxLength: 128 },
+    idempotency_key: { type: 'string', minLength: 8, maxLength: 128, description: 'A MESMA chave usada no aceleriq_prepare_file_upload deste file_id.' },
   }},
   finalizeFileUpload, true,
 );
 
 const inlineUploadTool = makeFileTool(
   'aceleriq_upload_file_inline', 'Upload inline (base64)',
-  'Upload direto por conteúdo Base64. Limite padrão 10 MB. Ideal para anexos pequenos. Não registra Base64 em logs nem devolve na resposta.',
+  'Upload direto por conteúdo Base64. Limite do servidor 10 MB decodificado, mas muitos clientes MCP não passam de ~8 MB em base64. Ideal para anexos pequenos (imagem, PDF). Vídeo/reel ou arquivo > 8 MB: use prepare → PUT (curl -X PUT --data-binary @arquivo -H \'content-type: <mime>\' \'<upload_url>\') → finalize com a MESMA idempotency_key do prepare. Não registra Base64 em logs nem devolve na resposta.',
   FILES_WRITE, inlineUploadSchema,
   { type: 'object', additionalProperties: false, required: ['client_id','file_name','mime_type','content_base64','folder','idempotency_key'], properties: {
     client_id: { type: 'string', format: 'uuid' }, project_id: { type: 'string', format: 'uuid' },
@@ -3296,7 +3258,7 @@ const searchContentTool = makeFileTool(
 
 const updateMetadataTool = makeFileTool(
   'aceleriq_update_file_metadata', 'Atualizar metadados',
-  'Atualiza somente metadados internos permitidos (pasta, sensibilidade, tags e descrição). Nunca publica, aprova, troca client_id, uploaded_by, sha256 ou storage_path.',
+  'Atualiza somente metadados internos permitidos (pasta, sensibilidade, tags e descrição). Nunca publica, aprova, troca client_id, uploaded_by, sha256 ou storage_path. Versão final (aprovada e travada) ou em revisão: só tags e descrição mudam; outro campo é recusado com o nome dele (para mudar conteúdo, crie nova versão). Mandar o mesmo valor que já está não conta como mudança.',
   FILES_WRITE, updateMetadataSchema,
   { type: 'object', additionalProperties: false, required: ['file_id','idempotency_key'], properties: {
     file_id: { type: 'string', format: 'uuid' }, project_id: { type: ['string','null'], format: 'uuid' },
@@ -3312,7 +3274,7 @@ const updateMetadataTool = makeFileTool(
 
 const createVersionTool = makeFileTool(
   'aceleriq_create_file_version', 'Criar nova versão',
-  'Cria uma correção interna ligada por revision_of_file_id. A versão anterior permanece imutável e a nova precisa passar novamente pelas duas aprovações humanas.',
+  'Cria uma correção interna ligada por revision_of_file_id. A versão anterior permanece imutável e a nova precisa passar novamente pelas duas aprovações humanas. Só base64 até 10 MB (na prática ~8 MB): para versão de vídeo/reel ou arquivo maior use aceleriq_prepare_file_upload com revision_of_file_id → PUT na upload_url → aceleriq_finalize_file_upload com a MESMA idempotency_key.',
   FILES_WRITE, createVersionSchema,
   { type: 'object', additionalProperties: false, required: ['parent_file_id','content_base64','mime_type','idempotency_key'], properties: {
     parent_file_id: { type: 'string', format: 'uuid' },
@@ -4881,8 +4843,8 @@ const comercialCobrarTool = ferramentaDoCrm(
 const comercialHorariosTool = ferramentaDoCrm(
   'aceleriq_comercial_horarios', 'Horarios livres para reuniao com o Almir',
   'Devolve os proximos horarios livres: uma reuniao por dia, terca e quinta as 11h ou 16h, quarta as 11h. Mande em ocupados o que estiver no Google Agenda.',
-  false, z.object({ ocupados: z.array(z.object({ inicio: z.string(), fim: z.string() }).strict()).max(200).optional(), maximo: z.number().int().min(1).max(6).optional() }).strict(),
-  { type: 'object', properties: { ocupados: { type: 'array', items: { type: 'object', properties: { inicio: { type: 'string' }, fim: { type: 'string' } }, required: ['inicio', 'fim'], additionalProperties: false } }, maximo: { type: 'number' } }, additionalProperties: false },
+  false, z.object({ ocupados: z.array(z.object({ inicio: z.string(), fim: z.string() }).strict()).max(200).optional(), maximo: limite(6) }).strict(),
+  { type: 'object', properties: { ocupados: { type: 'array', items: { type: 'object', properties: { inicio: { type: 'string' }, fim: { type: 'string' } }, required: ['inicio', 'fim'], additionalProperties: false } }, maximo: { type: 'integer', minimum: 1, maximum: 6 } }, additionalProperties: false },
   comercialHorarios,
 );
 
@@ -4905,8 +4867,8 @@ const comercialFalarTool = ferramentaDoCrm(
 const comercialRepassesTool = ferramentaDoCrm(
   'aceleriq_comercial_repasses', 'Repasses da Caixa ainda nao avisados no WhatsApp',
   'Lista os itens novos da Caixa que ainda nao foram avisados no WhatsApp da Aceleriq, com o lead e o contexto.',
-  false, z.object({ limit: z.number().int().min(1).max(30).optional() }).strict(),
-  { type: 'object', properties: { limit: { type: 'number' } }, additionalProperties: false },
+  false, z.object({ limit: limite(30) }).strict(),
+  { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 30 } }, additionalProperties: false },
   comercialRepasses,
 );
 
@@ -5138,7 +5100,10 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DE_ANUNCIOS,
   ...FERRAMENTAS_DE_WORKSPACE_E_PERFIS,
   ...FERRAMENTA_DE_REAGENDAR,
+  ...FERRAMENTA_DE_CANCELAR,
   ...FERRAMENTA_DE_CRIAR_PUBLICACAO,
+  ...FERRAMENTA_DE_APROVACAO_INTERNA,
+  ...FERRAMENTAS_DE_AUDIO_INSTAGRAM,
   ...FERRAMENTAS_DO_EMAIL,
   ...FERRAMENTA_DE_EDITAR_LEGENDA,
   ...FERRAMENTA_DE_AJUSTAR_FORMATO,
@@ -5158,6 +5123,12 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTA_DE_AGRUPAR_CARROSSEL,
   ...FERRAMENTA_DE_POST_DE_ARQUIVO,
   ...FERRAMENTA_DE_ENVIAR_ARQUIVO,
+  // MCP 2.39: Intermediador dos grupos de cliente (pergunta ao cliente no grupo e devolve a resposta).
+  ...FERRAMENTAS_DO_INTERMEDIADOR,
+  // MCP 2.50: os grupos de WhatsApp dos clientes para qualquer agente ler (conversa, áudio, imagem, situação).
+  ...FERRAMENTAS_DOS_GRUPOS,
+  // MCP 2.40: inventário orgânico da Meta (só leitura, só admin irrestrito, debug_token pela credencial exata).
+  ...FERRAMENTA_META_CONEXOES_ESTADO,
 ];
 
 // Bloco D: augment each tool's `scopes` with its granular resource scope so
@@ -5175,11 +5146,48 @@ export const TOOL_MAP: ReadonlyMap<string, ToolDefinition> = new Map(
 );
 ligarCatalogo(() => TOOLS);
 
+// Catálogo RESTRITO (chave presa a projeto/operador): separado do legado. TOOLS/TOOL_MAP continuam sendo o
+// contrato legado (229) em descoberta, initialize e contagens; estas tools só são roteáveis com concessão.
+export const PROJECT_TOOLS: readonly ToolDefinition[] = FERRAMENTAS_DO_PROJETO_RESTRITO;
+export const PROJECT_TOOL_MAP: ReadonlyMap<string, ToolDefinition> = new Map(PROJECT_TOOLS.map(t => [t.name, t]));
+
+/** Catálogo visível à credencial: com concessão, só o restrito; sem ela, só o legado. */
+export function catalogoDe(ctx: { projectGrant?: unknown }): readonly ToolDefinition[] {
+  return ctx.projectGrant ? PROJECT_TOOLS : TOOLS;
+}
+
+/** Roteamento por credencial. Com concessão o nome legado ainda resolve, para a autorização central negá-lo e auditá-lo. */
+export function toolFor(ctx: { projectGrant?: unknown }, name: string): ToolDefinition | undefined {
+  return ctx.projectGrant ? (PROJECT_TOOL_MAP.get(name) ?? TOOL_MAP.get(name)) : TOOL_MAP.get(name);
+}
+
 export function canInvoke(ctx: AuthContext, tool: ToolDefinition): boolean {
   if (tool.scopes.length === 0) return true;
   const expanded = expandScopes(ctx.scopes);
   if (expanded.has('admin')) return true;
-  return tool.scopes.some(s => expanded.has(s));
+  return tool.scopes.some(s => s === 'escritorio:identity'
+    ? expanded.has(s) && identityScopeApplies(ctx, tool)
+    : expanded.has(s));
+}
+
+const IDENTITY_SCOPE_TOOL_SET = new Set<string>(RESTRICTED_API_KEY_IDENTITY_TOOLS);
+
+/** escritorio:identity só vale para a própria ferramenta de identidade, em chave API restrita (nunca OAuth). */
+function identityScopeApplies(ctx: AuthContext, tool: ToolDefinition): boolean {
+  return IDENTITY_SCOPE_TOOL_SET.has(tool.name)
+    && isRestrictedApiKeyIdentityScope(ctx.dataScope)
+    && !String(ctx.keyId ?? '').startsWith('oauth:');
+}
+
+/**
+ * Autorização central (tools/list e tools/call), antes de cache e handler.
+ * - Chave com concessão de projeto: SÓ as tools preparadas (nega por padrão o resto, inclusive públicas e novas).
+ * - Demais credenciais: regras de sempre, e as tools de projeto restrito não aparecem nem rodam (sem concessão).
+ */
+export function authorizeTool(ctx: AuthContext, tool: ToolDefinition): boolean {
+  if (ctx.projectGrant) return projectGrantAllowsTool(tool.name, ctx.projectGrant) && canInvoke(ctx, tool);
+  if (isProjectOnlyTool(tool.name)) return false;
+  return canInvoke(ctx, tool) && canUseToolWithDataScope(ctx, tool);
 }
 
 export function canUseToolWithDataScope(ctx: AuthContext, tool: ToolDefinition): boolean {

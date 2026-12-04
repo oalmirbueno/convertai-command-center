@@ -2,7 +2,8 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useDraggable, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowDownWideNarrow, Bot, ChevronRight, Clock, Download, GripVertical, KanbanSquare, ListFilter, Plus, Thermometer, ThumbsDown } from "lucide-react";
+import { ArrowDownWideNarrow, Bot, ChevronRight, Clock, Download, GripVertical, KanbanSquare, ListFilter, Megaphone, Plus, Thermometer, ThumbsDown } from "lucide-react";
+import { FILTROS_DE_ORIGEM, ehTrafegoPago, passaNoFiltroDeOrigem } from "@/lib/comercial/trafegoPago";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -151,6 +152,8 @@ export default function FunilKanban({
   // Temperatura: filtrar por faixa e, se pedido, pôr o mais quente no topo.
   const [faixa, setFaixa] = useEstadoDoComercial<string>("funil:temperatura", "todas", { validar: umaDe(FAIXAS_DO_FILTRO) });
   const [quemAtende, setQuemAtende] = useEstadoDoComercial<string>("funil:quem-atende", "todos", { validar: umaDe(QUEM_ATENDE) });
+  // 30/11/2026: separar o que veio do tráfego pago (anúncio) do resto.
+  const [origem, setOrigem] = useEstadoDoComercial<string>("funil:origem", "todas", { validar: umaDe(FILTROS_DE_ORIGEM) });
   const [porTemperatura, setPorTemperatura] = useEstadoDoComercial<boolean>("funil:ordem-temperatura", false, {
     validar: (v) => typeof v === "boolean",
   });
@@ -196,6 +199,7 @@ export default function FunilKanban({
         continue;
       }
       if (!passaNoFiltroDeQuemAtende(lead, quemAtende)) continue;
+      if (!passaNoFiltroDeOrigem(lead, origem)) continue;
       const temperatura = temperaturas.get(lead.id);
       if (temperatura && !passaNoFiltroDeTemperatura(temperatura, faixa)) continue;
       mapa.get(lead.stage)!.push(lead);
@@ -223,7 +227,7 @@ export default function FunilKanban({
       });
     }
     return mapa;
-  }, [leads, termo, classe, atividades, agoraIso, temperaturas, faixa, porTemperatura, quemAtende]);
+  }, [leads, termo, classe, atividades, agoraIso, temperaturas, faixa, porTemperatura, quemAtende, origem]);
 
   /**
    * Move na tela primeiro, grava depois.
@@ -343,6 +347,18 @@ export default function FunilKanban({
           onEscolher={setQuemAtende}
         />
         )}
+        <SeletorCompacto
+          rotulo="Origem"
+          modo="lista"
+          icone={<Megaphone className="h-3.5 w-3.5" />}
+          opcoes={[
+            { valor: "todas", rotulo: "Todas", descricao: "Todas as origens", contador: abertos.length },
+            { valor: "pago", rotulo: "Tráfego pago", descricao: "Veio de anúncio", contador: abertos.filter((lead) => ehTrafegoPago(lead)).length },
+            { valor: "outras", rotulo: "Outras origens", descricao: "Indicação, orgânico, prospecção...", contador: abertos.filter((lead) => !ehTrafegoPago(lead)).length },
+          ]}
+          valor={origem}
+          onEscolher={setOrigem}
+        />
         <SeletorCompacto
           rotulo="Temperatura"
           modo="lista"
@@ -596,6 +612,12 @@ function Cartao({
               <span className="ml-1.5 inline-flex h-5 shrink-0 items-center rounded-full bg-muted px-1.5 text-[11px] font-medium leading-none text-foreground" title="O Mercúrio atende este lead" data-selo-mercurio="">
                 <Bot className="mr-0.5 h-3 w-3" aria-hidden="true" />
                 Mercúrio
+              </span>
+            )}
+            {ehTrafegoPago(lead) && (
+              <span className="ml-1.5 inline-flex h-5 shrink-0 items-center rounded-full bg-info-soft px-1.5 text-[11px] font-medium leading-none text-info" title="Veio do tráfego pago (anúncio)" data-selo-trafego-pago="">
+                <Megaphone className="mr-0.5 h-3 w-3" aria-hidden="true" />
+                Anúncio
               </span>
             )}
             <Termometro temperatura={temperatura} className="ml-1.5" />

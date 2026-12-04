@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ORIGENS_PAGAS, lerCampanhasDeAnuncio, lerMeuAnuncio, rotuloDaOrigem } from "@/lib/comercial/trafegoPago";
 import {
   Archive,
   ArrowRight,
@@ -606,7 +607,7 @@ export default function AdminComercial() {
       {/* 19/11/2026: no painel o Comercial é o acompanhamento; o trabalho do dia é no CRM novo (/vendas),
           com os mesmos dados. Aqui só aparece o atalho para lá. */}
       {!conta && baseDaCasa() === "/comercial" && (
-        <div className="flex min-w-0 flex-wrap items-center rounded-2xl border border-primary/25 bg-accent-soft px-4 py-3" data-crm-novo-atalho="">
+        <div className="flex min-w-0 flex-wrap items-center rounded-lg border border-primary/25 bg-accent-soft px-4 py-3" data-crm-novo-atalho="">
           <span className="mr-3 min-w-0 flex-1 text-[14px] leading-5">
             <b>O CRM de vendas agora abre na casa nova.</b> Mesmos negócios e o mesmo Rafael, com visual novo, tema escuro e celular.
           </span>
@@ -1373,6 +1374,8 @@ type FormDoLead = {
   whatsapp: string;
   origin: string;
   campaign_id: string;
+  /** 30/11/2026: a campanha de anúncio (Meta) que trouxe o lead. */
+  ads_campaign_id: string;
   monthly_value: string;
   one_off_value: string;
   expected_close_date: string;
@@ -1407,6 +1410,10 @@ export function EditorDeLead({
   onSalvo: () => Promise<unknown>;
 }) {
   const empresaDoLead = lead?.organization_id ? empresas.find((e) => e.id === lead.organization_id) ?? null : null;
+  const { data: campanhasDeAnuncio = [] } = useQuery({ queryKey: ["crm-campanhas-de-anuncio"], queryFn: lerCampanhasDeAnuncio, staleTime: 300_000 });
+  // 30/11/2026: o anúncio que leva ao WhatsApp de quem está criando o lead (a campanha já sai certa).
+  const { data: meuAnuncio = [] } = useQuery({ queryKey: ["crm-meu-anuncio"], queryFn: lerMeuAnuncio, staleTime: 300_000, enabled: naConta() });
+  const anuncioDaVez = meuAnuncio[0] || null;
   const formDoBanco = (): FormDoLead => ({
     name: lead?.name || "",
     company: lead?.company || "",
@@ -1414,6 +1421,7 @@ export function EditorDeLead({
     whatsapp: lead?.whatsapp || "",
     origin: lead?.origin || "manual",
     campaign_id: lead?.campaign_id || "",
+    ads_campaign_id: lead?.ads_campaign_id || "",
     monthly_value: String(lead?.monthly_value || ""),
     one_off_value: String(lead?.one_off_value || ""),
     expected_close_date: lead?.expected_close_date || "",
@@ -1447,6 +1455,7 @@ export function EditorDeLead({
     setFormNaTela(novo);
     if (!lead) setRascunhoNovo(novo);
   };
+  const veioDoAnuncio = (ORIGENS_PAGAS as readonly string[]).indexOf(form.origin) >= 0;
   const [apagando, setApagando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [nota, setNota, esquecerNota] = useEstadoDoComercial(`rascunho:nota:${lead?.id || "novo"}`, "", { validar: ehTexto });
@@ -1495,6 +1504,7 @@ export function EditorDeLead({
       whatsapp: form.whatsapp,
       origin: form.origin,
       campaign_id: form.campaign_id || null,
+      ads_campaign_id: form.ads_campaign_id || null,
       // A etapa só vai na criação. Na edição, a etapa da hora em que a janela
       // abriu desfazia o movimento feito no meio-tempo (Mercúrio, outra
       // pessoa), até tirando o lead de "ganho". Mudar de etapa é com moverLead.
@@ -1619,6 +1629,37 @@ export function EditorDeLead({
               <input value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} className={campo} />
             </CampoDeFormulario>
           </GrupoDeCampos>
+          {/* 30/11/2026: um toque diz que o lead veio do anúncio e já marca a campanha do vendedor. */}
+          {naConta() && (
+            <div className="flex min-w-0 flex-wrap items-center [&>*]:mb-2 [&>*]:mr-2" data-veio-do-anuncio="">
+              <span className={juntar(texto.auxiliar, "w-full sm:w-auto")}>De onde veio?</span>
+              <button
+                type="button"
+                aria-pressed={veioDoAnuncio}
+                onClick={() => setForm({ ...form, origin: "trafego_pago", ads_campaign_id: form.ads_campaign_id || (anuncioDaVez ? anuncioDaVez.campaign_id : "") })}
+                className={juntar(veioDoAnuncio ? botao.primario : botao.secundario, "h-9")}
+                title={anuncioDaVez ? `Marca a campanha ${anuncioDaVez.campanha}` : "Marca como tráfego pago"}
+              >
+                <Megaphone className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Veio do anúncio
+              </button>
+              <button
+                type="button"
+                aria-pressed={!veioDoAnuncio}
+                onClick={() => setForm({ ...form, origin: veioDoAnuncio ? "manual" : form.origin, ads_campaign_id: "" })}
+                className={juntar(!veioDoAnuncio ? botao.primario : botao.secundario, "h-9")}
+              >
+                Não veio de anúncio
+              </button>
+              {veioDoAnuncio && (form.ads_campaign_id ? (
+                <span className={juntar(texto.auxiliar, "min-w-0 truncate")}>
+                  Campanha: {campanhasDeAnuncio.find((c) => c.campaign_id === form.ads_campaign_id)?.nome || meuAnuncio.find((c) => c.campaign_id === form.ads_campaign_id)?.campanha || form.ads_campaign_id} (muda em Negócio)
+                </span>
+              ) : (
+                <span className={juntar(texto.auxiliar, "text-warning")}>Escolha a campanha em Negócio</span>
+              ))}
+            </div>
+          )}
 
           {/* A ficha da empresa nasce sozinha quando "Empresa" esta preenchida;
               aqui se completa o contexto dela sem sair do lead. Campo proprio
@@ -1698,14 +1739,31 @@ export function EditorDeLead({
               <input type="date" value={form.expected_close_date} onChange={(e) => setForm({ ...form, expected_close_date: e.target.value })} className={campo} />
             </CampoDeFormulario>
             <CampoDeFormulario rotulo="Origem">
-              <select value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className={campo}>
-                {ORIGENS.map((o) => (
+              <select
+                value={form.origin}
+                onChange={(e) => setForm({ ...form, origin: e.target.value, ...((ORIGENS_PAGAS as readonly string[]).indexOf(e.target.value) < 0 ? { ads_campaign_id: "" } : {}) })}
+                className={campo}
+              >
+                {(ORIGENS as readonly string[]).concat((ORIGENS as readonly string[]).indexOf(form.origin) < 0 ? [form.origin] : []).map((o) => (
                   <option key={o} value={o}>
-                    {o === "maquina_de_leads" ? "máquina de leads" : o}
+                    {rotuloDaOrigem(o)}
                   </option>
                 ))}
               </select>
             </CampoDeFormulario>
+            {/* 30/11/2026: veio de anúncio? Qual campanha (as da gestão de tráfego da Aceleriq). */}
+            {(ORIGENS_PAGAS as readonly string[]).indexOf(form.origin) >= 0 && campanhasDeAnuncio.length > 0 && (
+              <CampoDeFormulario rotulo="Campanha do anúncio" largo>
+                <select value={form.ads_campaign_id} onChange={(e) => setForm({ ...form, ads_campaign_id: e.target.value })} className={campo} data-campanha-do-anuncio="">
+                  <option value="">Não sei qual</option>
+                  {campanhasDeAnuncio.concat(form.ads_campaign_id && !campanhasDeAnuncio.some((c) => c.campaign_id === form.ads_campaign_id) ? [{ campaign_id: form.ads_campaign_id, nome: form.ads_campaign_id, situacao: null }] : []).map((c) => (
+                    <option key={c.campaign_id} value={c.campaign_id}>
+                      {c.nome}{c.situacao === "ACTIVE" ? " (no ar)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </CampoDeFormulario>
+            )}
             <CampoDeFormulario rotulo="Campanha" largo>
               <select
                 value={form.campaign_id || "nenhuma"}

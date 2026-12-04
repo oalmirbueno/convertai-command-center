@@ -20,11 +20,11 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { db, isUuid } from './aceleriq-read-services.ts';
-import { auditLog } from './mcp-audit.ts';
-import { assertClientAccess, type AuthContext } from './mcp-auth.ts';
-import { exigirClienteExistente } from './mcp-client-id-guard.ts';
-import { getMcpRuntimeConfig } from './mcp-runtime.ts';
-import { type EscopoDeIdempotencia, findIdempotentResult } from './mcp-write-services.ts';
+import { auditLog } from '../../_shared/mcp-audit.ts';
+import { assertClientAccess, type AuthContext } from '../../_shared/mcp-auth.ts';
+import { exigirClienteExistente } from '../../_shared/mcp-client-id-guard.ts';
+import { getMcpRuntimeConfig } from '../../_shared/mcp-runtime.ts';
+import { type EscopoDeIdempotencia, findIdempotentResult } from '../../_shared/mcp-write-services.ts';
 import {
   acaoPermitida,
   AVISO_ACAO_SO_COM_PESSOA,
@@ -212,6 +212,30 @@ export async function rpcComoPessoa(nome: RpcDaPonte, args: Record<string, unkno
   const { data, error } = await cliente.rpc(nome, args);
   if (error) throw falha('rpc_recusada', `${nome}: ${error.message}`);
   return data;
+}
+
+/**
+ * MCP 2.53.0 (INF-14): estado do motor de publicação (autopublish_status_secure) como a pessoa.
+ * A vista filtra por is_staff(auth.uid()): com service_role ela volta vazia, então só serve lida
+ * com o token da pessoa. Só leitura (a vista só dá SELECT a authenticated). null = sem job.
+ */
+export async function motorComoPessoa(
+  publicationId: string,
+  ctx: AuthContext,
+): Promise<{ stage: string; last_error: string | null } | null> {
+  const token = await tokenDaPessoa(ctx);
+  const { url, anon } = enderecoDoProjeto();
+  const cliente = createClient(url, anon, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await cliente
+    .from('autopublish_status_secure')
+    .select('stage, last_error')
+    .eq('publication_id', publicationId)
+    .maybeSingle();
+  if (error) throw falha('leitura', `autopublish_status_secure: ${error.message}`);
+  return (data as { stage: string; last_error: string | null } | null) ?? null;
 }
 
 /**

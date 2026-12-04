@@ -303,3 +303,88 @@ Deno.test('aprovadoPeloCliente: a regra do painel mais a decisão do cliente', (
   assert(!aprovadoPeloCliente({ ...base, locked_at: null }));
   assert(!aprovadoPeloCliente({ ...base, status: 'processing' }));
 });
+
+Deno.test('03/12: versão antiga com versão mais nova na Agenda não é agendada', async () => {
+  const t = tabelasBase();
+  t.editorial_posts[0].created_at = '2026-11-01T10:00:00Z';
+  t.editorial_posts.push({ ...t.editorial_posts[0], id: '11111111-1111-4111-8111-111111111199', title: 'Post aprovado (v2)', created_at: '2026-11-09T10:00:00Z' });
+  const { deps, chamadas } = montar(t);
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, deps), Error, 'versão mais nova');
+  assertEquals(chamadas.length, 0);
+});
+
+// ─── INF-14 (03/12/2026): Story sem a agente saber versão ───
+
+function comAjuste(m: ReturnType<typeof montar>, opcoes: { ajusteFalha?: string } = {}) {
+  const original = m.deps.rpc;
+  m.deps.rpc = (nome, args, c) => {
+    if (nome !== 'ajustar_formato_publicacao_aprovada') return original(nome, args, c);
+    m.chamadas.push({ nome, args: structuredClone(args) });
+    if (opcoes.ajusteFalha) return Promise.reject(new Error(`mesa:rpc_recusada ajustar_formato_publicacao_aprovada: ${opcoes.ajusteFalha}`));
+    const post = m.tabelas.editorial_posts[0];
+    if (args.p_expected_version !== post.version) return Promise.reject(new Error('mesa:rpc_recusada Este conteúdo mudou.'));
+    post.content_type = args.p_content_type;
+    post.version = Number(post.version) + 1;
+    return Promise.resolve({ post_id: post.id, changed: true, content_type: post.content_type, version: post.version });
+  };
+  return m;
+}
+
+const comArquivo = (extra: Linha) => {
+  const t = tabelasBase();
+  Object.assign(t.files[0], { file_name: 'story.jpg', mime_type: 'image/jpeg', extension: 'jpg', file_type: null, ...extra });
+  return t;
+};
+
+Deno.test('INF-14: file_type story: ajusta com a versão do banco ANTES de criar e devolve post_version e publication_version', async () => {
+  const m = comAjuste(montar(comArquivo({ file_type: 'story', file_name: 'story_1080x1920.jpg' })));
+  const r = await criarPublicacaoDeAprovado(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada', 'save_editorial_post']);
+  assertEquals(m.chamadas[0].args.p_expected_version, 7);
+  assertEquals(m.chamadas[0].args.p_content_type, 'story');
+  assertEquals(m.chamadas[1].args.p_expected_version, 8, 'o save usa a versão relida depois do ajuste');
+  assertEquals((m.chamadas[1].args.p_payload as Record<string, unknown>).content_type, 'story');
+  assertEquals(r.formato_ajustado, { formato_antes: 'static', formato: 'story' });
+  assertEquals(r.post_version, 8);
+  assertEquals(r.publication_version, 1);
+  assert((r.avisos as string[]).some((a) => a.includes('Stickers')));
+  assert(!(r.avisos as string[]).some((a) => a.includes('9:16')), '1080x1920 está em 9:16');
+});
+
+Deno.test('INF-14: content_type pedido explícito; PNG em Story avisa JPEG; mesmo formato não chama ajuste', async () => {
+  const m = comAjuste(montar(comArquivo({ file_name: 'peca.png', mime_type: 'image/png', extension: 'png' })));
+  const r = await criarPublicacaoDeAprovado(pedido({ content_type: 'story' }), ctx, m.deps) as Record<string, any>;
+  assertEquals(m.chamadas[0].nome, 'ajustar_formato_publicacao_aprovada');
+  assert((r.avisos as string[]).some((a) => a.includes('JPEG')));
+  const m2 = comAjuste(montar(comArquivo({})));
+  await criarPublicacaoDeAprovado(pedido({ content_type: 'static' }), ctx, m2.deps);
+  assertEquals(m2.chamadas.map((c) => c.nome), ['save_editorial_post']);
+});
+
+Deno.test('INF-14: ajuste recusado: nenhuma publicação criada', async () => {
+  const m = comAjuste(montar(comArquivo({ file_type: 'story' })), { ajusteFalha: 'O envio deste conteúdo já começou.' });
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido(), ctx, m.deps), Error, 'Nenhuma publicação foi criada');
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada']);
+  assertEquals(m.tabelas.editorial_publications.length, 0);
+});
+
+Deno.test('INF-14: formato que não cabe na mídia é recusado antes de escrever (Reel de imagem, Story de carrossel)', async () => {
+  const m = comAjuste(montar(comArquivo({})));
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido({ content_type: 'reel' }), ctx, m.deps), Error, 'Invalid input');
+  const t = comArquivo({});
+  t.editorial_posts[0].content_type = 'carousel';
+  const m2 = comAjuste(montar(t));
+  await assertRejects(() => criarPublicacaoDeAprovado(pedido({ content_type: 'story' }), ctx, m2.deps), Error, 'carrossel');
+  assertEquals(m.chamadas.length + m2.chamadas.length, 0);
+});
+
+Deno.test('INF-14: publicação já existe e o formato é outro: ajusta uma vez e devolve as versões', async () => {
+  const t = comArquivo({ file_type: 'story' });
+  t.editorial_publications.push({ id: '66666666-6666-4666-8666-666666666699', post_id: POST, version: 3, status: 'planned', platform: 'instagram', external_account_id: IG });
+  const m = comAjuste(montar(t));
+  const r = await criarPublicacaoDeAprovado(pedido(), ctx, m.deps) as Record<string, any>;
+  assertEquals(r.ja_existia, true);
+  assertEquals(m.chamadas.map((c) => c.nome), ['ajustar_formato_publicacao_aprovada']);
+  assertEquals(r.post_version, 8);
+  assertEquals(r.publication_version, 3);
+});

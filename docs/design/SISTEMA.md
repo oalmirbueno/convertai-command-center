@@ -92,6 +92,10 @@ Lógica de cor do @jorgedaweb (Combina, Sacana!) aplicada ao v4, só pelos token
 
 **Exceção decidida pelo dono (19/11/2026, 15h14).** O PR #160 baixou o verde do claro para 34% de luz (3,17:1 e 3,57:1). O Almir mandou manter o verde atual (`145 80% 38%`). Os 6 pares de botão e anel do verde no claro (painel e "verde" da empresa) ficam abaixo de 3:1 e estão em `EXCECOES_DO_DONO` (`src/lib/design/verificacoes.ts`): o script marca "exceção" e o teste só aceita esses pares e piso de 2,5:1. Qualquer outro par abaixo do mínimo continua reprovando. O texto em cima do botão passa 4,5:1 (6,73:1).
 
+> **Nota (02/12/2026).** A paleta Aceleriq 2027 substitui esta exceção no preview (branch `rebrand/cores-2027`):
+> no claro o botão e o anel passam a ser ônix (15,97:1 no fundo gelo, 18,88:1 no cartão) e `EXCECOES_DO_DONO`
+> fica vazio. Se a paleta 2027 não for aprovada/publicada, esta exceção volta. Ver "Paleta Aceleriq 2027" no fim desta seção.
+
 O `--accent-solid` do claro (`145 78% 46%`, cartão `.ds-accent`) é superfície, não botão, e ficou igual
 (texto em cima 9,66:1); o poço dele (`--accent-solid-deep`, `145 80% 38%`) também (6,73:1).
 
@@ -116,6 +120,148 @@ balão de quem pediu na conversa. `success` de estado real (pago, aprovado, no a
 sobre `bg-muted`, sem fundo e borda verdes juntos. Ficam: paleta de categorias (redes, editorial), seta de tendência
 verde/vermelha, menção `@`, marca sobre imagem e o quadro escuro do canvas da Mesa Foto. Catraca: `iconeVerdeDecorativo`
 (seção 16) barra ícone novo com `text-primary` fixo fora de botão/link.
+
+### Paleta Aceleriq 2027 (02/12/2026, preview)
+
+Branch `rebrand/cores-2027`, ainda não publicada. Só cor: layout, componentes, texto, rotas e lógica iguais.
+Fonte: `aceleriq-base-2027/rebranding/04-design-system/design-system/tokens.css`. Mapa completo (todos os
+tokens, os dois temas e as cores fixas trocadas): `docs/design/PALETA-2027-MAPA.md`.
+
+**Regra.** Lima `#C4FF41` é a cor da marca; texto sobre lima sempre ônix `#111111`. Escuro: área em ônix
+esverdeado + verde-profundo `#05291C` (matiz 158), botão lima com texto ônix, anel lima. Claro: fundo gelo
+`#EBECEE`, cartão branco, texto ônix, botão ônix com texto lima (variante aprovada `.aq-btn--txt-lima`), anel ônix.
+Lava `#FF4F2A` só em erro/alerta (no claro, o tom de texto da lava `10.4 80% 40%`). Aviso (âmbar) e informação
+(azul) são estados e ficaram. Musgo `#3F8E0B` é só do símbolo da logo, fora da UI. Logo não foi recolorida.
+
+| Token | Tema | Antigo | Novo | Par medido | Razão |
+|---|---|---|---|---|---|
+| `--background` | escuro | `240 4% 4.5%` | `158 22% 6.5%` (ônix esverdeado) | foreground / background | 17,86 |
+| `--card` | escuro | `240 5% 8.6%` | `158 40% 9%` (verde-escuro profundo) | foreground / card | 16,23 |
+| `--muted`, `--secondary` | escuro | `240 5% 11.6%` | `158 30% 12%` | muted-foreground / muted | 6,77 |
+| `--border` / `--input` | escuro | `240 4% 14%` / `19%` | `158 22% 16%` / `158 18% 21%` | (superfície) | — |
+| `--primary`, `--accent`, `--ring`, `--sidebar-primary`, `--sidebar-ring`, `--accent-solid`, `--chart-1`, `--success`, `--primary-text` | escuro | `145 100% 50%` | lima `78.6 100% 62.7%` | primary / background; primary / card | 15,74; 14,30 |
+| `--primary-foreground`, `--accent-foreground`, `--on-accent`, `--sidebar-primary-foreground` | escuro | `150 30% 4%` | ônix `0 0% 6.7%` | primary-foreground / primary | 15,94 |
+| `--on-accent-muted` | escuro e claro | `150 45% 14%` / `13%` | ônix `0 0% 6.7%` (1º diff: oliva `78 60% 16%`, trocado na revisão) | on-accent-muted / accent-solid; / accent-solid-deep | 15,94; 12,91 |
+| `--accent-solid-deep` | escuro e claro | `145 100% 41%` / `145 80% 38%` | líquen `69.9 77% 52.4%` | on-accent / accent-solid-deep | 12,91 |
+| `--accent-soft`, `--success-soft` | escuro | `145 70% 11%` | `108 32.6% 17.5%` (lima a 12% no cartão) | primary-text / accent-soft | 10,31 |
+| `--destructive` | escuro | `0 92% 66%` | lava `10.4 100% 58.2%` | destructive / card; destructive-foreground / destructive | 5,16; 5,75 |
+| `--danger-soft` | escuro | `0 62% 15%` | `10 45% 12%` | destructive / danger-soft | 5,23 |
+| `--card-ink` / `--card-ink-foreground` | escuro | `240 6% 94%` / `240 6% 7%` | gelo / ônix | card-ink-foreground / card-ink | 15,97 |
+| `--card-ink-accent` | escuro | `145 85% 22%` | `80 90% 20%` (verde-oliva de texto) | card-ink-accent / card-ink; / card-ink-well | 6,03; 5,24 |
+| `--chart-3` | escuro | `75 95% 62%` (lima antiga) | gelo `220 8.1% 92.7%` | (gráfico) | — |
+| `--background`, `--muted`, `--secondary` | claro | `140 8% 94.5%` | gelo `220 8.1% 92.7%` | foreground / background | 15,97 |
+| `--foreground` | claro | `240 8% 7%` | ônix | foreground / card | 18,88 |
+| `--muted-foreground` | claro | `240 4% 40%` | `0 0% 34.5%` (#585858) | muted-foreground / background | 6,01 |
+| `--primary`, `--ring`, `--sidebar-primary`, `--sidebar-ring`, `--primary-text` | claro | `145 80% 38%` / `145 85% 23%` | ônix | primary / background; primary / card | 15,97; 18,88 |
+| `--primary-foreground`, `--sidebar-primary-foreground` | claro | `150 30% 4%` | lima | primary-foreground / primary | 15,94 |
+| `--accent` / `--accent-foreground` | claro | `145 80% 38%` / `150 30% 4%` | menta-viva `73 83.6% 78.4%` / ônix | accent-foreground / accent | 16,07 |
+| `--accent-soft`, `--success-soft` | claro | `145 65% 92%` | menta `71 83% 83%` | primary-text / accent-soft | 16,68 |
+| `--success` | claro | `145 85% 23%` | `80 90% 20%` | success / card; success / success-soft | 7,13; 6,30 |
+| `--accent-solid` | claro | `145 78% 46%` | lima | on-accent / accent-solid | 15,94 |
+| `--destructive` | claro | `0 74% 45%` | `10.4 80% 40%` (tom de texto da lava) | destructive / card; destructive-foreground / destructive | 6,02; 6,02 |
+| `--card-ink` / `--card-ink-accent` | claro | `240 6% 10%` / `145 100% 50%` | ônix / lima | card-ink-accent / card-ink | 15,94 |
+| `--chart-1` | claro | `145 80% 38%` | verde-profundo `158 78% 9%` | (gráfico; a lima some no branco) | — |
+
+Pares novos no `npm run design:contraste` (02/12): `destructive / background`, `destructive / card`,
+`sidebar-primary / sidebar-background`, `sidebar-ring / sidebar-background` (3:1) e
+`sidebar-primary-foreground / sidebar-primary` (4,5:1), nos dois temas. Resultado: 206 pares, 0 reprovados,
+0 exceções. Mudou também o "um destaque só" do claro: `--accent` (menta-viva) e `--chart-1` (verde-profundo)
+deixam de ser iguais ao `--primary` (ônix), conforme o DS 2027; no escuro continuam todos lima.
+
+**Correções após a revisão do Codex (02/12/2026).**
+
+1. Portal de membros: o portal troca `--primary` mas herdava o `--primary-text` do painel. Com portal claro e
+   painel escuro, `text-primary` ficava lima no branco (1,18:1). Agora `membros-experiencia.css` define
+   `--primary-text` nos dois temas do portal: ônix no claro (18,87:1 no cartão branco, 18,15:1 no fundo, 17,75:1 no accent) e lima
+   no escuro (14,97:1 no cartão, 16,03:1 no fundo, 14,15:1 no popover, 10,29:1 no accent). Vale para as quatro
+   combinações portal × painel, porque o portal fixa o próprio valor.
+2. Gráficos institucionais (série "Atual" do comparativo, radar de desempenho do relatório, primeira cor da
+   paleta do `SourceDashboard`): saiu a lima fixa (1,18:1 no claro) e entrou `hsl(var(--chart-1))`, lima no
+   escuro e verde-profundo no claro. Paletas de categoria/rede e cores de dado do cliente ficaram.
+3. Impressão (`@media print`): `.bg-primary` é forçado a ônix; agora o texto dele (e de
+   `.text-primary-foreground` dentro) é forçado a lima `#C4FF41`, nos dois temas (no escuro ficava ônix no ônix).
+4. Finanças (`CashFlow.tsx`, `InvestorCapital.tsx`) voltaram ao original: são paletas de categoria (dado).
+5. `--on-accent-muted` passou do oliva `#334110` para ônix `#111111` nos dois temas: texto sobre lima é sempre ônix.
+6. `index.html`: borda da dica da tela de erro `rgba(0,255,102,0.35)` → `rgba(196,255,65,0.35)` (lima).
+
+### Rodada 2 (02/12/2026, aprovada pelo Almir)
+
+Aprovada às 16h41 ("Sim, mais verde-escuro"; "Sim, troca tudo"). Só cor. Detalhe completo, com cada HEX trocado:
+`docs/design/PALETA-2027-MAPA.md`, seção "Rodada 2".
+
+**1. Escuro mais verde.** O cartão passa a ser o próprio verde-profundo `#05291C` e a página, o verde-profundo
+escurecido `#031911`; as outras superfícies sobem de degrau no matiz 158 com saturação alta.
+
+| Token (escuro) | Antes (rodada 1) | Depois | Par medido | Razão |
+|---|---|---|---|---|
+| `--background`, `--sidebar-background` | `158 22% 6.5%` | `158 78% 5.5%` (#031911) | foreground / background; lima / background | 17,47; 15,40 |
+| `--card` | `158 40% 9%` | `158 78% 9%` (#05291c) | foreground / card; muted-foreground / card; destructive / card | 15,01; 7,39; 4,77 |
+| `--popover` | `158 34% 11%` | `158 74% 12%` (#083525) | popover-foreground / popover; muted-foreground / popover | 13,01; 6,41 |
+| `--muted`, `--secondary`, `--sidebar-accent` | `158 30% 12%` | `158 68% 13.5%` (#0b3a29) | muted-foreground / muted; foreground / muted; primary-text / muted | 6,00; 12,18; 10,73 |
+| `--border` / `--input` | `158 22% 16%` / `158 18% 21%` | `158 60% 19.5%` / `158 54% 23%` | (superfície) | — |
+| `--muted-foreground`, `--sidebar-foreground` | `158 6% 66%` | `158 10% 68%` | sidebar-foreground / sidebar-accent | 6,00 |
+| `--secondary-foreground` | `158 6% 84%` | `158 10% 84%` | secondary-foreground / secondary | 8,93 |
+| `--accent-soft`, `--success-soft` | `108 32.6% 17.5%` | `126.2 41.1% 18.6%` (lima a 12% no cartão novo) | primary-text / accent-soft; success / success-soft | 9,46; 9,46 |
+| Estados sobre o cartão | iguais | iguais | success; warning; info; destructive | 13,22; 9,49; 6,48; 4,77 |
+| Estados sobre o suave | iguais | iguais | warning / warning-soft; info / info-soft; destructive / danger-soft | 8,61; 6,29; 5,23 |
+| Cor da empresa "roxo" (escuro) | `262 92% 70%` | `262 92% 72%` | roxo: texto / card (reprovava 4,48) | 4,91 |
+
+Acompanham o fundo novo: `SUPERFICIES_DO_TEMA.dark` (`aparencia.ts`), `theme-color`, tela de carregamento/erro e
+`<noscript>` do `index.html` e os dois manifestos (`#0D0D0D` → `#031911`), o modo escuro do Correio
+(`correio-tema.css`, theme-color `#0A1A14` → `#031911`) e o do portal de membros (`membros-experiencia.css`).
+Cartão de tinta (gelo), `.ds-ink` e impressão não dependem do fundo e ficaram.
+
+Pares novos no `npm run design:contraste`: `popover-foreground / popover`, `foreground / muted`,
+`muted-foreground / popover`, `muted-foreground / secondary`, `primary-text / muted`,
+`sidebar-foreground / sidebar-accent`, `sidebar-accent-foreground / sidebar-accent` (4,5:1) e
+`donut-ciclo-1|2|3 / card`, `donut-ciclo-1 / donut-ciclo-2` (3:1). Resultado: **228 pares, 0 reprovados, 0 exceções.**
+
+**2. Donut "Conteúdos do ciclo".** Sem violeta nem cinza de texto: tokens `--donut-ciclo-1/2/3` aplicados por
+`.donut-ciclo`; os outros gráficos não mudam. Escuro: lima (13,22 no cartão), verde médio `158 45% 40%` (4,22 no cartão; 3,09 contra o trilho; revisão do Codex) e
+gelo a meia-luz `220 8% 69%` (7,04); lima × verde médio 3,14. Claro: ônix (18,88), verde médio `158 44% 30%` (6,06)
+e cinza do gelo `220 6% 57%` (3,24); ônix × verde médio 3,11. Três partes não cabem a 3:1 entre todas e com o cartão
+ao mesmo tempo; o respiro entre as partes (mostra o cartão) separa cada par. O "Aguardando" em âmbar é o estado real
+de arquivos pendentes de aprovação, não o donut: ficou.
+
+**3. "Troca tudo".** Página de venda do E-mail (neon → lima; fundo ônix; blocos em verde-profundo; neutros do gelo;
+lava no erro; ônix em cima da lima; o texto fraco subiu de 3,9:1 para 6,72:1), e-mails transacionais em HEX sólido
+(cabeçalho ônix com filete lima, botão lima com texto ônix 15,94:1, caixa escura verde-profunda, destaque no branco em
+verde-profundo 15,67:1, nunca lima; cobrança com tom de texto por estado), e-mail da proposta e o verde padrão do
+editor de vídeo e do quadro animado (`#00ff66` → `#c4ff41`). Pares medidos no mapa.
+
+### Correção de 02/12 (faixa lima)
+
+Bug visto em produção (INF-13, print do Almir, tema escuro, admin): no quadro "Conteúdos" da Agenda editorial
+(`/calendario`, aba Conteúdos), entre a barra ("Todos os clientes", "Filtros") e as colunas, uma faixa **lima na
+largura toda** com um bloco ônix arredondado dentro. Era o aviso "N conteúdos aprovados pelo cliente prontos para
+agendar" (`src/pages/EditorialCalendar.tsx`): ele usava `.ds-accent` (o cartão sólido na cor da marca) como faixa e o
+botão "Agendar aprovados" era `bg-foreground text-background`. Dentro do `.ds-accent` o `--foreground` vira ônix e o
+`--background` não muda, então no escuro o botão ficava ônix com texto verde-profundo (texto invisível). Com o verde
+antigo era o mesmo desenho, mas a lima 2027 deixou a faixa gritando.
+
+Regra que sai daqui: **lima é detalhe ativo (botão, item ativo, ponto, borda, ícone), nunca faixa, aviso largo nem
+fundo de linha de lista.** Aviso e faixa usam a superfície (`bg-card` com borda; `bg-muted` no poço). O `.ds-accent`
+continua só para o cartão de destaque, no máximo um por fileira.
+
+| Onde | Antes | Depois | Motivo |
+|---|---|---|---|
+| `EditorialCalendar.tsx` faixa "aprovados prontos para agendar" | `.ds-accent`; ícone `bg-foreground/10`; botão `bg-foreground text-background` | `border border-border bg-card`; ícone `bg-accent-soft text-primary`; botão `botao.primario` (lima com ônix no escuro, ônix com lima no claro) | A faixa enorme e o texto invisível do botão |
+| `--accent` escuro (`index.css`) | `78.6 100% 62.7%` (lima) / texto ônix | `158 55% 19%` (#164B38) / texto `0 0% 98%` | É hover/foco/seleção de item de command, menubar, context-menu, navigation-menu, toggle e do calendário: lima pintava a linha inteira |
+| `--accent` claro | `73 83.6% 78.4%` (menta-viva) / texto ônix | `82.9 72.4% 94.3%` (menta suave #F3FBE6) / texto ônix | Mesmo motivo |
+| `CartaoDoDiaPrioritario.tsx` (fora do dia) | `bg-accent-soft` (menta larga no claro) | `border border-border bg-card` | Aviso largo; a lima fica no ícone. No próprio dia segue o `.ds-accent` |
+| `email-landing.css` `.el-nota-boa` | `#eaf8b0` (menta) | `#f3fbe6` (menta suave) | Aviso na largura da carta |
+| `Clients.tsx` ponto "standby" | `bg-accent` | `bg-accent-solid` | O ponto sumiria com o accent sutil; mantém a lima |
+| `TimelinePage.tsx` selo "review" | `bg-accent/10 text-accent` | `bg-accent-soft text-primary` | No claro o texto menta-viva no branco não lia |
+
+Contraste (`npm run design:contraste`): `accent-foreground / accent` 9,91 (escuro) e 17,76 (claro); pares novos
+`popover-foreground / accent` (9,91; 17,76) e `muted-foreground / accent` (4,88; 6,69). **232 pares, 0 reprovados,
+0 exceções.** `src/test/contraste-tokens.test.ts` agora trava o `--accent` sutil (não pode voltar a ser a lima).
+
+Ficaram de propósito (a varredura acusa, mas é destaque): cartões `.ds-accent` e `bg-accent-solid` únicos por fileira
+(Dashboard, Clientes, Financeiro, Mesas, Vendas, Escritório, "Aprovações pendentes" e "Próximo passo" do cliente),
+barra de progresso 100% (Equipe), o pastel de etapa dos cartões "Publicado" do quadro (`bg-success-soft`, menta no
+claro, como âmbar e azul nas outras etapas), a mensagem nova do mockup do E-mail (`#f3fbe6`). A cor da empresa do
+produto (`variaveisDaCor`, `aparencia.ts`) ainda põe o tom forte no `--accent`; fica para um lote do produto.
 
 ## 1. Tokens
 

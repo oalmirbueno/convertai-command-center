@@ -231,7 +231,7 @@ export function lerCamada(v: unknown, duracao: number, i = 0): CamadaDoQuadro | 
     fonte: FONTES_DO_QUADRO.some((f) => f.valor === o.fonte) ? String(o.fonte) : "montserrat",
     peso: Math.round(num(o.peso, 700, 300, 900) / 100) * 100,
     tamanho: r4(num(o.tamanho, 0.06, 0.01, 0.4)),
-    cor: cor(o.cor, tipo === "forma" ? "#00ff66" : "#ffffff"),
+    cor: cor(o.cor, tipo === "forma" ? "#c4ff41" : "#ffffff"),
     fundo: corOuNulo(o.fundo),
     alinhamento: o.alinhamento === "esquerda" || o.alinhamento === "direita" ? o.alinhamento : "centro",
     maiusculas: o.maiusculas === true,
@@ -552,7 +552,7 @@ export function novaCamada(tipo: TipoDeCamada, q: Pick<QuadroAnimado, "duracao_s
     tipo === "texto"
       ? { x: 0.08, y: 0.42, l: 0.84, a: 0.1, texto: "Seu texto aqui", tamanho: 0.07, entrada: "subir" }
       : tipo === "forma"
-      ? { x: 0.3, y: 0.4, l: 0.4, a: 0.12, cor: "#00ff66", forma: "pilula" }
+      ? { x: 0.3, y: 0.4, l: 0.4, a: 0.12, cor: "#c4ff41", forma: "pilula" }
       : tipo === "logo"
       ? { x: 0.35, y: 0.84, l: 0.3, a: 0.08, ajuste: "conter", entrada: "aparecer" }
       : { x: 0, y: 0, l: 1, a: 1, ajuste: "cobrir" };
@@ -595,7 +595,7 @@ export const textoSobre = (fundo: string) => (ehEscura(fundo) ? "#ffffff" : "#11
 export function marcaDoQuadro(e: { nome?: string | null; paleta?: { hex?: string; papel?: string }[] | null; logo?: MidiaDaCamada | null }): MarcaDoQuadro {
   const paleta = (e.paleta || []).filter((p) => p && typeof p.hex === "string" && HEX.test(p.hex.trim())).map((p) => ({ hex: (p.hex as string).trim().toLowerCase(), papel: String(p.papel || "").toLowerCase() }));
   const doPapel = (re: RegExp) => (paleta.find((p) => re.test(p.papel)) || { hex: "" }).hex;
-  const primaria = doPapel(/prim|princ|destaque|marca/) || (paleta[0] && paleta[0].hex) || "#00ff66";
+  const primaria = doPapel(/prim|princ|destaque|marca/) || (paleta[0] && paleta[0].hex) || "#c4ff41";
   const fundo = doPapel(/fundo|base|escur/) || (paleta.find((p) => p.hex !== primaria && ehEscura(p.hex)) || { hex: "#0b0b0c" }).hex;
   const apoio = doPapel(/apoio|secund|acento/) || (paleta.find((p) => p.hex !== primaria && p.hex !== fundo) || { hex: "#d8ffe6" }).hex;
   const claro = (paleta.find((p) => !ehEscura(p.hex) && p.hex !== primaria) || { hex: "#f5f5f4" }).hex;

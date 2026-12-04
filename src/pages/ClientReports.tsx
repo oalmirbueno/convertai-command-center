@@ -18,7 +18,7 @@ import { semTextoInterno } from "@/lib/textoInterno";
 const metricConfig: Record<string, { label: string; format: (v: number) => string; icon: any; color: string }> = {
   reach:            { label: "Alcance",      format: v => v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(v), icon: Eye,               color: "hsl(200, 100%, 50%)" },
   impressions:      { label: "Impressões",   format: v => v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(v), icon: BarChart3,         color: "hsl(263, 70%, 66%)" },
-  engagement:       { label: "Engaj.",       format: v => v.toFixed(1) + "%",                                  icon: Zap,               color: "hsl(145, 100%, 50%)" },
+  engagement:       { label: "Engaj.",       format: v => v.toFixed(1) + "%",                                  icon: Zap,               color: "hsl(78.6, 100%, 62.7%)" },
   clicks:           { label: "Cliques",      format: v => v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(v), icon: MousePointerClick, color: "hsl(38, 92%, 50%)" },
   ctr:              { label: "CTR",          format: v => v.toFixed(2) + "%",                                  icon: Target,            color: "hsl(346, 87%, 60%)" },
   conversions:      { label: "Mensagens",    format: v => String(v),                                           icon: MessageCircle,     color: "hsl(142, 71%, 45%)" },

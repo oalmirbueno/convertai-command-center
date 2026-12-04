@@ -163,8 +163,16 @@ export const CLIENT_SCOPED_LEGACY_TOOLS = [
   'aceleriq_workspace_link_arquivo',
   'aceleriq_workspace_retirar_aprovacao',
   'aceleriq_reagendar_publicacao',
+  // MCP 2.53.0: confere o cliente da publicação no próprio handler, antes de qualquer escrita (igual ao reagendar).
+  'aceleriq_cancelar_publicacao',
   // MCP 2.30: confere o cliente do post no próprio handler, antes de qualquer escrita (igual ao reagendar).
   'aceleriq_criar_publicacao_de_aprovado',
+  // MCP 2.39.2: confere o cliente do post (escopo e cliente interno) no próprio handler, antes de qualquer escrita.
+  'aceleriq_registrar_aprovacao_interna',
+  // MCP 2.39.3: conferem o cliente (da conta, da publicação ou do post) no próprio handler, antes de ler a Meta ou escrever.
+  'aceleriq_buscar_audios_instagram',
+  'aceleriq_definir_audio_reel',
+  'aceleriq_definir_musica_sugerida',
   // MCP 2.38: confere o cliente de todos os arquivos no próprio handler, antes de qualquer escrita.
   'aceleriq_arquivos_agrupar_carrossel',
   'aceleriq_agenda_criar_post_de_arquivo',
@@ -194,15 +202,45 @@ export const GLOBAL_SAFE_LEGACY_TOOLS = [
 
 const GLOBAL_SAFE_LEGACY_TOOL_SET = new Set<string>(GLOBAL_SAFE_LEGACY_TOOLS);
 
+// Só identidade: a chave API restrita (dono não-admin) confere QUEM ela é e nada mais. O handler
+// (escritorio.ts, entrarRestrito) exige vínculo único e ativo e não devolve caixa, organograma nem
+// outros slugs. OAuth restrito continua fora.
+export const RESTRICTED_API_KEY_IDENTITY_TOOLS = ['aceleriq_escritorio_entrar'] as const;
+const RESTRICTED_API_KEY_IDENTITY_TOOL_SET = new Set<string>(RESTRICTED_API_KEY_IDENTITY_TOOLS);
+
+type ScopeLike = {
+  unrestricted?: unknown;
+  source?: unknown;
+  principalUserId?: unknown;
+  clientIds?: unknown;
+};
+
+/**
+ * Predicado único da identidade restrita (despachante e handler usam este mesmo).
+ * Só passa chave API, explicitamente restrita (unrestricted === false), com dono efetivo
+ * e ao menos um cliente atribuído. Contexto ausente ou incompleto nega.
+ */
+export function isRestrictedApiKeyIdentityScope(scope: ScopeLike | null | undefined): boolean {
+  return !!scope
+    && scope.source === 'api_key'
+    && scope.unrestricted === false
+    && typeof scope.principalUserId === 'string'
+    && scope.principalUserId.trim() !== ''
+    && Array.isArray(scope.clientIds)
+    && scope.clientIds.length > 0;
+}
+
 export function dataScopeAllowsTool(
-  scope: { unrestricted: boolean },
+  scope: ScopeLike | null | undefined,
   toolName: string,
   isPublic = false,
 ): boolean {
-  return isPublic
-    || scope.unrestricted
+  if (isPublic) return true;
+  if (!scope) return false;
+  return scope.unrestricted === true
     || CLIENT_SCOPED_LEGACY_TOOL_SET.has(toolName)
-    || GLOBAL_SAFE_LEGACY_TOOL_SET.has(toolName);
+    || GLOBAL_SAFE_LEGACY_TOOL_SET.has(toolName)
+    || (RESTRICTED_API_KEY_IDENTITY_TOOL_SET.has(toolName) && isRestrictedApiKeyIdentityScope(scope));
 }
 
 /**

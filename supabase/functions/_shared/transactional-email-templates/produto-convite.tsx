@@ -37,8 +37,8 @@ const ProdutoConviteEmail = ({ name, company, invitedBy, admin, link }: ProdutoC
     <Html lang="pt-BR" dir="ltr">
       <Head />
       <Preview>{`Seu acesso ao CRM da ${empresa} está pronto.`}</Preview>
-      <Body style={{ backgroundColor: '#0D0D0D', fontFamily: 'Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}>
-        <Container style={{ backgroundColor: '#161616', borderRadius: 12, maxWidth: 520, margin: '0 auto', padding: '28px 28px 24px' }}>
+      <Body style={{ backgroundColor: '#111111', fontFamily: 'Helvetica, Arial, sans-serif', margin: 0, padding: '24px 0' }}>
+        <Container style={{ backgroundColor: '#05291C', borderRadius: 12, maxWidth: 520, margin: '0 auto', padding: '28px 28px 24px' }}>
           <Img src={EMAIL_LOGO_URL} alt="AcelerIQ" width="132" style={{ display: 'block', marginBottom: 20 }} />
           <Heading as="h1" style={{ color: '#FFFFFF', fontSize: 20, lineHeight: '28px', margin: '0 0 14px' }}>
             {primeiroNome ? `${primeiroNome}, seu acesso está pronto` : 'Seu acesso está pronto'}
@@ -51,12 +51,12 @@ const ProdutoConviteEmail = ({ name, company, invitedBy, admin, link }: ProdutoC
             Toque no botão para entrar. Na primeira vez você escolhe a sua senha.
           </Text>
           <Section style={{ margin: '8px 0 22px' }}>
-            <Button href={link} style={{ backgroundColor: '#00B84A', color: '#0D0D0D', borderRadius: 8, fontSize: 14, fontWeight: 700, padding: '12px 20px', textDecoration: 'none' }}>
+            <Button href={link} style={{ backgroundColor: '#C4FF41', color: '#111111', borderRadius: 8, fontSize: 14, fontWeight: 700, padding: '12px 20px', textDecoration: 'none' }}>
               Entrar no CRM
             </Button>
           </Section>
-          <Hr style={{ borderColor: '#2A2A2A', margin: '0 0 14px' }} />
-          <Text style={{ color: '#6E6E6E', fontSize: 11, lineHeight: '17px', margin: 0 }}>
+          <Hr style={{ borderColor: '#14503A', margin: '0 0 14px' }} />
+          <Text style={{ color: '#9AABA5', fontSize: 11, lineHeight: '17px', margin: 0 }}>
             O link é pessoal e vale por pouco tempo. Se ele expirar, peça para reenviarem o convite. Se você não esperava este e-mail, pode ignorar.
           </Text>
         </Container>

@@ -36,11 +36,13 @@ interface BillingReminderProps {
 
 const STATUS_THEME: Record<
   BillingStatus,
-  { accent: string; soft: string; eyebrow: string }
+  { accent: string; soft: string; eyebrow: string; texto: string }
 > = {
-  upcoming: { accent: '#00B84A', soft: '#0D0D0D', eyebrow: 'LEMBRETE DE VENCIMENTO' },
-  today: { accent: '#E8A400', soft: '#0D0D0D', eyebrow: 'VENCE HOJE' },
-  overdue: { accent: '#E5484D', soft: '#0D0D0D', eyebrow: 'PAGAMENTO EM ATRASO' },
+  // Paleta 2027 (02/12/2026): accent vai no escuro (filete do cabeçalho ônix, valor na caixa verde-profunda,
+  // botão com texto ônix); texto é o tom do accent que lê no cartão branco (eyebrow), sempre 4,5:1 ou mais.
+  upcoming: { accent: '#C4FF41', soft: '#111111', eyebrow: 'LEMBRETE DE VENCIMENTO', texto: '#05291C' },
+  today: { accent: '#E8A400', soft: '#111111', eyebrow: 'VENCE HOJE', texto: '#9A4F04' },
+  overdue: { accent: '#FF4F2A', soft: '#111111', eyebrow: 'PAGAMENTO EM ATRASO', texto: '#B83114' },
 }
 
 const BillingReminderEmail = ({
@@ -88,7 +90,7 @@ const BillingReminderEmail = ({
 
           {/* Card */}
           <Section style={card}>
-            <Text style={{ ...eyebrow, color: theme.accent }}>{theme.eyebrow}</Text>
+            <Text style={{ ...eyebrow, color: theme.texto }}>{theme.eyebrow}</Text>
             <Heading style={h1}>
               {firstName ? `Olá, ${firstName}.` : 'Olá!'}
             </Heading>
@@ -202,7 +204,7 @@ const body = {
 }
 const outer = { maxWidth: '600px', margin: '0 auto' }
 const header = {
-  backgroundColor: '#0D0D0D',
+  backgroundColor: '#111111',
   padding: '28px 32px',
   borderRadius: '16px 16px 0 0',
 }
@@ -211,7 +213,7 @@ const card = {
   backgroundColor: '#ffffff',
   borderRadius: '0 0 16px 16px',
   padding: '40px 36px',
-  border: '1px solid #ECECEC',
+  border: '1px solid #E3E4E7',
   borderTop: 'none',
 }
 const eyebrow = {
@@ -223,19 +225,19 @@ const eyebrow = {
 const h1 = {
   fontSize: '28px',
   fontWeight: 700 as const,
-  color: '#0D0D0D',
+  color: '#111111',
   margin: '0 0 16px',
   letterSpacing: '-0.01em',
   lineHeight: '1.2',
 }
 const leadStyle = {
   fontSize: '15px',
-  color: '#3a3a3a',
+  color: '#3A3C40',
   lineHeight: '1.65',
   margin: '0 0 28px',
 }
 const invoiceBox = {
-  backgroundColor: '#0D0D0D',
+  backgroundColor: '#05291C',
   borderRadius: '12px',
   padding: '24px 26px',
   margin: '0 0 28px',
@@ -244,7 +246,7 @@ const invoiceLabel = {
   fontSize: '11px',
   fontWeight: 700 as const,
   letterSpacing: '0.2em',
-  color: '#8a8a8a',
+  color: '#A5B6B0',
   margin: '0 0 6px',
   textTransform: 'uppercase' as const,
 }
@@ -254,13 +256,13 @@ const invoicePlan = {
   color: '#ffffff',
   margin: '0',
 }
-const invoiceDivider = { borderColor: '#262626', margin: '16px 0' }
+const invoiceDivider = { borderColor: '#14503A', margin: '16px 0' }
 const invoiceTable = { width: '100%' as const, borderCollapse: 'collapse' as const }
 const invoiceCellLabel = {
   fontSize: '11px',
   fontWeight: 700 as const,
   letterSpacing: '0.16em',
-  color: '#8a8a8a',
+  color: '#A5B6B0',
   textTransform: 'uppercase' as const,
   padding: '6px 0',
 }
@@ -281,7 +283,7 @@ const invoiceCellAmount = {
 }
 const ctaWrap = { textAlign: 'left' as const, margin: '0 0 16px' }
 const button = {
-  color: '#0D0D0D',
+  color: '#111111',
   fontSize: '14px',
   fontWeight: 700 as const,
   borderRadius: '10px',
@@ -292,33 +294,33 @@ const button = {
 }
 const hint = {
   fontSize: '13px',
-  color: '#6b6b6b',
+  color: '#5F6369',
   margin: '4px 0 0',
   lineHeight: '1.6',
 }
-const sectionDivider = { borderColor: '#ECECEC', margin: '32px 0 24px' }
+const sectionDivider = { borderColor: '#E3E4E7', margin: '32px 0 24px' }
 const supportText = {
   fontSize: '13px',
-  color: '#6b6b6b',
+  color: '#5F6369',
   margin: '0',
   lineHeight: '1.6',
 }
-const supportLink = { color: '#00B84A', textDecoration: 'none', fontWeight: 600 as const }
+const supportLink = { color: '#05291C', textDecoration: 'none', fontWeight: 600 as const }
 const footerSection = { padding: '24px 8px 8px', textAlign: 'left' as const }
-const footerHr = { borderColor: '#E5E5E5', margin: '0 0 20px' }
+const footerHr = { borderColor: '#DEE0E3', margin: '0 0 20px' }
 const footerBrand = {
   fontSize: '12px',
   fontWeight: 700 as const,
   letterSpacing: '0.22em',
-  color: '#0D0D0D',
+  color: '#111111',
   margin: '0 0 6px',
 }
-const footerAccent = { color: '#00B84A' }
+const footerAccent = { color: '#05291C' }
 const footerText = {
   fontSize: '12px',
-  color: '#6b6b6b',
+  color: '#5F6369',
   margin: '0 0 10px',
   lineHeight: '1.5',
 }
-const footerMeta = { fontSize: '12px', color: '#6b6b6b', margin: '0 0 8px' }
-const footerLink = { color: '#0D0D0D', textDecoration: 'none' }
+const footerMeta = { fontSize: '12px', color: '#5F6369', margin: '0 0 8px' }
+const footerLink = { color: '#111111', textDecoration: 'none' }
