@@ -65,6 +65,7 @@ import { browserActTool, browserSessionTool } from '../mcp-server/modulos/mcp-na
 import { navegadorDoPcTool } from '../mcp-server/modulos/mcp-navegador-do-pc.ts';
 import { FERRAMENTAS_DO_PAINEL_INTEIRO, ligarCatalogo } from '../mcp-server/modulos/painel-inteiro.ts';
 import { FERRAMENTAS_DE_ANUNCIOS } from '../mcp-server/modulos/anuncios-registro.ts';
+import { FERRAMENTAS_DA_GARANTIA } from '../mcp-server/modulos/garantia.ts';
 import { FERRAMENTAS_DE_WORKSPACE_E_PERFIS } from '../mcp-server/modulos/workspace-e-perfis.ts';
 import { FERRAMENTAS_DA_CENTRAL } from '../mcp-server/modulos/central-de-skills.ts';
 import { FERRAMENTAS_DO_ESCRITORIO } from '../mcp-server/modulos/escritorio.ts';
@@ -5098,6 +5099,8 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   ...FERRAMENTAS_DO_PAINEL_INTEIRO,
   // MCP 2.19: ações feitas nos anúncios e boletim do período (modulos/anuncios-registro.ts).
   ...FERRAMENTAS_DE_ANUNCIOS,
+  // MCP 2.56 (INF-22): Compromisso de Entrega: fatos imutáveis, OK do cliente, trava (desligada) e sombra.
+  ...FERRAMENTAS_DA_GARANTIA,
   ...FERRAMENTAS_DE_WORKSPACE_E_PERFIS,
   ...FERRAMENTA_DE_REAGENDAR,
   ...FERRAMENTA_DE_CANCELAR,

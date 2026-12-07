@@ -59,7 +59,34 @@ export const registrarAcaoSchema = z.object({
   motivo: z.string().trim().min(3).max(2000),
   prova_url: z.string().trim().url().max(2000).optional(),
   operator: SLUG,
+  // INF-22: na ativação, a campanha e o conjunto do alvo (o OK da campanha ou do conjunto cobre o anúncio).
+  campanha_id: z.string().trim().regex(/^[0-9]{3,30}$/).optional(),
+  conjunto_id: z.string().trim().regex(/^[0-9]{3,30}$/).optional(),
 }).strict();
+
+/**
+ * INF-22 (07/12/2026): ativação feita fora do painel também vira o fato "anuncio_ativo" da garantia
+ * (imutável, origem mcp). Nunca derruba o registro da ação: sem a migration ou com erro, só avisa.
+ */
+export async function registrarAtivoNaGarantia(input: z.infer<typeof registrarAcaoSchema>, acaoId: string, ctx: Pick<AuthContext, 'keyId' | 'origin'>, banco: Banco, agora = () => new Date()): Promise<{ evento_id: string } | { aviso: string } | null> {
+  if (input.acao !== 'ativar' || input.alvo_tipo === 'conta') return null;
+  const ids = {
+    p_meta_campaign_id: input.alvo_tipo === 'campanha' ? input.alvo_id : input.campanha_id ?? null,
+    p_meta_adset_id: input.alvo_tipo === 'conjunto' ? input.alvo_id : input.conjunto_id ?? null,
+    p_meta_ad_id: input.alvo_tipo === 'anuncio' ? input.alvo_id : null,
+  };
+  try {
+    const { data, error } = await banco.rpc('garantia_registrar_evento', {
+      p_client_id: input.client_id, p_tipo: 'anuncio_ativo', p_ocorreu_em: agora().toISOString(), p_origem: 'mcp',
+      p_idempotency_key: `ads_acao:${acaoId}`, p_referencia_tabela: 'ads_rotina_acoes', p_referencia_id: acaoId,
+      ...ids, p_payload: { operator: input.operator, conta_id: input.conta_id, principal: principalDaChamada(ctx) }, p_motivo: null,
+    });
+    if (error) return { aviso: error.code === 'PGRST202' || error.code === '42883' ? 'garantia ainda não está no banco (migrations INF-22 pendentes)' : `anuncio_ativo não gravado: ${error.message}` };
+    return { evento_id: String(data) };
+  } catch (e) {
+    return { aviso: `anuncio_ativo não gravado: ${e instanceof Error ? e.message : 'erro'}` };
+  }
+}
 
 type Banco = ReturnType<typeof db>;
 
@@ -101,10 +128,12 @@ export async function registrarAcaoDeAnuncio(input: z.infer<typeof registrarAcao
     throw new Error(`ads_rotina_acoes: ${error.message}`);
   }
   const id = (data as { id: string }).id;
+  const garantia = await registrarAtivoNaGarantia(input, id, ctx, banco);
   return {
     ok: true,
     acao_id: id,
     prova: `ads_acao:${id}`,
+    ...(garantia ? { garantia } : {}),
     onde_ver: `/anuncios/hoje?cliente=${input.client_id}`,
     como_usar: 'Use prova (ads_acao:<id>) em evidence do aceleriq_operator_report done: é a prova de que a ação foi feita.',
   };
@@ -171,7 +200,7 @@ const registrarAcaoTool: ToolDefinition = {
   name: 'aceleriq_ads_registrar_acao',
   title: 'Registrar ação feita nos anúncios',
   description:
-    'Registra no painel uma ação que JÁ foi feita na conta de anúncios (pela Composio ou à mão): pausar, ativar, verba, data_fim, criar, arquivar ou outro, numa campanha, conjunto, anúncio ou conta. Entra em "O que foi feito" da Mesa Ads e na página /anuncios/hoje. Não mexe na conta: só registra. Devolve prova = "ads_acao:<id>": use em evidence do aceleriq_operator_report done. Repetir a mesma ação no mesmo alvo em 10 min devolve a mesma linha. antes/depois: o valor de antes e o de depois (status, verba diária em reais, data). operator: o agente da sua credencial que fez.',
+    'Registra no painel uma ação que JÁ foi feita na conta de anúncios (pela Composio ou à mão): pausar, ativar, verba, data_fim, criar, arquivar ou outro, numa campanha, conjunto, anúncio ou conta. Entra em "O que foi feito" da Mesa Ads e na página /anuncios/hoje. Não mexe na conta: só registra. Devolve prova = "ads_acao:<id>": use em evidence do aceleriq_operator_report done. Repetir a mesma ação no mesmo alvo em 10 min devolve a mesma linha. antes/depois: o valor de antes e o de depois (status, verba diária em reais, data). operator: o agente da sua credencial que fez. Ativação (acao ativar) também grava o fato anuncio_ativo da garantia: mande campanha_id e conjunto_id do alvo e, antes de ativar, pergunte à trava com aceleriq_ads_trava_verificar.',
   scopes: ['aceleriq:write'],
   annotations: ESCRITA,
   inputSchema: {
@@ -188,6 +217,8 @@ const registrarAcaoTool: ToolDefinition = {
       motivo: { type: 'string', description: 'Por que fez, em português simples.' },
       prova_url: { type: 'string', description: 'Link ou print do resultado, quando houver.' },
       operator: { type: 'string', description: 'Slug do agente (da sua credencial) que fez a ação.' },
+      campanha_id: { type: 'string', description: 'Na ativação de conjunto ou anúncio: o id da campanha dele (garantia INF-22).' },
+      conjunto_id: { type: 'string', description: 'Na ativação de anúncio: o id do conjunto dele (garantia INF-22).' },
     },
     required: ['client_id', 'conta_id', 'alvo_tipo', 'alvo_id', 'alvo_nome', 'acao', 'motivo', 'operator'],
     additionalProperties: false,

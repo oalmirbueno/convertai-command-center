@@ -201,6 +201,9 @@ Deno.test('registry exposes the complete reviewed tool catalogue without duplica
     'aceleriq_add_opportunity_note',
     'aceleriq_ads_boletim',
     'aceleriq_ads_registrar_acao',
+    'aceleriq_ads_registrar_ok',
+    'aceleriq_ads_revogar_ok',
+    'aceleriq_ads_trava_verificar',
     'aceleriq_agenda_criar_post_de_arquivo',
     'aceleriq_agent_conversations',
     'aceleriq_agent_handoff',
@@ -294,6 +297,10 @@ Deno.test('registry exposes the complete reviewed tool catalogue without duplica
     'aceleriq_estudio_trabalhos',
     'aceleriq_fetch',
     'aceleriq_finalize_file_upload',
+    'aceleriq_garantia_anular_evento',
+    'aceleriq_garantia_eventos',
+    'aceleriq_garantia_registrar_evento',
+    'aceleriq_garantia_sombra',
     'aceleriq_get_ads_campaigns',
     'aceleriq_get_ads_creatives',
     'aceleriq_get_ads_performance',
@@ -1983,7 +1990,7 @@ Deno.test('2.34: versão, as oito ferramentas do Escritório no catálogo e no g
 
 Deno.test('2.35: aceleriq_escritorio_dono só abre com escritorio:write, que nenhum outro escopo concede', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.55.0');
+  assertEquals(MCP_VERSION, '2.56.0');
   const t = TOOL_MAP.get('aceleriq_escritorio_dono')!;
   assertEquals([...t.scopes], ['escritorio:write']);
   assert(ALL_SCOPES.includes('escritorio:write') && SCOPE_DESCRIPTIONS['escritorio:write'].sensitive);
@@ -1995,8 +2002,8 @@ Deno.test('2.35: aceleriq_escritorio_dono só abre com escritorio:write, que nen
   assert(!canUseToolWithDataScope(restrictedCtx, t), 'chave restrita a cliente não fala como dono');
   const { STAFF_OAUTH_SCOPES } = await import('../_shared/mcp-security.ts').then((m) => ({ STAFF_OAUTH_SCOPES: JSON.stringify(m) }));
   assert(!STAFF_OAUTH_SCOPES.includes('escritorio:write'), 'o OAuth da equipe não recebe este escopo');
-  // 2.37.0: +1 (aceleriq_auditoria_assinaturas_listar). 2.38.0: +3 (carrossel de Arquivos). 2.39.0: Intermediador. 2.39.2: +1 (aprovação interna). 2.40.0: +1 (aceleriq_meta_conexoes_estado). 2.42.0: +3 (áudio do Instagram e música sugerida, da 2.39.3). 2.53.0: +1 (aceleriq_cancelar_publicacao).
-  assertEquals(TOOLS.length, 243);
+  // 2.37.0: +1 (aceleriq_auditoria_assinaturas_listar). 2.38.0: +3 (carrossel de Arquivos). 2.39.0: Intermediador. 2.39.2: +1 (aprovação interna). 2.40.0: +1 (aceleriq_meta_conexoes_estado). 2.42.0: +3 (áudio do Instagram e música sugerida, da 2.39.3). 2.53.0: +1 (aceleriq_cancelar_publicacao). 2.56.0: +7 (garantia INF-22).
+  assertEquals(TOOLS.length, 250);
 });
 
 // ─── Menor privilégio: escritorio:identity só abre a identidade da chave API restrita ───
@@ -2076,7 +2083,7 @@ Deno.test('2.36: automações lê com aceleriq:read; ligar e desligar só com au
 
 Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (área mcp) e fechada para chave restrita a cliente', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.55.0');
+  assertEquals(MCP_VERSION, '2.56.0');
   const t = TOOL_MAP.get('aceleriq_auditoria_assinaturas_listar')!;
   assert(t, 'a ferramenta existe');
   assertEquals([...t.scopes], ['aceleriq:read']);
@@ -2086,14 +2093,14 @@ Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (
   assert(!canUseToolWithDataScope(restrictedCtx, t), 'chave restrita a cliente não lê a auditoria das credenciais');
   const { FERRAMENTAS_POR_AREA } = await import('./modulos/guia-do-painel.ts');
   assert(FERRAMENTAS_POR_AREA.mcp.includes('aceleriq_auditoria_assinaturas_listar'));
-  assertEquals(TOOLS.length, 243);
+  assertEquals(TOOLS.length, 250);
 });
 
 // ─── MCP 2.38.0 (20/11/2026): carrossel de Arquivos ───
 
 Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catálogo, nos escopos, no guia e na descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.55.0');
+  assertEquals(MCP_VERSION, '2.56.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2129,7 +2136,7 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
   assert(TOOL_MAP.get('aceleriq_mesa_enviar_para_aprovacao')!.description.includes('aceleriq_arquivos_enviar_para_aprovacao'));
   assert(TOOL_MAP.get('aceleriq_arquivos_enviar_para_aprovacao')!.description.includes('aceleriq_mesa_enviar_para_aprovacao'));
   for (const r of ['admin_release_file_now', 'request_file_agency_review']) assert((RPCS_DA_PONTE as readonly string[]).includes(r));
-  assertEquals(TOOLS.length, 243);
+  assertEquals(TOOLS.length, 250);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2137,14 +2144,14 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-20T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 243);
+  assertEquals(d.toolCount, 250);
 });
 
 // ─── MCP 2.39.2 (25/11/2026): autoaprovação interna, só o cliente interno ───
 
 Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, área calendario, guia, ponte e descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.55.0');
+  assertEquals(MCP_VERSION, '2.56.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2172,7 +2179,7 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
   assertEquals([...CLIENTES_COM_AUTOAPROVACAO_INTERNA], ['4dd691a7-d481-451f-800b-5e6b6fdc8721']);
   // A irmã do caminho dos outros clientes não mudou.
   assert(TOOL_MAP.get('aceleriq_criar_publicacao_de_aprovado')!.description.includes('Não aprova, não agenda e não publica'));
-  assertEquals(TOOLS.length, 243);
+  assertEquals(TOOLS.length, 250);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2180,14 +2187,14 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-25T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 243);
+  assertEquals(d.toolCount, 250);
 });
 
 // ─── MCP 2.39.3 (26/11/2026): Instagram Audio API (Reels) e música sugerida ───
 
 Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no catálogo, escopos, guia, ponte e descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.55.0');
+  assertEquals(MCP_VERSION, '2.56.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2231,7 +2238,7 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
   }
   assertEquals([...(TOOL_MAP.get('aceleriq_criar_publicacao_de_aprovado')!.inputSchema as { required: string[] }).required].sort(), ['confirmar', 'external_account_id', 'idempotency_key', 'post_id']);
   assertEquals([...(TOOL_MAP.get('aceleriq_reagendar_publicacao')!.inputSchema as { required: string[] }).required].sort(), ['confirmar', 'expected_version', 'idempotency_key', 'publication_id', 'scheduled_at']);
-  assertEquals(TOOLS.length, 243);
+  assertEquals(TOOLS.length, 250);
   const d = descobertaDoMcp({
     servidor: { name: 'aceleriq-mcp', version: MCP_VERSION },
     protocolVersion: MCP_PROTOCOL_VERSION,
@@ -2239,14 +2246,14 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
     segundoCerebroConfigurado: false,
     agora: new Date('2026-11-26T12:00:00Z'),
   });
-  assertEquals(d.toolCount, 243);
+  assertEquals(d.toolCount, 250);
 });
 
 // ─── MCP 2.53.0 (INF-14 item 5): desagendar sem apagar ───
 
 Deno.test('2.53.0: aceleriq_cancelar_publicacao no catálogo, editorial:write, schema fechado, cliente no handler, guia e ponte', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.55.0');
+  assertEquals(MCP_VERSION, '2.56.0');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2271,5 +2278,56 @@ Deno.test('2.53.0: aceleriq_cancelar_publicacao no catálogo, editorial:write, s
   for (const frase of ['SEM apagar', 'NÃO apaga', 'NÃO fala com o cliente', 'NÃO publica', 'aceleriq_reagendar_publicacao', 'publication_version']) {
     assertStringIncludes(t.description, frase);
   }
-  assertEquals(TOOLS.length, 243);
+  assertEquals(TOOLS.length, 250);
+});
+
+// ─── MCP 2.56.0 (07/12/2026, INF-22): Compromisso de Entrega (registros, OK, trava desligada, sombra) ───
+
+Deno.test('2.56.0: garantia no catálogo, escopos, guia, schema fechado e escopo de dados no handler', async () => {
+  const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
+  assertEquals(MCP_VERSION, '2.56.0');
+  const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
+  const g = await import('./modulos/garantia.ts');
+  const escrita = ['aceleriq_garantia_registrar_evento', 'aceleriq_garantia_anular_evento', 'aceleriq_ads_registrar_ok', 'aceleriq_ads_revogar_ok', 'aceleriq_ads_trava_verificar'];
+  const leitura = ['aceleriq_garantia_eventos', 'aceleriq_garantia_sombra'];
+  for (const nome of [...escrita, ...leitura]) {
+    const t = TOOL_MAP.get(nome)!;
+    assert(t, `${nome} no catálogo`);
+    assertEquals((t.inputSchema as { additionalProperties: boolean }).additionalProperties, false, `${nome} com schema fechado`);
+    assert(FERRAMENTAS_POR_AREA.anuncios.includes(nome), `${nome} na área anuncios do guia`);
+    assertEquals(t.annotations?.destructiveHint, false);
+    if (escrita.includes(nome)) {
+      assertEquals([...t.scopes], ['aceleriq:write']);
+      assert(!canInvoke(readCtx, t), `${nome} não abre com leitura`);
+    } else {
+      assertEquals([...t.scopes], ['aceleriq:read']);
+      assertEquals(t.annotations?.readOnlyHint, true);
+    }
+  }
+  // A trava nasce desligada e o MCP diz o que fazer com a resposta; a sombra nunca cobra.
+  const trava = TOOL_MAP.get('aceleriq_ads_trava_verificar')!;
+  assert(trava.description.includes('DESLIGADA') && trava.description.includes('permitido=false: não ative'));
+  assert(TOOL_MAP.get('aceleriq_garantia_sombra')!.description.includes('Não é cobrado'));
+  assert(REGRAS_DE_ACAO.some((r) => r.includes('aceleriq_ads_trava_verificar') && r.includes('não ative')));
+  // Nenhuma ferramenta liga a trava nem mexe em config.
+  for (const t of g.FERRAMENTAS_DA_GARANTIA) assert(!JSON.stringify(t.inputSchema).includes('trava_ligada'), `${t.name} não liga a trava`);
+  // Entrada: relatório pede referência e conteúdo do ritual; OK fora do portal pede prova; mês AAAA-MM.
+  const X = '00000000-0000-0000-0000-0000000000e1';
+  assert(!g.registrarEventoSchema.safeParse({ client_id: X, tipo: 'relatorio_segunda_publicado', chave: 'rel-x-0001' }).success);
+  assert(!g.registrarEventoSchema.safeParse({ client_id: X, tipo: 'pagamento_confirmado', chave: 'pag-x-0001' }).success, 'pagamento vem do sistema, não do MCP');
+  assert(!g.registrarEventoSchema.safeParse({ client_id: X, tipo: 'anuncio_ativo', chave: 'ativo-x-001' }).success);
+  assert(!g.registrarOkSchema.safeParse({ client_id: X, escopo: 'conjunto', campanha_id: '123', aprovado_em: '2026-12-03T10:00:00-03:00', canal: 'portal', chave: 'ok-x-00001' }).success);
+  assert(!g.registrarOkSchema.safeParse({ client_id: X, escopo: 'campanha', campanha_id: '123', aprovado_em: '2026-12-03T10:00:00-03:00', canal: 'whatsapp', chave: 'ok-x-00002' }).success);
+  assert(!g.sombraSchema.safeParse({ mes: '2026-13' }).success);
+  // Escopo de dados no handler (defesa extra além do despachante) e a chamada vai para a função do banco.
+  const chamadas: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const banco = { rpc: (fn: string, args: Record<string, unknown>) => { chamadas.push({ fn, args }); return Promise.resolve({ data: { permitido: true, teria_bloqueado: true, trava_ligada: false, motivo: 'sem_ok_do_cliente' }, error: null }); }, from: () => { throw new Error('não lê tabela'); } };
+  const soOutro = { keyId: 'k', origin: null, dataScope: { unrestricted: false, clientIds: ['00000000-0000-0000-0000-0000000000e2'] } };
+  await assertRejects(() => g.verificarTravaPeloMcp({ client_id: X, acao: 'ativar', nivel: 'anuncio', anuncio_id: '777', chave: 'tv-x-00001' }, soOutro as never, banco), Error, 'data scope');
+  assertEquals(chamadas.length, 0);
+  const r = await g.verificarTravaPeloMcp({ client_id: X, acao: 'ativar', nivel: 'anuncio', campanha_id: '555', conjunto_id: '666', anuncio_id: '777', chave: 'tv-x-00001' }, { keyId: 'k', origin: null, dataScope: null } as never, banco);
+  assertEquals(chamadas[0].fn, 'ads_trava_verificar');
+  assertEquals(chamadas[0].args.p_origem, 'mcp');
+  assertEquals(chamadas[0].args.p_idempotency_key, 'mcp:tv-x-00001');
+  assert(String((r as { o_que_fazer: string }).o_que_fazer).includes('trava está desligada'));
 });
