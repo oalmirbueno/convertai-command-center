@@ -114,7 +114,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
   const produtos = produtosDaAceleriq().filter((p) => !busca || p.produto.nome.toLowerCase().includes(busca.toLowerCase()));
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white text-[#111]" role="dialog" aria-label="Montar com perguntas" data-intake="" data-passo={passo}>
+    <div className="fixed inset-0 z-[70] flex flex-col bg-white text-[#111]" role="dialog" aria-label="Montar com perguntas" data-intake="" data-passo={passo}>
       <div className="h-1 w-full bg-[#F1F3F5]">
         <div className="h-1 bg-[#C4FF41] transition-all" style={{ width: `${((passo + 1) / PASSOS) * 100}%` }} />
       </div>

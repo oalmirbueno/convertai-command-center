@@ -146,8 +146,10 @@ export default function QuadroDoMapa({ nivel, selecionada, onSelecionar, onAbrir
             const c1 = p.de.lado === "h" ? { x: p.de.x + (p.para.x - p.de.x) * k, y: p.de.y } : { x: p.de.x, y: p.de.y + (p.para.y - p.de.y) * k };
             const c2 = p.para.lado === "h" ? { x: p.para.x - (p.para.x - p.de.x) * k, y: p.para.y } : { x: p.para.x, y: p.para.y - (p.para.y - p.de.y) * k };
             const d = `M${p.de.x},${p.de.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${p.para.x},${p.para.y}`;
-            const mx = (p.de.x + 3 * c1.x + 3 * c2.x + p.para.x) / 8;
-            const my = (p.de.y + 3 * c1.y + 3 * c2.y + p.para.y) / 8;
+            // Em seta vertical o rótulo sobe um pouco, para não ficar embaixo da etiqueta de preço da etapa de destino.
+            const t = p.para.lado === "h" ? 0.5 : 0.38, u = 1 - t;
+            const mx = u * u * u * p.de.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p.para.x;
+            const my = u * u * u * p.de.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p.para.y;
             const largura = s.rotulo ? Math.max(44, s.rotulo.length * 6.6 + 16) : 0;
             return (
               <g key={s.id} data-seta={s.id}>

@@ -179,7 +179,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   const EstadoIcone = estado === "salvando" ? Loader2 : estado === "salvo" ? Check : estado === "erro" ? RefreshCw : Cloud;
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-white text-[#111]" style={{ paddingTop: "env(safe-area-inset-top)" }} data-editor-do-mapa="" data-nivel={caminho.join("/") || "raiz"}>
+    <div className="fixed inset-0 z-[60] flex flex-col bg-white text-[#111]" style={{ paddingTop: "env(safe-area-inset-top)" }} data-editor-do-mapa="" data-nivel={caminho.join("/") || "raiz"}>
       <header className="flex min-h-[60px] flex-wrap items-center gap-2 border-b border-[#EEF0F2] px-3 py-2 sm:px-4">
         <button type="button" onClick={caminho.length ? () => { setCaminho((c) => c.slice(0, -1)); setSelecionada(null); } : onVoltar} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label={caminho.length ? "Voltar um nível" : "Voltar ao Laboratório"}>
           <ArrowLeft className="h-5 w-5" />
@@ -230,7 +230,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           chaveDoAjuste={caminho.join("/")}
         />
         {caminho.length === 0 && mapa.oferta.produto ? (
-          <div className="pointer-events-none absolute left-4 top-4 max-w-[320px] rounded-2xl border border-[#EEF0F2] bg-white/95 p-3 shadow-sm" data-oferta-do-mapa="">
+          <div className="pointer-events-none absolute bottom-4 left-4 max-w-[300px] rounded-2xl border border-[#EEF0F2] bg-white/95 p-3 shadow-sm" data-oferta-do-mapa="">
             <p className="text-[11px] uppercase tracking-[0.08em] text-[#6B7178]">{mapa.dono.tipo === "aceleriq" ? "Produto da Aceleriq" : mapa.dono.tipo === "cliente" ? mapa.dono.nome : "Produto"}</p>
             <p className="text-[15px] font-semibold leading-tight">{mapa.oferta.produto}</p>
             <p className="text-[13px] text-[#3D4247]">Preço: <b>{mapa.oferta.preco || "sem dado"}</b></p>
