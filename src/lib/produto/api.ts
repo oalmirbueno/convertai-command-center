@@ -1020,6 +1020,19 @@ export function avisoDaConta(e: EstadoDoProduto, agora = Date.now()): { tom: "in
     if (!e.liberada) return { tom: "perigo", texto: "O período de teste terminou.", acao: admin ? "Assinar" : null };
     return { tom: dias <= 2 ? "alerta" : "info", texto: dias <= 1 ? "O teste termina hoje." : `Faltam ${dias} dias de teste.`, acao: admin ? "Assinar" : null };
   }
+  if (c.estado === "atrasada" && c.cobranca_por === "plano" && e.liberada) {
+    // 07/12/2026: cliente ativo da Aceleriq não tem o CRM pausado sozinho; o aviso diz o atraso e a data da pausa.
+    const atraso = c.atrasada_desde ? Math.max(1, Math.floor((agora - new Date(c.atrasada_desde).getTime()) / 86400000)) : 0;
+    const faltam = diasAte(c.acesso_ate, agora);
+    const desde = atraso > 0 ? ` há ${atraso} ${atraso === 1 ? "dia" : "dias"}` : "";
+    return {
+      tom: "alerta",
+      texto: faltam > 0
+        ? `A mensalidade do CRM está atrasada${desde}. Os serviços serão pausados em ${faltam} ${faltam === 1 ? "dia" : "dias"} (${diaLegivel(c.acesso_ate)}) se o pagamento não for confirmado.`
+        : `A mensalidade do CRM está atrasada${desde}. Regularize com a Aceleriq para evitar a pausa dos serviços.`,
+      acao: null,
+    };
+  }
   if (c.estado === "atrasada") {
     return e.liberada
       ? { tom: "alerta", texto: "A mensalidade venceu. O acesso continua por poucos dias.", acao: admin ? "Regularizar" : null }
