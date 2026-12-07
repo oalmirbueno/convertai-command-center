@@ -159,6 +159,14 @@ describe("aviso da conta", () => {
     expect(avisoDaConta(estado({ estado: "atrasada" }, false), agora)).toMatchObject({ tom: "perigo", acao: "Regularizar" });
     expect(avisoDaConta(estado({ estado: "atrasada" }, true), agora)).toMatchObject({ tom: "alerta" });
   });
+  it("CRM pelo plano atrasado avisa o atraso e a data da pausa, sem cortar", () => {
+    const a = avisoDaConta(estado({ estado: "atrasada", cobranca_por: "plano", atrasada_desde: "2026-11-10T03:00:00Z", acesso_ate: "2026-11-16T03:00:00Z" }, true), agora);
+    expect(a && a.tom).toBe("alerta");
+    expect(a && a.texto).toContain("atrasada há 3 dias");
+    expect(a && a.texto).toContain("pausados em 3 dias (16/11)");
+    const depois = avisoDaConta(estado({ estado: "atrasada", cobranca_por: "plano", atrasada_desde: "2026-11-01T03:00:00Z", acesso_ate: "2026-11-07T03:00:00Z" }, true), agora);
+    expect(depois && depois.texto).toContain("evitar a pausa");
+  });
   it("dias até uma data nunca ficam negativos", () => {
     expect(diasAte("2026-11-01T00:00:00Z", agora)).toBe(0);
     expect(diasAte(null, agora)).toBe(0);
