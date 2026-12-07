@@ -75,7 +75,7 @@ describe("menu enxuto e reversível", () => {
 
   it("o que não era para esconder continua no menu de quem já via", () => {
     const admin = urlsDoMenu("admin");
-    for (const url of ["/ciclo", "/timeline", "/metricas", "/laboratorio", "/membros", "/api-docs", "/hoje", "/dashboard", "/esteira", "/central", "/comercial", "/freela", "/briefings", "/relatorios", "/projetos", "/aprovacoes"]) {
+    for (const url of ["/ciclo", "/timeline", "/metricas", "/laboratorio", "/membros", "/api-docs", "/hoje", "/dashboard", "/esteira", "/central", "/comercial", "/freela", "/funis", "/briefings", "/relatorios", "/projetos", "/aprovacoes"]) {
       expect(admin, url).toContain(url);
     }
     const cliente = urlsDoMenu("client");
@@ -90,6 +90,9 @@ describe("menu enxuto e reversível", () => {
     expect(urlsDoMenu("manager")).toContain("/comercial");
     expect(urlsDoMenu("manager")).not.toContain("/central/mensagens");
     expect(urlsDoMenu("admin")).toContain("/central/mensagens");
+    expect(urlsDoMenu("admin")).toContain("/funis");
+    expect(urlsDoMenu("manager")).not.toContain("/funis");
+    expect(urlsDoMenu("design")).not.toContain("/funis");
     expect(menuDoPapel("client").grupos).toEqual([]);
   });
 

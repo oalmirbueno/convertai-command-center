@@ -1,0 +1,3969 @@
+{
+  "meta": {
+    "titulo": "Mapa de ofertas e ICPs da Aceleriq",
+    "versao": "2",
+    "gerado_em": "2026-12-07",
+    "fuso": "America/Sao_Paulo",
+    "empresa": "Aceleriq (Curitiba)",
+    "proposito": "Alimentar a área de funis do painel: produto → ofertas → ICPs → canais → esteira/upsells → copy.",
+    "regras": [
+      "Sem garantia na oferta, sem crédito na fatura e sem promessa de resultado (decisão do Almir, 04/12; reafirmada em 07/12, 15h03: saem as garantias antigas de 30 dias do Expediente e da ficha do Aceleriq OS e as de 7 dias das landings de Atrai e Cliente de Volta).",
+      "Em compra online pela Kiwify vale o direito de arrependimento de 7 dias previsto em lei (CDC). Não chamar isso de garantia e não estender a outros produtos ou canais.",
+      "Consórcio está fora da prospecção em todos os produtos (decisão do Almir, 07/12, 15h03): já há cliente nesse nicho com exclusividade. O piloto do Expediente com a HS, se rodar, é só com o cliente atual e fica fora da prospecção.",
+      "Sem tom de coach, sem bordão e sem 'time de IA'. Nunca dizer que a Aceleriq é tocada por IA.",
+      "Nomes e preços dos planos não entram no feed orgânico: só em anúncio pago, LP, proposta e conversa comercial (Trama, 04/12).",
+      "Número e case só com fonte. O que é hipótese leva nivel_evidencia = C e a palavra 'hipótese'.",
+      "Preço não definido fica como decisão do Almir; nenhum valor foi inventado neste mapa.",
+      "Mensagem ao cliente ou lead só sai com aprovação do Almir (mensagem a mensagem, decisão de 07/12). Mudança em BM/WhatsApp Manager só pelo PC dele.",
+      "Mensagens saem assinadas como 'Rafael, da Aceleriq' (decisão do Almir, 07/12), nunca em primeira pessoa do Almir; 20 contatos por dia útil, 9h–18h.",
+      "Não falar com o cliente sobre anúncios. Nada de senha ou código no chat do grupo.",
+      "Carteira atual não é case público: HS tem 0 venda registrada no anúncio; resultado de anúncio só com ok do cliente."
+    ],
+    "legenda_nivel_evidencia": {
+      "A": "Carteira: já é (ou foi) cliente/lead da Aceleriq, visto no painel ou nos arquivos.",
+      "B": "Fonte de mercado com link em nichos-2027.md (universo e dor), sem cliente nosso.",
+      "C": "Hipótese: sem dado nosso nem fonte; só vale como candidato a teste."
+    },
+    "legenda_status_preco": {
+      "definido": "preço decidido pelo Almir",
+      "praticado": "já cobrado de cliente",
+      "proposto": "proposta ainda não liberada",
+      "referencia_freela": "faixa de referência do Almir para freela",
+      "historico": "valor antigo ou vencido",
+      "decisao_almir": "sem valor definido: decisão dele",
+      "incluso": "sem preço próprio"
+    },
+    "legenda_prioridade_teste": {
+      "1": "testar primeiro",
+      "2": "testar na rodada seguinte",
+      "3": "backlog / bloqueado por produto ou sem evidência"
+    },
+    "nota_campos": "Dor, gatilho e objeção de cada ICP são hipóteses de trabalho, salvo quando o campo 'evidencia' traz fonte. O que tem fonte vem com [A] (órgão/associação), [B] (imprensa/estudo) ou [C] (blog/diretório, referência).",
+    "como_ler_ids": "Cada ICP tem id único (ex.: trafego-contabilidade). Cada produto tem 'slug_painel' sugerido para a área de funis.",
+    "fontes_principais": [
+      "/workspace/organograma-aceleriq/organograma-aceleriq.html",
+      "/workspace/comercial-aceleriq/plano-comercial-2026-12.md",
+      "/workspace/produtos-aceleriq/ (fichas, vitrine.md, nichos-2027.md)",
+      "/workspace/pesquisas/mercado-trafego-social-br-2026.md",
+      "/workspace/aceleriq-base-2027/ (definicao-final-2027.md, propostas-valor-icp.md, funil-2027/FUNIL-PRODUTOS.md, conteudo-2027/narrativa/NOMES-PLANOS-TRAFEGO.md)",
+      "memória do perfil do Almir (04/12)"
+    ],
+    "dados_do_money": [
+      "134 propostas frias (99Freelas, Workana, e-mail) deram 0 fechamentos (relato do Money, 24/11).",
+      "Os 15 clientes vieram de contato morno.",
+      "Estética foi o nicho que mais disse não (24/11).",
+      "Funil do painel hoje: 113 leads abertos, 2 ganhos, 1 perdido."
+    ]
+  },
+  "esteira_mestra": {
+    "nos": [
+      {
+        "id": "raio-x-da-fila",
+        "nome": "Raio-X da Fila (ímã de lead grátis)"
+      },
+      {
+        "id": "trafego-pago",
+        "nome": "Tráfego pago (Pulso, Ritmo e Potência)"
+      },
+      {
+        "id": "social-media",
+        "nome": "Social media"
+      },
+      {
+        "id": "google-meu-negocio",
+        "nome": "Google Meu Negócio"
+      },
+      {
+        "id": "sites-cinematograficos",
+        "nome": "Sites cinematográficos premium"
+      },
+      {
+        "id": "sitebolt",
+        "nome": "SiteBolt (Site Aceleriq de 1 página)"
+      },
+      {
+        "id": "sistemas-web",
+        "nome": "Sistemas web"
+      },
+      {
+        "id": "aplicativos",
+        "nome": "Aplicativos"
+      },
+      {
+        "id": "automacao-sob-medida",
+        "nome": "Automação com IA sob medida (n8n)"
+      },
+      {
+        "id": "agentes-ia-expediente",
+        "nome": "Agentes de IA para a empresa do cliente (Expediente)"
+      },
+      {
+        "id": "video-com-ia",
+        "nome": "Vídeo com IA"
+      },
+      {
+        "id": "aceleriq-os",
+        "nome": "Aceleriq OS (painel do cliente)"
+      },
+      {
+        "id": "aceleriq-de-bolso",
+        "nome": "Aceleriq de Bolso"
+      },
+      {
+        "id": "ja-limpo",
+        "nome": "Já Limpo"
+      },
+      {
+        "id": "crm",
+        "nome": "CRM Aceleriq"
+      },
+      {
+        "id": "email-profissional",
+        "nome": "E-mail profissional"
+      },
+      {
+        "id": "atrai",
+        "nome": "Atrai (mês de conteúdo pronto)"
+      },
+      {
+        "id": "cliente-de-volta",
+        "nome": "Cliente de Volta (Cliente Devolve, por inferência)"
+      },
+      {
+        "id": "email-automatico-kiwify",
+        "nome": "E-mail automático pelo Kiwify"
+      },
+      {
+        "id": "gatum",
+        "nome": "GATUM"
+      },
+      {
+        "id": "aceleriq-clinica",
+        "nome": "Aceleriq Clínica (nome a aprovar; base MIT do @mongarde_)"
+      }
+    ],
+    "arestas": [
+      {
+        "de": "raio-x-da-fila",
+        "para": "trafego-pago",
+        "tipo": "entrada",
+        "condicao": "Lead quente com faturamento dentro do piso (R$ 50 mil/mês)."
+      },
+      {
+        "de": "raio-x-da-fila",
+        "para": "google-meu-negocio",
+        "tipo": "entrada",
+        "condicao": "Raio-X achou problema de perfil no Google."
+      },
+      {
+        "de": "raio-x-da-fila",
+        "para": "sitebolt",
+        "tipo": "entrada",
+        "condicao": "Raio-X achou falta de site ou site quebrado."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "trafego-pago",
+        "tipo": "upsell",
+        "condicao": "Pulso → Ritmo (landing + reunião) → Potência (Google Ads)."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "atrai",
+        "tipo": "downsell",
+        "condicao": "Lead abaixo do piso ou que não quer agência."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "cliente-de-volta",
+        "tipo": "downsell",
+        "condicao": "Negócio com base parada (Cliente de Volta já vem no Pulso)."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "crm",
+        "tipo": "downsell",
+        "condicao": "Só precisa registrar lead."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "sitebolt",
+        "tipo": "cross-sell",
+        "condicao": "Cliente sem site."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "agentes-ia-expediente",
+        "tipo": "upsell",
+        "condicao": "Cliente com volume de conversa fora do horário."
+      },
+      {
+        "de": "trafego-pago",
+        "para": "aceleriq-os",
+        "tipo": "incluso",
+        "condicao": "Painel vem em todos os planos."
+      },
+      {
+        "de": "social-media",
+        "para": "trafego-pago",
+        "tipo": "upsell",
+        "condicao": "Cliente de conteúdo que pede mais conversa."
+      },
+      {
+        "de": "sitebolt",
+        "para": "sites-cinematograficos",
+        "tipo": "upsell",
+        "condicao": "Cliente quer site de mais de 1 página ou mais acabamento."
+      },
+      {
+        "de": "sites-cinematograficos",
+        "para": "sitebolt",
+        "tipo": "downsell",
+        "condicao": "Sem verba para o premium."
+      },
+      {
+        "de": "sitebolt",
+        "para": "email-profissional",
+        "tipo": "cross-sell",
+        "condicao": "Site entregue sem e-mail no domínio."
+      },
+      {
+        "de": "sitebolt",
+        "para": "trafego-pago",
+        "tipo": "upsell",
+        "condicao": "Tráfego para o site."
+      },
+      {
+        "de": "sistemas-web",
+        "para": "aplicativos",
+        "tipo": "upsell",
+        "condicao": "Demanda real de app."
+      },
+      {
+        "de": "sistemas-web",
+        "para": "automacao-sob-medida",
+        "tipo": "downsell",
+        "condicao": "Escopo menor."
+      },
+      {
+        "de": "automacao-sob-medida",
+        "para": "agentes-ia-expediente",
+        "tipo": "upsell",
+        "condicao": "Fluxo de atendimento vira agente."
+      },
+      {
+        "de": "atrai",
+        "para": "trafego-pago",
+        "tipo": "upsell",
+        "condicao": "Aceleriq Start (gerenciado) ou Pulso."
+      },
+      {
+        "de": "cliente-de-volta",
+        "para": "atrai",
+        "tipo": "cross-sell",
+        "condicao": "Base reativada precisa de conteúdo."
+      },
+      {
+        "de": "crm",
+        "para": "agentes-ia-expediente",
+        "tipo": "upsell",
+        "condicao": "Expediente atualiza o CRM sozinho."
+      }
+    ]
+  },
+  "plano_de_teste_geral": [
+    {
+      "fase": "Fase 1: 07/12 a 31/12 (sem verba)",
+      "o_que": "Testar 2–3 ICPs por produto por Direct e WhatsApp quente, com Raio-X da Fila e demo por nicho. Mensagens só com aprovação do Almir, 20 contatos por dia útil, 9h–18h.",
+      "por_que": "Os 15 clientes vieram de contato morno; 134 propostas frias deram 0. E a verba paga aprovada (R$ 600/mês, a partir de 01/01) não sustenta 5 ICPs."
+    },
+    {
+      "fase": "Fase 2: janeiro/2027 (verba R$ 400 agência e Expediente + R$ 200 software)",
+      "o_que": "Pagar só os 2 ICPs que tiveram mais conversa qualificada na Fase 1, com o mesmo criativo-base e só a primeira frase mudando.",
+      "por_que": "Comparar ICP com a mesma verba e período; custo por conversa qualificada como métrica."
+    },
+    {
+      "fase": "Fase 3: a partir de fevereiro",
+      "o_que": "Abrir os demais ICPs (completar 5 por produto) conforme a verba e o resultado.",
+      "por_que": "Cada produto chega a 5 ICPs testados, que é o que o Almir pediu para achar o melhor."
+    }
+  ],
+  "conflitos_encontrados": [
+    "Pulso, Ritmo e Potência (R$ 1.497/2.497/3.497, 04–05/12) substituem Motor/Completo/Escala; o site e o painel podem ainda mostrar os nomes antigos.",
+    "Start R$ 897 (01/12) não está na lista oficial de 3 planos de 04/12; Atrai também usa 'Aceleriq Start' R$ 897 para o gerenciado. O degrau de entrada continua em aberto (07/12).",
+    "A página do SiteBolt ainda pode mostrar 'sob consulta'; o preço público oficial, desde 07/12, é R$ 997. A isca de R$ 497 por nicho continua em aberto.",
+    "Raio-X da Base R$ 27 do Cliente de Volta: crédito em 7 dias (ficha) × fora da venda (01/12) × 'nada gratuito' x Raio-X da Fila grátis.",
+    "Piso 'acima de R$ 50 mil/mês' (04/12) × carteira de hoje (ticket R$ 595) × referência de freela 'tráfego a partir de R$ 500'.",
+    "Squads de IA (30/11) parece substituído por Expediente (01/12); tratei Expediente como a linha vigente (inferência).",
+    "'Cliente Devolve' = Cliente de Volta (inferência da ficha; não achei produto com o outro nome)."
+  ],
+  "decisoes_aplicadas": [
+    {
+      "quando": "07/12 15h03",
+      "decisao": "Consórcio sai da prospecção em todos os produtos, por exclusividade com cliente atual. O piloto do Expediente com a HS fica só como nota, fora da prospecção.",
+      "produto": "varios"
+    },
+    {
+      "quando": "07/12 15h03",
+      "decisao": "Saem todas as garantias antigas (Expediente 30 dias, ficha do Aceleriq OS 30 dias, landings de Atrai e Cliente de Volta 7 dias). Fica só o direito de arrependimento legal de 7 dias na compra online pela Kiwify, sem chamar de garantia.",
+      "produto": "varios"
+    },
+    {
+      "quando": "07/12 15h03",
+      "decisao": "SiteBolt a R$ 997, preço público.",
+      "produto": "sitebolt"
+    },
+    {
+      "quando": "07/12 15h03",
+      "decisao": "Sistema web a partir de R$ 4.900.",
+      "produto": "sistemas-web"
+    }
+  ],
+  "decisoes_do_almir": [
+    {
+      "tipo": "preco",
+      "decisao": "Piso de R$ 50 mil/mês na agência: mantém? A carteira de hoje (ticket R$ 595; 4 inadimplentes) está abaixo.",
+      "produto": "trafego-pago"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Degrau de entrada: Start R$ 897 (01/12) ou 'a partir de R$ 500' (freela)? Hoje só existem 3 planos oficiais. Continua em aberto (07/12).",
+      "produto": "trafego-pago"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Condição de janeiro (20% na 1ª mensalidade até 23/12) vale também para Potência?",
+      "produto": "trafego-pago"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Isca de R$ 497 por nicho no SiteBolt: aprova? (O preço público do SiteBolt já está em R$ 997.)",
+      "produto": "sitebolt"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Faixa do site premium e manutenção mensal (escopo e valor).",
+      "produto": "sites-cinematograficos"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Faixa mensal de sistema web (R$ 2.000–5.000/mês): confirma ou fica só o projeto a partir de R$ 4.900?",
+      "produto": "sistemas-web"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Social media sem tráfego: vende? A que preço?",
+      "produto": "social-media"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Vídeo com IA: existe oferta avulsa? Preço e nome público (com ou sem 'IA').",
+      "produto": "video-com-ia"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Reconfirmar Google Meu Negócio R$ 297 + R$ 197/mês e e-mail profissional R$ 597 + R$ 39,90.",
+      "produto": "google-meu-negocio"
+    },
+    {
+      "tipo": "preco",
+      "decisao": "Liberar preço público de Atrai (R$ 197/397/597) e Cliente de Volta (R$ 197/297/1.970) e os links da Kiwify.",
+      "produto": "atrai"
+    },
+    {
+      "tipo": "produto",
+      "decisao": "O que é 'e-mail automático pelo Kiwify' (a: recurso do Bolso/Atrai/CdV; b: serviço para produtores).",
+      "produto": "email-automatico-kiwify"
+    },
+    {
+      "tipo": "produto",
+      "decisao": "GATUM: produto próprio, laboratório de criativos ou fora do mapa? Já Limpo entra no mapa?",
+      "produto": "gatum"
+    },
+    {
+      "tipo": "produto",
+      "decisao": "Aceleriq de Bolso: tirar a oferta vencida do ar e virar recurso incluso?",
+      "produto": "aceleriq-de-bolso"
+    },
+    {
+      "tipo": "produto",
+      "decisao": "Aceleriq OS: licença para outras agências ou só embutido?",
+      "produto": "aceleriq-os"
+    },
+    {
+      "tipo": "produto",
+      "decisao": "Aceleriq Clínica: aprovar o nome (não pode ser Pulso) e a clínica-piloto.",
+      "produto": "aceleriq-clinica"
+    },
+    {
+      "tipo": "nicho",
+      "decisao": "Pet shop é nicho prioritário de verdade? (pergunta 35 de 01/12 sem resposta)",
+      "produto": "atrai"
+    },
+    {
+      "tipo": "nicho",
+      "decisao": "Rodar o piloto do Expediente com a HS (cliente atual, fora da prospecção)?",
+      "produto": "agentes-ia-expediente"
+    },
+    {
+      "tipo": "nicho",
+      "decisao": "Quais clientes e sites podem ser citados em portfólio (autorização por escrito).",
+      "produto": "sites-cinematograficos"
+    },
+    {
+      "tipo": "operacao",
+      "decisao": "Verba de teste: R$ 600/mês não comporta 5 ICPs pagos por produto. Aprovar a Fase 1 sem verba (Direct/WhatsApp quente) e a Fase 2 com 2 ICPs?",
+      "produto": "trafego-pago"
+    },
+    {
+      "tipo": "operacao",
+      "decisao": "WhatsApp real do Cliente de Volta e IA real do Atrai ligados em produção? Sem isso, nenhuma verba nesses dois.",
+      "produto": "cliente-de-volta"
+    },
+    {
+      "tipo": "operacao",
+      "decisao": "Link de checkout Kiwify do SiteBolt (pedido pela Infra em 01/12).",
+      "produto": "sitebolt"
+    }
+  ],
+  "produtos": [
+    {
+      "id": "trafego-pago",
+      "nome": "Tráfego pago (Pulso, Ritmo e Potência)",
+      "grupo": "Agência",
+      "slug_painel": "trafego",
+      "status_produto": "Vendável (consultivo). 0 clientes comprovados nos 3 planos novos; carteira atual é de planos legados R$ 350–900.",
+      "resumo": "Anúncio no Instagram e no Facebook que vira conversa no WhatsApp, com o custo de cada conversa visível toda segunda. Potência soma Google Ads de Pesquisa.",
+      "como_vendido": [
+        "direct_instagram",
+        "whatsapp",
+        "resposta_direta",
+        "trafego_pago",
+        "indicacao",
+        "prospeccao_morna",
+        "landing_page"
+      ],
+      "venda_tipo": "consultiva (conversa + Raio-X da Fila + call de 15 min do Almir + proposta). Sem checkout.",
+      "ofertas": [
+        {
+          "id": "pulso",
+          "nome": "Pulso",
+          "o_que_e": "Tráfego Meta para o WhatsApp, conteúdo, CRM e relatório de segunda.",
+          "preco": {
+            "valor": "R$ 1.497/mês",
+            "status": "definido",
+            "nota": "Oficial desde 04–05/12 (antes Motor). Pré-pago, sem entrada, sem fidelidade; verba de mídia paga pelo cliente direto na Meta."
+          },
+          "inclui": [
+            "até 3 campanhas Meta para WhatsApp",
+            "12 posts + 4 Reels/mês",
+            "criativo novo a cada 15 dias",
+            "CRM com 2 acessos",
+            "Cliente de Volta incluso (regra de 01/12; conferir se segue valendo)",
+            "relatório de segunda com custo por conversa",
+            "painel Aceleriq OS"
+          ],
+          "nao_inclui": [
+            "landing",
+            "reunião mensal",
+            "Google Ads"
+          ],
+          "como_paga": "1ª mensalidade adiantada; mensal pré-pago"
+        },
+        {
+          "id": "ritmo",
+          "nome": "Ritmo",
+          "o_que_e": "Pulso + 1 landing por trimestre + reunião mensal de 30 min de oferta e verba.",
+          "preco": {
+            "valor": "R$ 2.497/mês",
+            "status": "definido",
+            "nota": "Antes Completo. Atenção: 'Ritmo' também é o nome interno do editor de vídeo; não confundir na comunicação."
+          },
+          "inclui": [
+            "tudo do Pulso",
+            "1 landing page por trimestre",
+            "reunião mensal de 30 min"
+          ],
+          "como_paga": "1ª mensalidade adiantada"
+        },
+        {
+          "id": "potencia",
+          "nome": "Potência",
+          "o_que_e": "Ritmo + Google Ads de Pesquisa operado pela Busca; para o cliente é 'a equipe'.",
+          "preco": {
+            "valor": "R$ 3.497/mês",
+            "status": "definido",
+            "nota": "Antes Escala. Fala aprovada: 'o caminho todo, do Google ao comercial'."
+          },
+          "inclui": [
+            "tudo do Ritmo",
+            "Google Ads de Pesquisa"
+          ],
+          "como_paga": "1ª mensalidade adiantada"
+        },
+        {
+          "id": "entrada-tráfego",
+          "nome": "Plano de entrada (Start / 'a partir de R$ 500')",
+          "o_que_e": "Degrau abaixo do Pulso: 1 campanha, 8 posts, 2 criativos, relatório semanal.",
+          "preco": {
+            "valor": "a definir",
+            "status": "decisao_almir",
+            "nota": "Start R$ 897 foi aprovado em 01/12 mas não aparece na lista oficial de 3 planos de 04/12. A referência de freela é 'a partir de R$ 500/mês'. Almir decide se existe degrau de entrada e qual."
+          },
+          "como_paga": "mensal pré-pago"
+        },
+        {
+          "id": "condicao-janeiro",
+          "nome": "Condição de lançamento de janeiro",
+          "o_que_e": "20% de abatimento só na 1ª mensalidade para quem pagar até 23/12/2026 e começar na semana de 04/01/2027.",
+          "preco": {
+            "valor": "20% na 1ª mensalidade",
+            "status": "definido",
+            "nota": "Aprovada pelo Almir em 03/12 com os nomes antigos (Motor/Completo/Start). Conferir se vale para Potência. Preço só em anúncio pago; no orgânico a peça diz 'condição de lançamento' e o CTA é Direct."
+          },
+          "como_paga": "pré-pago até 23/12"
+        }
+      ],
+      "icps": [
+        {
+          "id": "trafego-contabilidade",
+          "nome": "Escritórios de contabilidade",
+          "quem_decide": "Sócio-contador, às vezes com assistente; fecha na confiança e no tom.",
+          "dor": "Captação depende de indicação; Instagram parado; cliente de escritório compara por preço; 58% dos contadores citam 'cliente não percebe valor' [C].",
+          "gatilho": "Troca de agência que só falava de alcance; virada de ano; escritório que cresceu e perdeu a fila de indicação.",
+          "objecao_principal": "'Meu cliente não vem do Instagram'; 'me mostra um case do meu nicho' (não temos venda registrada).",
+          "canal_principal": "Direct após Reel por segmento + indicação entre pares (SKC é cliente)",
+          "angulo_de_copy": "Como o contador anuncia sem parecer loja: o lead chega com a pergunta certa no WhatsApp.",
+          "evidencia": "SKC Tecnologia Contábil é cliente (Pro R$ 697; ~R$ 30 mil/mês, relato do Almir) mas tem tráfego pelo Direct sem venda registrada: não é case. Universo: 101.880 organizações contábeis (CFC) [A]; 125.190 estabelecimentos CNAE 6920 (RFB, mai/2026) [C].",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "101.880 organizações contábeis (CFC, Relato Integrado 2025)",
+          "faturamento_alvo": "acima de R$ 50 mil/mês (piso de 04/12)"
+        },
+        {
+          "id": "trafego-associacoes",
+          "nome": "Associações comerciais e CDLs",
+          "quem_decide": "Diretoria ou gerente executivo; fecha com aprovação da diretoria.",
+          "dor": "Captação de associados irregular; eventos e benefícios pouco visíveis; orçamento aprovado em colegiado.",
+          "gatilho": "Eleição, evento, campanha de associados.",
+          "objecao_principal": "Aprovação colegiada e verba.",
+          "canal_principal": "Indicação (Acerbi) + WhatsApp",
+          "angulo_de_copy": "Associado novo chega com a pergunta certa, e o custo de cada conversa aparece na segunda.",
+          "evidencia": "Acerbi é o cliente mais antigo (Essencial R$ 850; social, vídeos, site e blog SPC). CACB: ~2.300 associações, ~2 mi de empresas [A]. Ticket de associação acima de R$ 1.500/mês: sem prova.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2,
+          "universo_fonte": "~2.300 associações comerciais (CACB)",
+          "faturamento_alvo": "acima de R$ 50 mil/mês"
+        },
+        {
+          "id": "trafego-servicos-residenciais",
+          "nome": "Serviços residenciais com orçamento pelo WhatsApp (climatização, jardinagem e paisagismo, iluminação, gesso e acabamento)",
+          "quem_decide": "Dono-operador; decide sozinho e rápido.",
+          "dor": "Orçamento que esfria; agenda cheia de buraco entre obras; depende de indicação.",
+          "gatilho": "Temporada (verão/inverno), fim de obra, concorrente com anúncio ativo.",
+          "objecao_principal": "'Já tenho cliente suficiente por indicação'; 'não tenho tempo de responder rápido'.",
+          "canal_principal": "Reel de bastidor de obra + Direct; prospecção morna de quem já conversa com a Aceleriq",
+          "angulo_de_copy": "O orçamento que chegou no WhatsApp e não ficou sem resposta.",
+          "evidencia": "É o padrão da carteira: Verzelo (jardinagem, R$ 550), Terra Arte, RD Ar (climatização, R$ 350, stand-by), Mirante Luz (iluminação, R$ 500), GS Gesso (avulso). Mas ticket atual R$ 350–697: abaixo do plano Pulso. ~112 mil empresas CNAE 4322-3/02 [C].",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "~112 mil empresas ativas CNAE 4322-3/02 (clima) [C]",
+          "faturamento_alvo": "acima de R$ 50 mil/mês; abaixo disso, downsell"
+        },
+        {
+          "id": "trafego-moveis",
+          "nome": "Marcenarias e lojas de móveis planejados",
+          "quem_decide": "Dono da marcenaria/showroom; às vezes com arquiteto como indicador.",
+          "dor": "Orçamento longo e caro de fechar; depende de arquiteto; verba de anúncio sem rastreio.",
+          "gatilho": "Alta de imóvel novo (20–30% das compras de móveis ligadas a imóvel novo [B]); sazonalidade.",
+          "objecao_principal": "'Meu cliente é de indicação de arquiteto'; 'já queimei verba'.",
+          "canal_principal": "Anúncio de mensagem + Direct; parceria com escritório de arquitetura",
+          "angulo_de_copy": "Quem pediu orçamento de planejado e some: o lead fica registrado com origem.",
+          "evidencia": "Softy Móveis é cliente (R$ 500, inadimplente desde 25/11). Universo: ~29 mil marcenarias formalizadas (IEMI) e R$ 13,8 bi de produção de planejados em 2024 [B].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 1,
+          "universo_fonte": "~29 mil marcenarias; 1,9 mil unidades produtoras de planejados (IEMI/FIESC)",
+          "faturamento_alvo": "acima de R$ 50 mil/mês"
+        },
+        {
+          "id": "trafego-piscinas",
+          "nome": "Piscinas: construção e tratamento",
+          "quem_decide": "Dono de empresa de instalação ou de rede de tratadores.",
+          "dor": "Pedido de orçamento sazonal e concentrado; ticket de obra alto (R$ 15–20 mil fibra, R$ 60–80 mil premium [B]).",
+          "gatilho": "Entrada de primavera/verão; lançamento de linha nova.",
+          "objecao_principal": "'Meu negócio é boca a boca'; 'sazonal demais para mensalidade'.",
+          "canal_principal": "Anúncio de mensagem na pré-temporada + Direct",
+          "angulo_de_copy": "Orçamento de piscina respondido na hora e com origem registrada.",
+          "evidencia": "Sem cliente nosso. ANAPP: 3,846 mi de piscinas instaladas, 212 mil novas em 2025, mercado de R$ 20,35 bi; 48,1 mil tratadores e 33,6 mil instaladores [A]. Dor de WhatsApp e ticket de mensalidade: sem dado.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "127,9 mil profissionais (ANAPP 2025)",
+          "faturamento_alvo": "acima de R$ 50 mil/mês"
+        }
+      ],
+      "descartados_por_ora": [
+        "Consórcio: sai da prospecção em todos os produtos (decisão do Almir, 07/12, 15h03), por exclusividade com cliente atual (HS Consórcios). Não prospectar o nicho; o cliente atual permanece na carteira.",
+        "Estética/clínicas: Money apontou estética como o nicho que mais disse não (24/11) e o critério de nichos 2027 deixou clínica fora. Fica como ICP de Atrai e Cliente de Volta, não de agência.",
+        "Pousadas e hotéis: o Almir tentou nichar em hotelaria e não vingou; e a comissão de OTA de referência (R$ 6,6 mil/ano por estabelecimento, QuartoVerde [B]) é menor que 12 meses de Pulso (R$ 17.964). Só voltar com dado de receita por pousada.",
+        "Gastronomia local: Casa dos Assados (R$ 697; ~R$ 10 mil/mês) está abaixo do piso de R$ 50 mil/mês."
+      ],
+      "canais": [
+        {
+          "canal": "Direct do Instagram (palavra-chave)",
+          "papel": "Entrada: CTA do Reel e do anúncio; hoje JANEIRO até 23/12, depois palavra nova a definir (Trama).",
+          "observacao": "Resposta privada pela API está desligada no n8n (Acq14, modo ao vivo apagado)."
+        },
+        {
+          "canal": "WhatsApp comercial (Cloud API)",
+          "papel": "Qualificação e Raio-X; follow-up só com modelos aprovados pela Meta.",
+          "observacao": "Envio parado desde 24/11 esperando aprovação dos modelos; cadastro só pelo PC do Almir."
+        },
+        {
+          "canal": "Anúncio de mensagem Meta (Instagram/Facebook → WhatsApp)",
+          "papel": "Aquisição paga. Verba aprovada: R$ 600/mês a partir de 01/01/2027 (R$ 400 agência e Expediente, R$ 200 software).",
+          "observacao": "Conta de anúncio da Aceleriq mostrava account_status 3 em 04/12 (possível pendência de pagamento): conferir antes de contar com ela."
+        },
+        {
+          "canal": "Indicação de clientes atuais",
+          "papel": "Pedido no 30º dia (modelo G do plano comercial).",
+          "observacao": "Os 15 clientes vieram de contato morno."
+        },
+        {
+          "canal": "Raio-X da Fila (1 página, grátis)",
+          "papel": "Ímã de lead: mostra onde o cliente some no caminho Google, Instagram, site, WhatsApp.",
+          "observacao": "Só achado verificado; sem número inventado."
+        },
+        {
+          "canal": "99Freelas / Workana",
+          "papel": "Não usar como canal principal.",
+          "observacao": "134 propostas frias deram 0 fechamentos (Money, 24/11)."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel 20–30 s, voz do Almir + tela real do painel",
+          "angulo": "Custo por conversa visível: mostrar a segunda-feira do cliente (dado de exemplo marcado como exemplo)"
+        },
+        {
+          "formato": "Reel por segmento",
+          "angulo": "'Como eu anunciaria um escritório de contabilidade / de climatização / de móveis planejados' (demonstração, sem promessa)",
+          "para_icp": "trafego-contabilidade, trafego-servicos-residenciais, trafego-moveis"
+        },
+        {
+          "formato": "Carrossel estático de 5 telas",
+          "angulo": "Lead que chega com nome, origem e próximo passo (CRM incluso)"
+        },
+        {
+          "formato": "Anúncio de mensagem (imagem única)",
+          "angulo": "Pergunta do filtro de faturamento na primeira mensagem; preço só no anúncio pago"
+        }
+      ],
+      "esteira": {
+        "entrada": "Raio-X da Fila grátis (Direct/WhatsApp) → call de 15 min com o Almir.",
+        "core": "Pulso (R$ 1.497). Ritmo quando o caso pede landing e reunião mensal.",
+        "upsell": [
+          "Pulso → Ritmo (landing por trimestre + reunião)",
+          "Ritmo → Potência (Google Ads de Pesquisa)",
+          "Site cinematográfico ou SiteBolt",
+          "E-mail profissional",
+          "Expediente Atende (atendimento no WhatsApp)"
+        ],
+        "downsell": [
+          "Abaixo do piso de R$ 50 mil/mês: Atrai, Cliente de Volta, CRM, e-mail profissional",
+          "Plano de entrada (Start): só se o Almir confirmar"
+        ],
+        "recorrencia": "Mensal pré-pago, sem fidelidade; pedido de indicação no 30º dia.",
+        "etapas": [
+          "Anúncio ou Reel com palavra-chave",
+          "Direct",
+          "Pergunta de nicho, cidade, faturamento, quem atende o WhatsApp",
+          "Raio-X da Fila",
+          "Call de 15 min (Almir)",
+          "Proposta (Pulso, Ritmo ou Potência)",
+          "Aceite e assinatura (D4Sign)",
+          "1ª mensalidade (Pix ou Asaas)",
+          "Onboarding no painel",
+          "Indicação no 30º dia"
+        ]
+      },
+      "copy_base": {
+        "headline": "O anúncio chega no seu WhatsApp. E toda segunda você sabe quanto custou cada conversa.",
+        "subheadline": "Tráfego no Instagram e no Facebook, conteúdo e CRM no mesmo plano, para empresas que já vendem pelo WhatsApp.",
+        "bullets": [
+          "Destino direto no WhatsApp, não na curtida",
+          "Relatório de segunda com custo por conversa",
+          "Nada vai ao ar sem a sua aprovação"
+        ],
+        "cta": "Quero o Raio-X da Fila",
+        "abertura_direct": "Oi, [nome]. Aqui é o Rafael, da Aceleriq, de Curitiba. Vi que a [empresa] atende pelo WhatsApp. Posso te mandar uma análise de 1 página do caminho de quem procura vocês (Google, Instagram, site e WhatsApp)? É grátis e fica com você.",
+        "objecao_principal": {
+          "objecao": "Me mostra um case do meu nicho.",
+          "resposta": "Ainda não tenho venda registrada para mostrar, e não vou inventar. O que mostro é o método: cada conversa com custo e origem, toda segunda. Por isso começo pelo Raio-X, que é sobre o seu negócio."
+        },
+        "nao_dizer": [
+          "garantia, devolução ou crédito",
+          "'clientes por mês', 'resultado', 'venda garantida'",
+          "time de IA",
+          "nome de plano e preço no orgânico"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Conversas qualificadas (nicho e faturamento dentro do piso) por ICP e custo por conversa qualificada.",
+        "metrica_secundaria": "Conversa → Raio-X → call → proposta (taxa por ICP).",
+        "regra_de_decisao": "Mesmo criativo-base e mesma verba/período para cada ICP; mudar só o ângulo da primeira frase. Limites de corte a definir com o Almir (nenhum número foi assumido).",
+        "observacao": "Com R$ 400/mês de verba, não dá para comparar 5 ICPs pagos ao mesmo tempo: a R$ 80 por ICP, o custo por conversa que a própria conta mediu (R$ 37,68 em 5 conversas, amostra pequena) rende ~2 conversas por ICP, e a média de R$ 9,29 das contas de clientes rende ~9. Em ambos os casos é pouco para decidir. Por isso a Fase 1 usa Direct e WhatsApp quente (sem verba) e a Fase 2 paga só 2 ICPs.",
+        "primeiros": [
+          "trafego-contabilidade",
+          "trafego-servicos-residenciais",
+          "trafego-moveis"
+        ],
+        "porque_primeiros": "Contabilidade e serviços residenciais já têm cliente nosso e relação de indicação (SKC, Verzelo/Terra Arte/Mirante). Móveis entra no lugar do consórcio (Softy é cliente; universo IEMI). Consórcio saiu da prospecção por exclusividade com cliente atual (07/12). Piscinas e associações ficam na rodada seguinte."
+      },
+      "decisoes_almir": [
+        "Piso de R$ 50 mil/mês: continua? A carteira de hoje (ticket R$ 595) está abaixo e 4 clientes estão inadimplentes.",
+        "Existe plano de entrada? Start R$ 897 (01/12) ou 'a partir de R$ 500' (freela)?",
+        "A condição de janeiro (20% até 23/12) vale também para Potência?",
+        "Palavra-chave do Direct depois de 23/12.",
+        "Pulso inclui sugestão de verba? E o que conta como 'oportunidade' no relatório de segunda (pendente Mira/Busca desde 04/12)."
+      ],
+      "fontes": [
+        "plano-comercial-2026-12.md",
+        "nichos-2027.md §2 e §4",
+        "aceleriq-base-2027/definicao-final-2027.md",
+        "conteudo-2027/narrativa/NOMES-PLANOS-TRAFEGO.md",
+        "propostas-valor-icp.md §3",
+        "pesquisas/mercado-trafego-social-br-2026.md",
+        "mira/diagnostico-2026-12-04.md"
+      ]
+    },
+    {
+      "id": "social-media",
+      "nome": "Social media",
+      "grupo": "Agência",
+      "slug_painel": "social",
+      "status_produto": "Vendável. Hoje vendido embutido no Pulso (12 posts + 4 Reels) e como plano legado (Starter Social R$ 500, Pro R$ 697) para clientes antigos.",
+      "resumo": "Conteúdo do mês aprovado pelo dono no painel, sem ele precisar postar.",
+      "como_vendido": [
+        "direct_instagram",
+        "whatsapp",
+        "indicacao",
+        "embutido"
+      ],
+      "venda_tipo": "consultiva; entra como parte do Pulso ou como plano só de conteúdo.",
+      "ofertas": [
+        {
+          "id": "social-embutido",
+          "nome": "Social no Pulso",
+          "o_que_e": "12 posts + 4 Reels por mês, aprovados no painel.",
+          "preco": {
+            "valor": "incluso no Pulso (R$ 1.497/mês)",
+            "status": "incluso"
+          }
+        },
+        {
+          "id": "social-solo",
+          "nome": "Social media sem tráfego (só conteúdo)",
+          "o_que_e": "Plano só de conteúdo para quem não pode ou não quer anúncio agora.",
+          "preco": {
+            "valor": "a definir",
+            "status": "decisao_almir",
+            "nota": "Referências: legados R$ 500/R$ 697 (só clientes antigos); mercado freelancer R$ 500–2.500, agência pequena R$ 1.200–3.500 [C]; 58,7% dos freelancers cobram até R$ 1.499 por 12 posts (mLabs 2026). Acima de R$ 1.500 só com Pulso+ (nichos-2027)."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "social-arquitetura",
+          "nome": "Escritórios de arquitetura e interiores",
+          "quem_decide": "Sócio-arquiteto; vende pelo portfólio.",
+          "dor": "Instagram é a vitrine e está desatualizado; sem tempo para fotografar e legendar.",
+          "gatilho": "Projeto entregue sem registro; concorrente com feed forte.",
+          "objecao_principal": "'Meu cliente vem de indicação'; 'quero controle da estética'.",
+          "canal_principal": "Direct com demonstração de feed do nicho",
+          "angulo_de_copy": "Seu portfólio vira feed todo mês, aprovado por você.",
+          "evidencia": "Sem cliente nosso. CAU/BR: 240.642 arquitetos ativos e 39.820 PJs (2025) [A]. Ticket de social do nicho: sem dado.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "39.820 PJs ativas (CAU/BR)"
+        },
+        {
+          "id": "social-pet",
+          "nome": "Pet shops de pequeno e médio porte",
+          "quem_decide": "Dono-operador.",
+          "dor": "Instagram parado; foto de banho e tosa sem rotina.",
+          "gatilho": "Alta temporada de banho; abertura de concorrente.",
+          "objecao_principal": "'Já posto quando dá'.",
+          "canal_principal": "Direct + indicação",
+          "angulo_de_copy": "O banho e tosa de hoje já é o post de hoje.",
+          "evidencia": "59.623 estabelecimentos (Observatório Sebrae, dez/2025) [A]; pet shops P/M = R$ 37,49 bi (48,1% do setor) [B]. Maior parte dos 112 leads abertos em 01/12 é pet shop de Curitiba (dossiê); escolha do nicho pelo Almir a confirmar.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 1,
+          "universo_fonte": "59.623 estabelecimentos"
+        },
+        {
+          "id": "social-contabilidade",
+          "nome": "Contabilidade (expansão do caso SKC)",
+          "quem_decide": "Sócio.",
+          "dor": "Conteúdo genérico que não constrói autoridade.",
+          "gatilho": "Mudança de regra fiscal (pauta); captação.",
+          "objecao_principal": "'Não quero aparecer'.",
+          "canal_principal": "Indicação de SKC e pares + Direct",
+          "angulo_de_copy": "Autoridade sem o sócio precisar gravar.",
+          "evidencia": "SKC é cliente (Pro R$ 697). Mesmo universo do ICP de tráfego.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "101.880 organizações contábeis"
+        },
+        {
+          "id": "social-associacoes",
+          "nome": "Associações comerciais e CDLs",
+          "quem_decide": "Diretoria ou gerente executivo.",
+          "dor": "Comunicação com associados irregular; eventos sem divulgação.",
+          "gatilho": "Eleição, evento, campanha de associados.",
+          "objecao_principal": "Orçamento de diretoria e aprovação colegiada.",
+          "canal_principal": "Indicação (Acerbi) + WhatsApp",
+          "angulo_de_copy": "Calendário de eventos e benefícios virando conteúdo.",
+          "evidencia": "Acerbi é o cliente mais antigo (Essencial R$ 850; social, vídeo, site e blog SPC). CACB: ~2.300 associações, ~2 mi de empresas [A].",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2,
+          "universo_fonte": "~2.300 associações comerciais (CACB)"
+        },
+        {
+          "id": "social-advocacia",
+          "nome": "Advocacia e escritórios profissionais",
+          "quem_decide": "Sócio-advogado.",
+          "dor": "Regra de publicidade da OAB; não pode 'vender'.",
+          "gatilho": "Abertura de área nova; troca de agência.",
+          "objecao_principal": "'Meu setor é regulamentado'.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Conteúdo educativo dentro da regra, sem chamariz de venda.",
+          "evidencia": "Thainá Rosa foi cliente (R$ 547); Fred relata que saiu. Evidência mista.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 3
+        }
+      ],
+      "descartados_por_ora": [
+        "Freelancers e microempresas que só querem preço baixo: o mercado já cobra até R$ 1.499 por 12 posts."
+      ],
+      "canais": [
+        {
+          "canal": "Direct + Reels por segmento",
+          "papel": "Aquisição."
+        },
+        {
+          "canal": "Indicação de clientes",
+          "papel": "Pedido no 30º dia."
+        },
+        {
+          "canal": "Painel Aceleriq OS (aprovação)",
+          "papel": "Argumento de venda: o dono aprova no painel, sem reunião."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de antes/depois de feed (nicho)",
+          "angulo": "Feed parado vs. feed com rotina, sem número de resultado"
+        },
+        {
+          "formato": "Carrossel",
+          "angulo": "O que o dono aprova uma vez e não discute toda semana"
+        }
+      ],
+      "esteira": {
+        "entrada": "Raio-X da Fila (inclui Instagram).",
+        "core": "Social incluso no Pulso.",
+        "upsell": [
+          "Social → Pulso (tráfego)",
+          "Reels extras (Vídeo com IA)",
+          "Site"
+        ],
+        "downsell": [
+          "Atrai (conteúdo em software, R$ 197)"
+        ],
+        "recorrencia": "Mensal.",
+        "etapas": [
+          "Direct",
+          "Raio-X",
+          "Proposta",
+          "Onboarding",
+          "Aprovação semanal no painel"
+        ]
+      },
+      "copy_base": {
+        "headline": "Seu Instagram no ar todo mês, e você só aprova.",
+        "subheadline": "Posts e Reels prontos no painel, no ritmo do seu negócio.",
+        "bullets": [
+          "Você aprova antes de publicar",
+          "Calendário do mês pronto",
+          "Sem briefing eterno"
+        ],
+        "cta": "Quero o Raio-X da Fila",
+        "abertura_direct": "Oi, [nome]. Olhei o Instagram da [empresa]. Posso te mandar 1 página com o que está travando o perfil? É grátis.",
+        "objecao_principal": {
+          "objecao": "Já tenho alguém que posta.",
+          "resposta": "Ótimo. O Raio-X mostra o caminho de quem procura vocês, não só o feed. Se estiver tudo certo, você fica com o arquivo."
+        },
+        "nao_dizer": [
+          "número de seguidores ou alcance como promessa",
+          "IA",
+          "preço no orgânico"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Respostas ao Direct por ICP e propostas pedidas.",
+        "metrica_secundaria": "Taxa de aprovação do 1º mês.",
+        "regra_de_decisao": "Comparar 3 ICPs com a mesma mensagem-base; sem verba paga na Fase 1.",
+        "observacao": "Social sozinho tem ticket baixo; usar como porta para o Pulso.",
+        "primeiros": [
+          "social-contabilidade",
+          "social-pet"
+        ],
+        "porque_primeiros": "Contabilidade já tem cliente (SKC) e pet é o nicho da maior parte dos leads abertos."
+      },
+      "decisoes_almir": [
+        "Vender social sozinho (sem tráfego)? Se sim, a que preço?",
+        "Pet shop entra como nicho prioritário? (pergunta 35 de 01/12 sem resposta)"
+      ],
+      "fontes": [
+        "nichos-2027.md §3 e §4.4–4.6",
+        "pesquisas/mercado-trafego-social-br-2026.md §2"
+      ]
+    },
+    {
+      "id": "google-meu-negocio",
+      "nome": "Google Meu Negócio",
+      "grupo": "Agência",
+      "slug_painel": "gmn",
+      "status_produto": "Aprovado em 11/11 (R$ 297 + R$ 197/mês). Saiu da landing em 01/12 e virou item de plano; tem que ser reconfirmado.",
+      "resumo": "Perfil do negócio no Google cuidado: informações, fotos, avaliações e posts, para quem procura por perto.",
+      "como_vendido": [
+        "whatsapp",
+        "direct_instagram",
+        "embutido",
+        "prospeccao_morna"
+      ],
+      "venda_tipo": "add-on dos planos ou venda leve a partir do Raio-X da Fila.",
+      "ofertas": [
+        {
+          "id": "gmn-perfil",
+          "nome": "Perfil Google cuidado",
+          "o_que_e": "Revisão e manutenção mensal do perfil do negócio.",
+          "preco": {
+            "valor": "R$ 297 (implantação) + R$ 197/mês",
+            "status": "proposto",
+            "nota": "Aprovado em 11/11; sem reconfirmação após 05/12. O 'Perfil no ChatGPT' não vale para negócio local no Brasil (OpenAI só liberou e-commerce e serviço online fora dos EUA, 19/11): não vender."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "gmn-dedetizadoras",
+          "nome": "Dedetizadoras e controle de pragas",
+          "quem_decide": "Dono.",
+          "dor": "Cliente busca 'dedetização perto de mim' e cai em perfil incompleto.",
+          "gatilho": "Alta de calor/chuva; abertura de concorrente.",
+          "objecao_principal": "'Já recebo por indicação'.",
+          "canal_principal": "Raio-X em lote por nicho (lista do Google, Curitiba)",
+          "angulo_de_copy": "Quando procuram por você no Google, o perfil responde.",
+          "evidencia": "~8.442 empresas CNAE 8122-2/00 (nov/2026) [C]. Sem cliente.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "~8.442 empresas"
+        },
+        {
+          "id": "gmn-climatizacao",
+          "nome": "Climatização e manutenção",
+          "quem_decide": "Dono-operador.",
+          "dor": "Chamado de urgência vem do Google.",
+          "gatilho": "Início do verão.",
+          "objecao_principal": "'Meu cliente vem do WhatsApp'.",
+          "canal_principal": "Raio-X em lote",
+          "angulo_de_copy": "Chamado de urgência: o perfil certo no momento da busca.",
+          "evidencia": "RD Ar foi cliente (stand-by).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2,
+          "universo_fonte": "~112 mil empresas (clima) [C]"
+        },
+        {
+          "id": "gmn-lavanderias",
+          "nome": "Lavanderias e serviços de bairro",
+          "quem_decide": "Dono ou franqueado.",
+          "dor": "Busca por proximidade.",
+          "gatilho": "Abertura de unidade.",
+          "objecao_principal": "'Não tenho tempo'.",
+          "canal_principal": "Prospecção morna",
+          "angulo_de_copy": "Quem mora perto te encontra.",
+          "evidencia": "Preserva Eco (lavanderia autoatendimento, Bacacheri) é cliente.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "gmn-oticas",
+          "nome": "Óticas e lojas de bairro",
+          "quem_decide": "Dono da loja.",
+          "dor": "Horário divergente entre diretórios; WhatsApp errado.",
+          "gatilho": "Troca de horário/endereço.",
+          "objecao_principal": "'Meu cliente já conhece a loja'.",
+          "canal_principal": "Raio-X em lote",
+          "angulo_de_copy": "Horário e telefone certos em todo lugar.",
+          "evidencia": "Óptica Viena estava na fila do Raio-X (24/11): link wa.me sem 55 e horários divergentes.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "gmn-odonto-saude",
+          "nome": "Consultórios e clínicas de bairro (odonto, fisio)",
+          "quem_decide": "Sócio-clínico.",
+          "dor": "Perfil duplicado, telefone desatualizado.",
+          "gatilho": "Mudança de endereço.",
+          "objecao_principal": "Regra do conselho sobre avaliações e publicidade.",
+          "canal_principal": "Raio-X em lote",
+          "angulo_de_copy": "Perfil consistente em todo diretório.",
+          "evidencia": "Grupo Borges e Mult Sorriso estavam na fila do Raio-X (24/11); a fila achou contato divergente em diretórios. Clínica ficou fora do critério de nichos 2027 para os produtos novos.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Raio-X da Fila em lote (lista do Google, Curitiba)",
+          "papel": "Aquisição: 20 por semana (passo 9 do plano comercial).",
+          "observacao": "Só dado público do negócio; LGPD/opt-out."
+        },
+        {
+          "canal": "Add-on do Pulso/Ritmo",
+          "papel": "Venda cruzada."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Print real de perfil incompleto (anonimizado)",
+          "angulo": "O que o cliente vê quando procura por você"
+        }
+      ],
+      "esteira": {
+        "entrada": "Raio-X da Fila.",
+        "core": "Perfil Google cuidado.",
+        "upsell": [
+          "Site (SiteBolt)",
+          "Pulso",
+          "Cliente de Volta"
+        ],
+        "downsell": [
+          "Checklist do Raio-X (grátis, o próprio arquivo)"
+        ],
+        "recorrencia": "R$ 197/mês (proposto).",
+        "etapas": [
+          "Raio-X em lote",
+          "Mensagem aprovada",
+          "Proposta",
+          "Implantação",
+          "Manutenção mensal"
+        ]
+      },
+      "copy_base": {
+        "headline": "Quando procuram por você no Google, o perfil responde.",
+        "subheadline": "Horário, telefone, fotos e avaliações em dia.",
+        "bullets": [
+          "Informação igual em todo lugar",
+          "Fotos e posts no ritmo",
+          "Resposta às avaliações"
+        ],
+        "cta": "Quero o Raio-X da Fila",
+        "abertura_direct": "Oi, [nome]. Achei uma divergência de [horário/telefone] da [empresa] entre o Google e [fonte]. Mando a análise de 1 página?",
+        "objecao_principal": {
+          "objecao": "Já recebo por indicação.",
+          "resposta": "Indicação continua. O Raio-X mostra o que quem procura no Google encontra hoje."
+        },
+        "nao_dizer": [
+          "'primeiro lugar do Google'",
+          "Perfil no ChatGPT"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Resposta ao Raio-X por nicho.",
+        "metrica_secundaria": "Raio-X → proposta.",
+        "regra_de_decisao": "Usar o lote semanal de 20 como amostra; um nicho por semana.",
+        "observacao": "Ticket baixo: serve de porta para site e Pulso, não como motor.",
+        "primeiros": [
+          "gmn-oticas",
+          "gmn-dedetizadoras"
+        ],
+        "porque_primeiros": "Ótica já tem Raio-X pronto com achado real; dedetizadora tem universo medido."
+      },
+      "decisoes_almir": [
+        "Reconfirmar R$ 297 + R$ 197/mês.",
+        "Vender avulso ou só como item dos planos?"
+      ],
+      "fontes": [
+        "ofertas-posicionamento-v2.md §1",
+        "nichos-2027.md §4.11",
+        "arrancada/00-indice.md"
+      ]
+    },
+    {
+      "id": "sites-cinematograficos",
+      "nome": "Sites cinematográficos premium",
+      "grupo": "Sites e sistemas",
+      "slug_painel": "sites-premium",
+      "status_produto": "Vendável sob proposta (Vitrine e o modelo-site do motor de código). Valor: 'sob consulta'.",
+      "resumo": "Site ou landing sob medida com abertura de tela cheia, movimento e foco no clique para o WhatsApp.",
+      "como_vendido": [
+        "whatsapp",
+        "direct_instagram",
+        "orcamento_consultivo",
+        "indicacao",
+        "landing_page"
+      ],
+      "venda_tipo": "consultiva: demo/portfólio → briefing → proposta → 50% de entrada + 50% na entrega aprovada (regra de avulso acima de R$ 1.000).",
+      "ofertas": [
+        {
+          "id": "site-premium",
+          "nome": "Site premium (1 página ou multipágina)",
+          "o_que_e": "Site/landing com acabamento cinematográfico, aprovado antes de publicar.",
+          "preco": {
+            "valor": "R$ 1.500–4.000 (landing)",
+            "status": "referencia_freela",
+            "nota": "Referência do Almir. Mercado: landing R$ 399–8.000, mediana R$ 1.178,50 (Dardo, 17/10/2026) [C]. Valor final sob consulta: decisão do Almir."
+          },
+          "como_paga": "50% entrada + 50% na entrega"
+        },
+        {
+          "id": "site-manutencao",
+          "nome": "Manutenção mensal do site",
+          "o_que_e": "Hospedagem, ajustes pequenos e atualização.",
+          "preco": {
+            "valor": "a definir",
+            "status": "decisao_almir",
+            "nota": "Sem escopo padrão nem preço no painel. Mercado: 15–25%/ano do projeto [C]."
+          },
+          "como_paga": "mensal"
+        }
+      ],
+      "icps": [
+        {
+          "id": "sitecin-arquitetura",
+          "nome": "Escritórios de arquitetura e interiores",
+          "quem_decide": "Sócio.",
+          "dor": "Portfólio em PDF e Instagram; site de modelo.",
+          "gatilho": "Fim de projeto grande; troca de posicionamento.",
+          "objecao_principal": "'Meu portfólio já está no Instagram'.",
+          "canal_principal": "Direct com demo do nicho",
+          "angulo_de_copy": "Seu portfólio com a cara de quem projeta.",
+          "evidencia": "Sem cliente nosso. CAU/BR [A]. Ticket do nicho: sem dado.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 1,
+          "universo_fonte": "39.820 PJs (CAU/BR)"
+        },
+        {
+          "id": "sitecin-pousadas",
+          "nome": "Pousadas e chalés (reserva direta)",
+          "quem_decide": "Dono-operador.",
+          "dor": "Reserva cai em OTA e paga comissão; 64,5% das reservas diretas já vêm de balcão, telefone, WhatsApp e site [B].",
+          "gatilho": "Alta temporada.",
+          "objecao_principal": "'A OTA me traz hóspede'.",
+          "canal_principal": "Direct + demo de pousada",
+          "angulo_de_copy": "Reserva direta pelo WhatsApp, sem comissão.",
+          "evidencia": "Pousada Flor de São Roque (SiteBolt, entregue em maio; valor a confirmar). Site de pousada One Page ~R$ 2.300 [C]. Tráfego para pousada foi rebaixado (hotelaria não vingou), site é outra conta.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "279.634 empresas em meios de hospedagem; PR 3.578, SC 3.530 [A]"
+        },
+        {
+          "id": "sitecin-planejados",
+          "nome": "Marcenaria e móveis planejados premium",
+          "quem_decide": "Dono.",
+          "dor": "Peça de alto ticket vendida por foto solta.",
+          "gatilho": "Lançamento de linha; feira.",
+          "objecao_principal": "'Já tenho Instagram'.",
+          "canal_principal": "Parceria com arquiteto + Direct",
+          "angulo_de_copy": "A obra como vitrine em movimento.",
+          "evidencia": "Softy Móveis (cliente) teve site com simulador por IA local; nada publicado em 17/11. IEMI [B].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "sitecin-piscinas",
+          "nome": "Construção de piscinas (linha premium)",
+          "quem_decide": "Dono.",
+          "dor": "Ticket premium R$ 60–80 mil [B] vendido por catálogo.",
+          "gatilho": "Pré-temporada.",
+          "objecao_principal": "'Meu cliente fecha pela indicação'.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Projeto de piscina que se vende pelo site.",
+          "evidencia": "ANAPP [A]; sem cliente.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "sitecin-escritorios",
+          "nome": "Advocacia e escritórios premium",
+          "quem_decide": "Sócio.",
+          "dor": "Site genérico; 'parecer empresa'.",
+          "gatilho": "Abertura de sócio; troca de marca.",
+          "objecao_principal": "Regra de publicidade; 'não quero aparecer'.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Site à altura do escritório, no tom de escritório.",
+          "evidencia": "Thainá Rosa e Acerbi (site SPC) estão em /sites. Verificar autorização de uso antes de citar.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Portfólio real em /sites",
+          "papel": "Prova. Citar só com autorização do cliente."
+        },
+        {
+          "canal": "Direct com demo por nicho",
+          "papel": "Aquisição."
+        },
+        {
+          "canal": "Cross-sell do Pulso/Ritmo",
+          "papel": "Ritmo já inclui 1 landing por trimestre."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de 15 s com screen recording do scroll do site",
+          "angulo": "Abertura cinematográfica + clique no WhatsApp"
+        },
+        {
+          "formato": "Antes/depois (site de modelo vs. premium)",
+          "angulo": "Só com site real e autorizado"
+        }
+      ],
+      "esteira": {
+        "entrada": "SiteBolt (R$ 997) para quem não está pronto.",
+        "core": "Site premium sob proposta.",
+        "upsell": [
+          "Manutenção mensal",
+          "Pulso/Ritmo (tráfego para o site)",
+          "E-mail profissional",
+          "Google Meu Negócio"
+        ],
+        "downsell": [
+          "SiteBolt (1 página)"
+        ],
+        "recorrencia": "Manutenção mensal (a definir).",
+        "etapas": [
+          "Direct com demo",
+          "Briefing",
+          "Proposta",
+          "Entrada 50%",
+          "Aprovação",
+          "Entrega 50%",
+          "Manutenção"
+        ]
+      },
+      "copy_base": {
+        "headline": "Um site que leva o cliente ao seu WhatsApp, com a cara do seu negócio.",
+        "subheadline": "Feito sob medida, aprovado por você antes de ir ao ar.",
+        "bullets": [
+          "Abertura de tela cheia e movimento",
+          "Botão de WhatsApp em todas as seções",
+          "Você aprova antes de publicar"
+        ],
+        "cta": "Quero ver uma demo do meu nicho",
+        "abertura_direct": "Oi, [nome]. Montei uma prévia de como o site da [empresa] poderia ser. Posso te mostrar?",
+        "objecao_principal": {
+          "objecao": "Meu site atual funciona.",
+          "resposta": "Pode funcionar. A prévia é para você comparar com o que o cliente vê hoje."
+        },
+        "nao_dizer": [
+          "posição no Google",
+          "aumento de vendas"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Prévia enviada → resposta → proposta, por ICP.",
+        "metrica_secundaria": "Ticket médio fechado.",
+        "regra_de_decisao": "Montar 1 demo por ICP antes de abordar; 20 abordagens por ICP (regra da ficha SiteBolt).",
+        "observacao": "Sem demos prontas por nicho (quantas existem: não verificado).",
+        "primeiros": [
+          "sitecin-arquitetura",
+          "sitecin-pousadas"
+        ],
+        "porque_primeiros": "Pousada tem site entregue real (Flor de São Roque) e arquitetura vende pelo visual."
+      },
+      "decisoes_almir": [
+        "Preço público do site premium (faixa) ou seguir 'sob consulta'?",
+        "Manutenção mensal: escopo e valor.",
+        "Quais sites do portfólio podem ser citados."
+      ],
+      "fontes": [
+        "produtos-aceleriq/sitebolt/ficha.md",
+        "produtos-aceleriq/vitrine.md",
+        "nichos-2027.md §3 e §4.1",
+        "memória do perfil (04/12)"
+      ]
+    },
+    {
+      "id": "sitebolt",
+      "nome": "SiteBolt (Site Aceleriq de 1 página)",
+      "grupo": "Sites e sistemas",
+      "slug_painel": "sitebolt",
+      "status_produto": "Vendendo (R$ 4.444 na marca SiteBolt no painel; período e nº de vendas não verificados). Página no ar com CTA para WhatsApp; sem checkout.",
+      "resumo": "Site de 1 página com WhatsApp e mapa, entregue em 48 h, com aprovação antes de ir ao ar.",
+      "como_vendido": [
+        "resposta_direta",
+        "landing_page",
+        "checkout_kiwify",
+        "whatsapp",
+        "direct_instagram"
+      ],
+      "venda_tipo": "autosserviço (checkout Kiwify, link ainda pendente) ou WhatsApp enquanto não houver link.",
+      "ofertas": [
+        {
+          "id": "sitebolt-1pagina",
+          "nome": "Site de 1 página em 48 h",
+          "o_que_e": "Site com WhatsApp e mapa, 1 ajuste simples incluso.",
+          "preco": {
+            "valor": "R$ 997 avulso à vista",
+            "status": "definido",
+            "nota": "Preço público decidido pelo Almir em 07/12, 15h03 (a definição de 01/12 já usava R$ 997). A página ainda pode mostrar 'sob consulta' até a Vitrine atualizar. A isca de R$ 497 por nicho (nota de 03/11, não verificada) continua em aberto."
+          },
+          "como_paga": "à vista no checkout"
+        }
+      ],
+      "icps": [
+        {
+          "id": "sitebolt-confeitaria",
+          "nome": "Confeitaria e gastronomia caseira",
+          "quem_decide": "Dona-operadora.",
+          "dor": "Pedido pelo WhatsApp e some; parece amador sem site.",
+          "gatilho": "Páscoa, Natal e datas de encomenda.",
+          "objecao_principal": "'Meu Instagram resolve'.",
+          "canal_principal": "Anúncio de resposta direta com demo de confeitaria",
+          "angulo_de_copy": "Seu cardápio e pedido num link só.",
+          "evidencia": "A página SiteBolt já mostra exemplo de Confeitaria. Sem número de vendas por nicho.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "sitebolt-reparos",
+          "nome": "Eletricista, reparos e serviços de casa",
+          "quem_decide": "Autônomo.",
+          "dor": "Cliente pergunta preço e some.",
+          "gatilho": "Alta de chamados; troca de cartão de visita.",
+          "objecao_principal": "'Só vendo por indicação'.",
+          "canal_principal": "Direct + demo",
+          "angulo_de_copy": "Cartão de visita que responde no WhatsApp.",
+          "evidencia": "Exemplo 'Reparos' na página SiteBolt.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "sitebolt-beleza",
+          "nome": "Salão, manicure e beleza autônoma",
+          "quem_decide": "Autônoma.",
+          "dor": "Agenda por mensagem; perfil sem site.",
+          "gatilho": "Abertura de espaço próprio.",
+          "objecao_principal": "'Já tenho link na bio'.",
+          "canal_principal": "Direct + demo de salão",
+          "angulo_de_copy": "Agenda e endereço num lugar só.",
+          "evidencia": "Exemplo 'Salão' na página.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "sitebolt-profissionais",
+          "nome": "Fotógrafo, personal e consultor",
+          "quem_decide": "Autônomo.",
+          "dor": "Portfólio espalhado.",
+          "gatilho": "Lançamento de serviço.",
+          "objecao_principal": "'Meu Instagram é o portfólio'.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Portfólio e contato num endereço.",
+          "evidencia": "ICP da ficha SiteBolt.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "sitebolt-dedetizadoras",
+          "nome": "Microempresas de serviço local (dedetização, limpeza, chaveiro)",
+          "quem_decide": "Dono.",
+          "dor": "Procurado no Google sem site.",
+          "gatilho": "Alta temporada.",
+          "objecao_principal": "'Já tenho perfil no Google'.",
+          "canal_principal": "Raio-X em lote + Direct",
+          "angulo_de_copy": "Site simples ligado ao perfil do Google.",
+          "evidencia": "Dedetizadoras estão na lista de nichos 2027 para sites [C].",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "aceleriq.com/sitebolt e /sites",
+          "papel": "LP e prova.",
+          "observacao": "Preço público: R$ 997 (07/12). A página ainda pode mostrar 'sob consulta' até ser atualizada."
+        },
+        {
+          "canal": "Direct com demo por nicho",
+          "papel": "Aquisição (20 abordagens por nicho, ficha)."
+        },
+        {
+          "canal": "Instagram bio: Comece hoje",
+          "papel": "Entrada de autosserviço.",
+          "observacao": "Bio v4.3 é proposta, não publicada."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de 15 s: site criado em 48 h (screen recording)",
+          "angulo": "Mostra o prazo e o botão de WhatsApp"
+        },
+        {
+          "formato": "Imagem única com demo de cada nicho",
+          "angulo": "Um criativo por nicho"
+        }
+      ],
+      "esteira": {
+        "entrada": "SiteBolt R$ 997.",
+        "core": "SiteBolt R$ 997.",
+        "upsell": [
+          "E-mail profissional (R$ 39,90/mês + R$ 597 migração)",
+          "Google Meu Negócio",
+          "Atrai e Cliente de Volta",
+          "Start/Pulso (tráfego para o site)"
+        ],
+        "downsell": [
+          "Isca de R$ 497 por nicho com demo pronta (hipótese da ficha, não aprovada)"
+        ],
+        "recorrencia": "Manutenção mensal (a definir).",
+        "etapas": [
+          "Anúncio/Direct",
+          "Demo do nicho",
+          "Checkout",
+          "Briefing curto",
+          "Prévia",
+          "Aprovação",
+          "Publicação"
+        ]
+      },
+      "copy_base": {
+        "headline": "Seu site no ar em 48 horas, com WhatsApp e mapa.",
+        "subheadline": "Você aprova antes de publicar. 1 ajuste simples incluso.",
+        "bullets": [
+          "Pronto em 48 h",
+          "Botão de WhatsApp",
+          "Você aprova antes de ir ao ar"
+        ],
+        "cta": "Quero meu site",
+        "abertura_direct": "Oi, [nome]. Fiz uma prévia de site para [tipo de negócio]. Quer ver como ficaria o da [empresa]?",
+        "objecao_principal": {
+          "objecao": "Já tenho Instagram.",
+          "resposta": "O Instagram continua. O site responde quando a pessoa procura no Google e quer o endereço e o WhatsApp."
+        },
+        "nao_dizer": [
+          "'primeiro no Google'",
+          "aumento de clientes"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Checkouts concluídos por nicho.",
+        "metrica_secundaria": "Demo enviada → resposta.",
+        "regra_de_decisao": "1 nicho por vez, demo pronta, 20 abordagens; trocar de nicho se não houver resposta (limites a definir com o Almir).",
+        "observacao": "Meta antiga de 3 vendas por semana: sem evidência de atingimento.",
+        "primeiros": [
+          "sitebolt-confeitaria",
+          "sitebolt-reparos"
+        ],
+        "porque_primeiros": "Já existem exemplos no ar na própria página."
+      },
+      "decisoes_almir": [
+        "Link de checkout Kiwify do Site (pedido pela Infra em 01/12).",
+        "Isca de R$ 497 por nicho: aprova?"
+      ],
+      "fontes": [
+        "produtos-aceleriq/sitebolt/ficha.md",
+        "definicao-final-2027.md §2",
+        "funil-2027/FUNIL-PRODUTOS.md"
+      ]
+    },
+    {
+      "id": "sistemas-web",
+      "nome": "Sistemas web",
+      "grupo": "Sites e sistemas",
+      "slug_painel": "sistemas",
+      "status_produto": "Vendável sob proposta. Entregues: sorteios Vip DK, site/blog Acerbi, PDV Armazém da Saúde, automação GS Gesso.",
+      "resumo": "Sistema sob medida com escopo, prazo e preço fechados; o sistema é do cliente.",
+      "como_vendido": [
+        "whatsapp",
+        "orcamento_consultivo",
+        "indicacao",
+        "direct_instagram"
+      ],
+      "venda_tipo": "consultiva: diagnóstico de 1 processo → escopo → proposta → 50% entrada + 50% entrega.",
+      "ofertas": [
+        {
+          "id": "sistema-projeto",
+          "nome": "Sistema web sob medida",
+          "o_que_e": "Projeto de sistema para o processo real do cliente.",
+          "preco": {
+            "valor": "a partir de R$ 4.900",
+            "status": "definido",
+            "nota": "Decisão do Almir em 07/12, 15h03 (antes havia conflito com a referência de freela de R$ 8.000–25.000). Histórico do painel: R$ 4.900, 3.200, 900. Mercado: R$ 25–80 mil [C]."
+          },
+          "como_paga": "50% entrada + 50% entrega"
+        },
+        {
+          "id": "sistema-mensal",
+          "nome": "Sistema como serviço mensal",
+          "o_que_e": "Mesmo sistema operado e mantido pela Aceleriq.",
+          "preco": {
+            "valor": "R$ 2.000–5.000/mês",
+            "status": "referencia_freela",
+            "nota": "Faixa do Almir; mercado de manutenção R$ 2,5–12 mil/mês [C]."
+          },
+          "como_paga": "mensal"
+        }
+      ],
+      "icps": [
+        {
+          "id": "sistemas-associacoes",
+          "nome": "Associações comerciais e CDLs",
+          "quem_decide": "Gerente executivo/diretoria.",
+          "dor": "Gestão de associados, cobrança e carteirinha em planilha.",
+          "gatilho": "Mandato novo; renovação de sistema.",
+          "objecao_principal": "Aprovação colegiada e verba.",
+          "canal_principal": "Indicação (Acerbi) + WhatsApp",
+          "angulo_de_copy": "O cadastro e a cobrança de associados em um painel.",
+          "evidencia": "Acerbi (R$ 850 + projeto R$ 650; site/blog SPC). CACB ~2.300 associações [A]. Sistemas prontos existem (Associa Mais, Clube Control) [C]; preço não coletado.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "~2.300 associações (CACB)"
+        },
+        {
+          "id": "sistemas-climatizacao",
+          "nome": "Climatização e manutenção (OS, PMOC, contratos)",
+          "quem_decide": "Dono.",
+          "dor": "Ordem de serviço e PMOC no papel; PMOC obrigatório (Lei 13.589/2018 [A]).",
+          "gatilho": "Contrato novo de condomínio/comércio.",
+          "objecao_principal": "'Compro ERP pronto de R$ 300'.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Ordem de serviço, PMOC e contrato no mesmo lugar.",
+          "evidencia": "RD Ar foi cliente. Software PMOC R$ 0–300/mês e ERP R$ 600–5.000/mês [C].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "~112 mil empresas [C]"
+        },
+        {
+          "id": "sistemas-piscinas",
+          "nome": "Tratadores e lojas de piscina (rotas e dosagem)",
+          "quem_decide": "Dono de empresa de tratamento.",
+          "dor": "Rota e cobrança no WhatsApp.",
+          "gatilho": "Aumento de carteira.",
+          "objecao_principal": "Software pronto já existe [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Rota do dia, dosagem e cobrança.",
+          "evidencia": "ANAPP: 48,1 mil tratadores [A]. Preço de software não coletado.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 3,
+          "universo_fonte": "48,1 mil tratadores"
+        },
+        {
+          "id": "sistemas-criadores",
+          "nome": "Criadores e operações de campanha/sorteio",
+          "quem_decide": "Dono do perfil.",
+          "dor": "Plataforma que a ferramenta genérica não faz.",
+          "gatilho": "Lançamento de campanha.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Plataforma própria no lugar de planilha.",
+          "evidencia": "Vip DK: plataforma de sorteios (Almir: R$ 8.400 no total; painel R$ 4.900 em novembro + R$ 900). Não é case público.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "sistemas-comercio",
+          "nome": "Comércio de bairro com PDV e estoque",
+          "quem_decide": "Dono.",
+          "dor": "Controle em planilha.",
+          "gatilho": "Abertura de segunda loja.",
+          "objecao_principal": "Sistema pronto mais barato.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "PDV e estoque do jeito da loja.",
+          "evidencia": "Armazém da Saúde: plataforma R$ 2.694 (inativo).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Indicação de clientes atuais",
+          "papel": "Principal."
+        },
+        {
+          "canal": "WhatsApp comercial",
+          "papel": "Diagnóstico e proposta."
+        },
+        {
+          "canal": "Portfólio",
+          "papel": "Prova honesta, sem case inventado."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de bastidor: do processo no papel ao painel",
+          "angulo": "Mostrar o processo, não promessa"
+        },
+        {
+          "formato": "Carrossel de 1 caso por vez",
+          "angulo": "Só com autorização do cliente"
+        }
+      ],
+      "esteira": {
+        "entrada": "Diagnóstico de 1 processo (call curta).",
+        "core": "Sistema sob medida.",
+        "upsell": [
+          "Manutenção mensal",
+          "App (se houver demanda)",
+          "CRM e Expediente",
+          "Pulso"
+        ],
+        "downsell": [
+          "Automação n8n a partir de R$ 900",
+          "CRM Aceleriq R$ 49,90/acesso"
+        ],
+        "recorrencia": "Manutenção ou sistema mensal.",
+        "etapas": [
+          "Conversa",
+          "Mapa do processo",
+          "Escopo e prazo",
+          "Proposta",
+          "Entrada",
+          "Entrega",
+          "Manutenção"
+        ]
+      },
+      "copy_base": {
+        "headline": "Um sistema do tamanho do seu processo, com escopo, prazo e preço combinados antes.",
+        "subheadline": "Você fica com o sistema.",
+        "bullets": [
+          "Escopo fechado",
+          "Prazo e preço combinados",
+          "Painel simples para a equipe"
+        ],
+        "cta": "Quero conversar sobre meu processo",
+        "abertura_direct": "Oi, [nome]. Qual rotina da [empresa] ainda está em planilha ou no papel?",
+        "objecao_principal": {
+          "objecao": "Compro um sistema pronto, é mais barato.",
+          "resposta": "Se o pronto resolve, compre. Eu entro quando o processo não cabe nele."
+        },
+        "nao_dizer": [
+          "'ERP completo'",
+          "prazo sem escopo"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Conversas de diagnóstico por ICP.",
+        "metrica_secundaria": "Diagnóstico → proposta → fechamento.",
+        "regra_de_decisao": "Amostra pequena: 3 ICPs, abordagem por indicação e WhatsApp.",
+        "observacao": "Ciclo longo; poucos fechamentos por mês bastam para o ticket.",
+        "primeiros": [
+          "sistemas-associacoes",
+          "sistemas-criadores"
+        ],
+        "porque_primeiros": "Já houve projeto pago (Acerbi, Vip DK)."
+      },
+      "decisoes_almir": [
+        "Quais projetos podem virar caso público.",
+        "Faixa mensal de R$ 2.000–5.000/mês: confirma ou fica só o projeto a partir de R$ 4.900?"
+      ],
+      "fontes": [
+        "nichos-2027.md §2 e §3",
+        "definicao-final-2027.md",
+        "memória do perfil"
+      ]
+    },
+    {
+      "id": "aplicativos",
+      "nome": "Aplicativos",
+      "grupo": "Sites e sistemas",
+      "slug_painel": "apps",
+      "status_produto": "Sem projeto de cliente. aceleriq.com/sistemas lista 'app por proposta'. Já Limpo é app próprio, com sócia.",
+      "resumo": "App com a marca do cliente.",
+      "como_vendido": [
+        "whatsapp",
+        "orcamento_consultivo",
+        "indicacao"
+      ],
+      "venda_tipo": "consultiva, só depois de um sistema ou demo; não é produto de entrada.",
+      "ofertas": [
+        {
+          "id": "app-projeto",
+          "nome": "App sob medida",
+          "o_que_e": "App com a marca do cliente.",
+          "preco": {
+            "valor": "a partir de R$ 12.000",
+            "status": "referencia_freela",
+            "nota": "Mercado: R$ 20 mil a mais de R$ 800 mil; MVP R$ 20–60 mil [C]."
+          },
+          "como_paga": "50% entrada + 50% entrega"
+        }
+      ],
+      "icps": [
+        {
+          "id": "apps-associacoes",
+          "nome": "Associações e CDLs (carteirinha e clube de vantagens)",
+          "quem_decide": "Gerente.",
+          "dor": "Carteirinha em papel.",
+          "gatilho": "Campanha de associados.",
+          "objecao_principal": "Verba.",
+          "canal_principal": "Indicação (Acerbi)",
+          "angulo_de_copy": "Carteirinha e vantagens no celular do associado.",
+          "evidencia": "Hipótese de uso; sem dado de demanda.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "apps-imobiliarias",
+          "nome": "Imobiliárias (app do corretor e do imóvel)",
+          "quem_decide": "Sócio.",
+          "dor": "Lead de portal e visita sem um app da marca.",
+          "gatilho": "Lançamento de empreendimento.",
+          "objecao_principal": "Já usa o app do portal.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Imóvel e visita no app da imobiliária.",
+          "evidencia": "Hipótese de uso; Prix é cliente só de e-mail, sem pedido de app.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "apps-piscinas",
+          "nome": "Tratadores de piscina (app de rota)",
+          "quem_decide": "Dono.",
+          "dor": "Rota e checklist.",
+          "gatilho": "Aumento de carteira.",
+          "objecao_principal": "Software pronto [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Rota e checklist no celular do técnico.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "apps-lavanderias",
+          "nome": "Lavanderias autoatendimento e franquias (fidelidade)",
+          "quem_decide": "Franqueado.",
+          "dor": "Cliente que some entre visitas.",
+          "gatilho": "Abertura de unidade.",
+          "objecao_principal": "Cartão fidelidade pronto.",
+          "canal_principal": "Prospecção morna",
+          "angulo_de_copy": "Fidelidade e aviso de promoção.",
+          "evidencia": "Preserva Eco (franquia) é cliente; sem pedido de app.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "apps-criadores",
+          "nome": "Criadores com comunidade",
+          "quem_decide": "Dono do perfil.",
+          "dor": "Comunidade presa a rede social.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "App da comunidade com a marca.",
+          "evidencia": "Vip DK é cliente de sistema; sem pedido de app.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Upsell de sistema web",
+          "papel": "Principal."
+        },
+        {
+          "canal": "Portfólio",
+          "papel": "Prova só com número real."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Demo em vídeo de tela",
+          "angulo": "App rodando, sem promessa"
+        }
+      ],
+      "esteira": {
+        "entrada": "Sistema web ou demo.",
+        "core": "App.",
+        "upsell": [
+          "Manutenção e lojas (Apple/Google)",
+          "Expediente (atendimento)"
+        ],
+        "downsell": [
+          "PWA do sistema web"
+        ],
+        "recorrencia": "Manutenção.",
+        "etapas": [
+          "Sistema entregue",
+          "Demo de app",
+          "Proposta",
+          "Entrada",
+          "Entrega"
+        ]
+      },
+      "copy_base": {
+        "headline": "O app do seu negócio, com a sua marca.",
+        "subheadline": "Combinamos escopo, prazo e preço antes de começar.",
+        "bullets": [
+          "Marca própria",
+          "Escopo fechado",
+          "Publicação nas lojas"
+        ],
+        "cta": "Quero conversar",
+        "abertura_direct": "Oi, [nome]. Já pensou em ter a [empresa] no celular do cliente?",
+        "objecao_principal": {
+          "objecao": "App é caro.",
+          "resposta": "Pode começar como PWA do sistema e virar app quando fizer sentido."
+        },
+        "nao_dizer": [
+          "case sem fonte"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Pedidos de orçamento de app.",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Não testar com verba. Só medir pedido espontâneo em conversas de sistema.",
+        "observacao": "Nenhuma demanda comprovada; ICPs são hipótese.",
+        "primeiros": [
+          "apps-associacoes"
+        ],
+        "porque_primeiros": "Único com cliente de sistema no segmento (Acerbi)."
+      },
+      "decisoes_almir": [
+        "Vender app avulso ou só como segundo passo de sistema?"
+      ],
+      "fontes": [
+        "nichos-2027.md §3",
+        "jalimpo/ficha"
+      ]
+    },
+    {
+      "id": "automacao-sob-medida",
+      "nome": "Automação com IA sob medida (n8n)",
+      "grupo": "Automação e agentes",
+      "slug_painel": "automacao",
+      "status_produto": "Vendável sob proposta. Entregas: GS Gesso (WhatsApp→painel), bot Camilly (R$ 3.200), sorteios Vip DK.",
+      "resumo": "Automatiza o repetitivo (cobrança, orçamento, documentos, CRM) e mostra no painel.",
+      "como_vendido": [
+        "whatsapp",
+        "orcamento_consultivo",
+        "indicacao"
+      ],
+      "venda_tipo": "consultiva; avulso até R$ 1.000 à vista, acima disso 50% + 50%.",
+      "ofertas": [
+        {
+          "id": "automacao-n8n",
+          "nome": "Automação n8n por fluxo",
+          "o_que_e": "Um fluxo automatizado entre as ferramentas do cliente.",
+          "preco": {
+            "valor": "a partir de R$ 900",
+            "status": "definido",
+            "nota": "Definição final de 01/12. Histórico do painel: R$ 500–4.900; n8n sem tabela de mercado com fonte (a confirmar)."
+          },
+          "como_paga": "à vista até R$ 1.000; acima, 50% + 50%"
+        }
+      ],
+      "icps": [
+        {
+          "id": "auto-contabilidade",
+          "nome": "Escritórios de contabilidade",
+          "quem_decide": "Sócio.",
+          "dor": "Cobrança de documentos do cliente por WhatsApp.",
+          "gatilho": "Fechamento mensal.",
+          "objecao_principal": "'Já uso sistema contábil'.",
+          "canal_principal": "Indicação de SKC",
+          "angulo_de_copy": "Documento chegando sem ninguém cobrar toda semana.",
+          "evidencia": "SKC é cliente (social e tráfego). Dor de automação: hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 1,
+          "universo_fonte": "101.880 organizações [A]"
+        },
+        {
+          "id": "auto-imobiliarias",
+          "nome": "Imobiliárias: lead de portal e follow-up",
+          "quem_decide": "Sócio.",
+          "dor": "Lead de portal entra e ninguém anota o retorno.",
+          "gatilho": "Lançamento de empreendimento.",
+          "objecao_principal": "Já usa o CRM do portal.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Lead de portal registrado e com retorno marcado.",
+          "evidencia": "Prix é cliente (só e-mail); dor de automação é hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "auto-condominios",
+          "nome": "Administradoras de condomínios",
+          "quem_decide": "Gestor.",
+          "dor": "Atendimento e cobrança por WhatsApp.",
+          "gatilho": "Assembleia; inadimplência.",
+          "objecao_principal": "Sistema da administradora cobre.",
+          "canal_principal": "Prospecção morna",
+          "angulo_de_copy": "Chamado e cobrança sem digitação.",
+          "evidencia": "335.867 condomínios com CNPJ ativo (uCondo) [B]; 4.467 administradoras [C]. Dor e ticket: sem dado.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 3,
+          "universo_fonte": "4.467 administradoras [C]"
+        },
+        {
+          "id": "auto-climatizacao",
+          "nome": "Climatização: orçamento e OS",
+          "quem_decide": "Dono.",
+          "dor": "Orçamento por mensagem.",
+          "gatilho": "Início do verão.",
+          "objecao_principal": "Preço.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Orçamento e ordem de serviço saindo do WhatsApp.",
+          "evidencia": "RD Ar foi cliente; hipótese de dor.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "auto-infoprodutores",
+          "nome": "Criadores e infoprodutores: Kiwify → e-mail/entrega",
+          "quem_decide": "Dono do produto.",
+          "dor": "Compra aprovada e o cliente não recebe.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Plataforma já tem e-mail.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Compra aprovada e entrega no mesmo minuto.",
+          "evidencia": "Liga com o item 'e-mail automático pelo Kiwify' (indefinido).",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Indicação e clientes atuais",
+          "papel": "Principal."
+        },
+        {
+          "canal": "WhatsApp comercial",
+          "papel": "Conversa e diagnóstico."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de screen recording de um fluxo",
+          "angulo": "Do mensagem recebida ao registro no painel"
+        }
+      ],
+      "esteira": {
+        "entrada": "Diagnóstico de 1 fluxo.",
+        "core": "Automação a partir de R$ 900.",
+        "upsell": [
+          "Expediente Atende/Operação",
+          "CRM",
+          "Sistema web"
+        ],
+        "downsell": [
+          "Fluxo único e simples"
+        ],
+        "recorrencia": "Manutenção do fluxo (a definir).",
+        "etapas": [
+          "Conversa",
+          "Fluxo desenhado",
+          "Proposta",
+          "Pagamento",
+          "Implantação",
+          "Revisão"
+        ]
+      },
+      "copy_base": {
+        "headline": "Aquilo que você repete todo dia, rodando sozinho.",
+        "subheadline": "Fluxo desenhado para a sua rotina e visível no painel.",
+        "bullets": [
+          "Cobrança",
+          "Orçamento",
+          "Registro no CRM"
+        ],
+        "cta": "Quero automatizar um processo",
+        "abertura_direct": "Oi, [nome]. Qual tarefa a equipe da [empresa] repete todo dia por mensagem?",
+        "objecao_principal": {
+          "objecao": "Vai irritar meu cliente.",
+          "resposta": "O fluxo só manda o que você aprovar e passa para uma pessoa quando sai da regra."
+        },
+        "nao_dizer": [
+          "'IA faz tudo'",
+          "substitui pessoas"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Conversas de diagnóstico por ICP.",
+        "metrica_secundaria": "Fechamento.",
+        "regra_de_decisao": "Indicação primeiro; sem verba.",
+        "observacao": "Quase todas as dores de ICP são hipótese.",
+        "primeiros": [
+          "auto-contabilidade",
+          "auto-climatizacao"
+        ],
+        "porque_primeiros": "Têm relação existente (SKC, RD Ar)."
+      },
+      "decisoes_almir": [
+        "Tabela de automação além do 'a partir de R$ 900'.",
+        "Manutenção mensal de fluxo: vender?"
+      ],
+      "fontes": [
+        "definicao-final-2027.md",
+        "nichos-2027.md §2"
+      ]
+    },
+    {
+      "id": "agentes-ia-expediente",
+      "nome": "Agentes de IA para a empresa do cliente (Expediente)",
+      "grupo": "Automação e agentes",
+      "slug_painel": "expediente",
+      "status_produto": "Definido em 01/12 e ainda sem cliente externo. Case 0 é o atendimento da própria Aceleriq (status no ar: a confirmar).",
+      "resumo": "Assistente virtual que atende no WhatsApp e no Instagram, orça com base de conhecimento, cobra e atualiza o CRM, e passa para uma pessoa quando sai da regra.",
+      "como_vendido": [
+        "whatsapp",
+        "direct_instagram",
+        "trafego_pago",
+        "orcamento_consultivo"
+      ],
+      "venda_tipo": "consultiva (demo no WhatsApp da Aceleriq) → mensal pré-pago.",
+      "ofertas": [
+        {
+          "id": "expediente-atende",
+          "nome": "Expediente Atende",
+          "o_que_e": "1 agente: atendimento WhatsApp e Instagram, orçamento com base de conhecimento, registro no CRM.",
+          "preco": {
+            "valor": "R$ 997/mês",
+            "status": "definido",
+            "nota": "Aprovado 01/12; pré-pago, sem implantação; VPS e IA inclusos até a franquia. Sem garantia (decisão do Almir, 07/12, 15h03)."
+          },
+          "como_paga": "mensal pré-pago"
+        },
+        {
+          "id": "expediente-operacao",
+          "nome": "Expediente Operação",
+          "o_que_e": "3 agentes com memória compartilhada: atende, cobra e executa tarefas repetidas.",
+          "preco": {
+            "valor": "R$ 1.997,60/mês",
+            "status": "definido",
+            "nota": "Aprovado 01/12."
+          },
+          "como_paga": "mensal pré-pago"
+        },
+        {
+          "id": "expediente-sob-medida",
+          "nome": "Expediente Sob Medida",
+          "o_que_e": "Mapeamento da operação e agentes por área.",
+          "preco": {
+            "valor": "a partir de R$ 6.000 + a partir de R$ 2.997/mês",
+            "status": "definido",
+            "nota": "Aprovado 01/12; 50% entrada + 50% entrega."
+          },
+          "como_paga": "50/50 + mensal"
+        }
+      ],
+      "icps": [
+        {
+          "id": "expediente-associacoes",
+          "nome": "Associações comerciais e CDLs",
+          "quem_decide": "Gerente executivo ou diretoria.",
+          "dor": "Atendimento a associado e cobrança fora do horário.",
+          "gatilho": "Evento, campanha de associados.",
+          "objecao_principal": "Aprovação colegiada.",
+          "canal_principal": "Indicação (Acerbi) + demo",
+          "angulo_de_copy": "Associado atendido fora do expediente, com registro.",
+          "evidencia": "Acerbi é cliente (social, site); dor de atendimento é hipótese. Consórcio saiu da prospecção (exclusividade, 07/12).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "expediente-condominios",
+          "nome": "Administradoras de condomínios",
+          "quem_decide": "Gestor.",
+          "dor": "Chamado e cobrança por WhatsApp.",
+          "gatilho": "Assembleia.",
+          "objecao_principal": "'Já tem sistema'.",
+          "canal_principal": "Prospecção morna",
+          "angulo_de_copy": "Chamado respondido e registrado.",
+          "evidencia": "335.867 condomínios [B]; dor e ticket sem dado.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "expediente-climatizacao",
+          "nome": "Climatização e manutenção",
+          "quem_decide": "Dono.",
+          "dor": "Orçamento e agendamento fora do horário.",
+          "gatilho": "Verão.",
+          "objecao_principal": "Preço.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Orçamento recebido às 21h já com data.",
+          "evidencia": "RD Ar foi cliente; hipótese de dor. 112 mil empresas [C].",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "expediente-contabilidade",
+          "nome": "Contabilidade",
+          "quem_decide": "Sócio.",
+          "dor": "Dúvida de cliente e cobrança de documento.",
+          "gatilho": "Fechamento mensal.",
+          "objecao_principal": "'Atendimento é a nossa marca'.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Dúvida simples respondida e documento cobrado.",
+          "evidencia": "SKC cliente; dor hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "expediente-imobiliarias",
+          "nome": "Imobiliárias e corretores",
+          "quem_decide": "Sócio.",
+          "dor": "Lead de portal sem resposta.",
+          "gatilho": "Lançamento de empreendimento.",
+          "objecao_principal": "Já usa CRM de portal.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Lead de portal respondido na hora e qualificado.",
+          "evidencia": "Prix imobiliária é cliente (só e-mail); hipótese de dor.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Demo no WhatsApp da própria Aceleriq (Case 0)",
+          "papel": "Prova viva: responde quem chama pelo anúncio.",
+          "observacao": "A confirmar se está ligada."
+        },
+        {
+          "canal": "Anúncio de mensagem (R$ 400 de verba compartilhada com agência)",
+          "papel": "Aquisição."
+        },
+        {
+          "canal": "Indicação da carteira",
+          "papel": "Piloto com cliente atual."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel: conversa real de demo (screen recording)",
+          "angulo": "Atende às 22h, passa para uma pessoa quando sai da regra"
+        },
+        {
+          "formato": "Carrossel",
+          "angulo": "O que o assistente faz e o que ele não faz"
+        }
+      ],
+      "esteira": {
+        "entrada": "Demo no WhatsApp.",
+        "core": "Expediente Atende (R$ 997).",
+        "upsell": [
+          "Operação (R$ 1.997,60)",
+          "Sob Medida",
+          "Pulso (tráfego alimenta o agente)"
+        ],
+        "downsell": [
+          "Automação n8n (a partir de R$ 900)",
+          "CRM R$ 49,90/acesso"
+        ],
+        "recorrencia": "Mensal pré-pago; desliga no fim do mês pago se cancelar.",
+        "etapas": [
+          "Anúncio/Direct",
+          "Demo",
+          "Proposta",
+          "1ª mensalidade",
+          "Agente no ar em 7 dias",
+          "Revisão semanal no 1º mês"
+        ]
+      },
+      "copy_base": {
+        "headline": "Quem chama fora do horário também é atendido.",
+        "subheadline": "Um assistente virtual no WhatsApp e no Instagram, que passa para uma pessoa quando precisa.",
+        "bullets": [
+          "Atende, orça e registra no CRM",
+          "Avisa que é assistente virtual",
+          "Uma pessoa assume quando sai da regra"
+        ],
+        "cta": "Quero ver a demonstração",
+        "abertura_direct": "Oi, [nome]. Quer testar como seria o atendimento da [empresa] às 22h? Te mando uma demonstração.",
+        "objecao_principal": {
+          "objecao": "Cliente não gosta de robô.",
+          "resposta": "Ele se identifica como assistente virtual e passa para uma pessoa quando precisa; a maioria quer essa opção."
+        },
+        "nao_dizer": [
+          "'a Aceleriq é feita por IA'",
+          "'substitui sua equipe'",
+          "garantia de meta"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Demos feitas e propostas por ICP.",
+        "metrica_secundaria": "Tempo de 1ª resposta do agente.",
+        "regra_de_decisao": "Um piloto de prospecção antes de verba, com climatização ou contabilidade. O piloto com a HS, se rodar, é só com o cliente atual e fica fora da prospecção.",
+        "observacao": "Mercado: Squadlab R$ 997 por agente; Meta a partir de R$ 59/mês só atendimento; Flow Makers R$ 8–25 mil + R$ 500–1.400/mês [C].",
+        "primeiros": [
+          "expediente-climatizacao",
+          "expediente-contabilidade"
+        ],
+        "porque_primeiros": "Climatização e contabilidade têm relação existente (RD Ar, SKC). Consórcio saiu da prospecção por exclusividade com cliente atual (07/12)."
+      },
+      "notas": [
+        "Piloto do Expediente com a HS Consórcios (cliente atual, com exclusividade no nicho): proposta já desenhada (30 dias, R$ 497/mês). Fica fora da prospecção. Rodar ou não é decisão sobre o cliente atual, não sobre o ICP de consórcio."
+      ],
+      "decisoes_almir": [
+        "Rodar o piloto do Expediente com a HS (cliente atual, fora da prospecção)?",
+        "Preço público e se 'Expediente' é o nome final."
+      ],
+      "fontes": [
+        "definicao-final-2027.md §2 Linha 2",
+        "memória de 01/12",
+        "ofertas-posicionamento-v2.md §2.2"
+      ]
+    },
+    {
+      "id": "video-com-ia",
+      "nome": "Vídeo com IA",
+      "grupo": "Criação",
+      "slug_painel": "video",
+      "status_produto": "Existe na produção (Reels com clone, motion, edição), mas sem oferta, preço ou ICP definidos nos arquivos.",
+      "resumo": "Vídeo curto para Reels e anúncio, produzido com apoio de IA e edição por pessoas.",
+      "como_vendido": [
+        "whatsapp",
+        "direct_instagram",
+        "orcamento_consultivo"
+      ],
+      "venda_tipo": "por proposta.",
+      "ofertas": [
+        {
+          "id": "video-pacote",
+          "nome": "Pacote de vídeos curtos",
+          "o_que_e": "Reels e vídeos de anúncio sob briefing.",
+          "preco": {
+            "valor": "a definir",
+            "status": "decisao_almir",
+            "nota": "'Vídeo por proposta' em 01/12; sem valor."
+          },
+          "como_paga": "a definir"
+        }
+      ],
+      "icps": [
+        {
+          "id": "video-imobiliarias",
+          "nome": "Imobiliárias e corretores",
+          "quem_decide": "Sócio.",
+          "dor": "Vídeo de imóvel caro e lento.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Qualidade percebida.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Vídeo de cada imóvel sem diária de gravação.",
+          "evidencia": "Hipótese; Prix é cliente só de e-mail.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "video-arquitetura",
+          "nome": "Arquitetura e interiores",
+          "quem_decide": "Sócio.",
+          "dor": "Render parado.",
+          "gatilho": "Entrega de projeto.",
+          "objecao_principal": "Controle estético.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Projeto em movimento.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "video-escritorios",
+          "nome": "Escritórios que 'não querem aparecer'",
+          "quem_decide": "Sócio.",
+          "dor": "Autoridade em vídeo sem gravar.",
+          "gatilho": "Conteúdo de pauta.",
+          "objecao_principal": "Regra do setor.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Conteúdo em vídeo sem o sócio na frente da câmera.",
+          "evidencia": "A objeção 'não quero aparecer' consta em propostas-valor-icp §3.4; ligação com vídeo é hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "video-lojas",
+          "nome": "Lojas e e-commerce pequeno",
+          "quem_decide": "Dono.",
+          "dor": "Anúncio em vídeo caro.",
+          "gatilho": "Datas de promoção.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Vários anúncios em vídeo por mês.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "video-criadores",
+          "nome": "Criadores e infoprodutores",
+          "quem_decide": "Dono.",
+          "dor": "Volume de vídeo.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Rótulo de conteúdo sintético.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Cortes e variações do vídeo-base.",
+          "evidencia": "Vip DK e Vivideo na carteira; sem pedido.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Demo em Reel da própria Aceleriq",
+          "papel": "Prova."
+        },
+        {
+          "canal": "Cross-sell do Pulso/Ritmo",
+          "papel": "Reels já entram no plano."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel antes/depois de edição",
+          "angulo": "Mesmo vídeo-base, 3 cortes"
+        }
+      ],
+      "esteira": {
+        "entrada": "Vídeo piloto.",
+        "core": "Pacote de vídeos.",
+        "upsell": [
+          "Pulso",
+          "Social media"
+        ],
+        "downsell": [
+          "1 vídeo avulso"
+        ],
+        "recorrencia": "Mensal (a definir).",
+        "etapas": [
+          "Briefing",
+          "Piloto",
+          "Aprovação",
+          "Pacote"
+        ]
+      },
+      "copy_base": {
+        "headline": "Vídeos curtos no ritmo que o seu negócio precisa.",
+        "subheadline": "Roteiro, edição e entrega, com a sua aprovação.",
+        "bullets": [
+          "Roteiro e edição",
+          "Cortes para Reels e anúncio",
+          "Aprovação antes de publicar"
+        ],
+        "cta": "Quero um vídeo piloto",
+        "abertura_direct": "Oi, [nome]. Posso te mandar um vídeo de exemplo no estilo da [empresa]?",
+        "objecao_principal": {
+          "objecao": "Vai parecer artificial.",
+          "resposta": "Você aprova antes. Se parecer artificial, refazemos."
+        },
+        "nao_dizer": [
+          "'feito por IA' como promessa",
+          "preço no orgânico"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Piloto pedido por ICP.",
+        "metrica_secundaria": "Piloto → pacote.",
+        "regra_de_decisao": "Só depois de existir oferta e preço.",
+        "observacao": "Conferir regra de rotulagem de conteúdo sintético da Meta e do cliente.",
+        "primeiros": [
+          "video-escritorios"
+        ],
+        "porque_primeiros": "A objeção está documentada; o resto é hipótese."
+      },
+      "decisoes_almir": [
+        "Existe oferta de vídeo avulsa? Preço e nome público (com ou sem 'IA')."
+      ],
+      "fontes": [
+        "organograma",
+        "definicao-final-2027.md §6"
+      ]
+    },
+    {
+      "id": "aceleriq-os",
+      "nome": "Aceleriq OS (painel do cliente)",
+      "grupo": "Produtos próprios",
+      "slug_painel": "os",
+      "status_produto": "Vendendo só embutido em Pulso/Ritmo. Avulso: não existe (esforço G).",
+      "resumo": "Painel com aprovações, agenda, arquivos e custo por conversa num lugar só.",
+      "como_vendido": [
+        "embutido"
+      ],
+      "venda_tipo": "argumento de venda dos planos; sem venda avulsa.",
+      "ofertas": [
+        {
+          "id": "os-embutido",
+          "nome": "Painel incluso nos planos",
+          "o_que_e": "Área de comando do cliente.",
+          "preco": {
+            "valor": "incluso no Pulso/Ritmo/Potência",
+            "status": "incluso",
+            "nota": "Sem garantia (decisão do Almir, 07/12, 15h03). A menção de 30 dias da ficha e do site antigo não entra em oferta, LP nem proposta."
+          }
+        },
+        {
+          "id": "os-licenca",
+          "nome": "Licença para outras agências",
+          "o_que_e": "Painel multi-agência.",
+          "preco": {
+            "valor": "a definir",
+            "status": "decisao_almir",
+            "nota": "Hipótese não testada. Esforço G (multi-tenant, suporte, termos)."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "os-freelancers-social",
+          "nome": "Freelancers de social media",
+          "quem_decide": "Autônomo.",
+          "dor": "58,7% cobram até R$ 1.499 por 12 posts e só 19,6% acompanham leads (mLabs 2026) [C].",
+          "gatilho": "Cliente pede relatório.",
+          "objecao_principal": "'Uso mLabs'.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Aprovação e relatório num painel só.",
+          "evidencia": "Fonte mLabs; sem conversa nossa.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "os-gestores-trafego",
+          "nome": "Gestores de tráfego autônomos",
+          "quem_decide": "Autônomo.",
+          "dor": "42% citam demonstrar impacto real como maior dificuldade (Reportei, amostra não publicada) [C].",
+          "gatilho": "Cliente cancela por 'não vê valor'.",
+          "objecao_principal": "'Uso Reportei'.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Custo por conversa visível ao cliente.",
+          "evidencia": "Fonte Reportei.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "os-agencias-pequenas",
+          "nome": "Agências pequenas",
+          "quem_decide": "Sócio.",
+          "dor": "Cliente 'não percebe valor' é o churn nº 1 (16%, RD Agências 2026) [C].",
+          "gatilho": "Churn.",
+          "objecao_principal": "Quer a própria marca.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Transparência para o cliente final.",
+          "evidencia": "Fonte RD.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "os-consultores",
+          "nome": "Consultores de marketing",
+          "quem_decide": "Autônomo.",
+          "dor": "Entregáveis espalhados.",
+          "gatilho": "Cliente novo.",
+          "objecao_principal": "Já usa Notion.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Entrega organizada.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "os-produtoras",
+          "nome": "Produtoras de conteúdo",
+          "quem_decide": "Sócio.",
+          "dor": "Aprovação em WhatsApp.",
+          "gatilho": "Projeto grande.",
+          "objecao_principal": "Já usa Frame.io.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Aprovação rastreada.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Print do painel em anúncio do Pulso",
+          "papel": "Prova."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de tela do painel",
+          "angulo": "Aprovação em 1 clique"
+        }
+      ],
+      "esteira": {
+        "entrada": "—",
+        "core": "Embutido no plano.",
+        "upsell": [
+          "Ritmo",
+          "Potência"
+        ],
+        "downsell": [],
+        "recorrencia": "Junto do plano.",
+        "etapas": [
+          "Onboarding no painel"
+        ]
+      },
+      "copy_base": {
+        "headline": "Aprovação, agenda, arquivos e custo por conversa num lugar só.",
+        "subheadline": "Incluso nos planos.",
+        "bullets": [
+          "Aprova pelo painel",
+          "Arquivos organizados",
+          "Custo por conversa"
+        ],
+        "cta": "Ver o painel",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "Mais uma ferramenta.",
+          "resposta": "Você só aprova; o resto a equipe faz."
+        },
+        "nao_dizer": [
+          "garantia",
+          "produto avulso"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "—",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Não testar avulso agora.",
+        "observacao": "Para virar produto avulso: multi-agência, onboarding, cobrança e suporte.",
+        "primeiros": [],
+        "porque_primeiros": "Nenhum ICP avulso tem evidência."
+      },
+      "decisoes_almir": [
+        "Vender licença a outras agências ou manter embutido?"
+      ],
+      "fontes": [
+        "produtos-aceleriq/aceleriq-os/ficha.md"
+      ]
+    },
+    {
+      "id": "aceleriq-de-bolso",
+      "nome": "Aceleriq de Bolso",
+      "grupo": "Produtos próprios",
+      "slug_painel": "bolso",
+      "status_produto": "MVP no ar; oferta Black R$ 97/ano venceu em 30/11 e segue exibida; tabelas bolso_* com 0 linhas; sem checkout.",
+      "resumo": "Estúdio de criativos estáticos com oferta, texto e arte alinhados, para quem já anuncia.",
+      "como_vendido": [
+        "checkout_kiwify",
+        "landing_page"
+      ],
+      "venda_tipo": "autosserviço, hoje bloqueado (checkout e entrega não ligados).",
+      "ofertas": [
+        {
+          "id": "bolso-black",
+          "nome": "Black de lançamento",
+          "o_que_e": "100 créditos iniciais por 12 meses.",
+          "preco": {
+            "valor": "R$ 97/12 meses (vencida em 30/11)",
+            "status": "historico",
+            "nota": "Ficha sugere não ampliar; se retomar, mensal. Se houver compra online pela Kiwify, vale o direito de arrependimento de 7 dias previsto em lei (CDC), sem chamar de garantia."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "bolso-lojistas",
+          "nome": "Lojistas de bairro que anunciam",
+          "quem_decide": "Dono.",
+          "dor": "Anúncio bonito que não vende.",
+          "gatilho": "Datas de promoção.",
+          "objecao_principal": "Custo e tempo.",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Arte com argumento.",
+          "evidencia": "ICP da ficha: quem já anuncia.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "bolso-ecommerce",
+          "nome": "E-commerce pequeno",
+          "quem_decide": "Dono.",
+          "dor": "Criativo caro.",
+          "gatilho": "Black Friday.",
+          "objecao_principal": "Já usa Canva.",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Volume de criativo barato.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "bolso-infoprodutores",
+          "nome": "Infoprodutores",
+          "quem_decide": "Dono.",
+          "dor": "Variação de criativo.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Já usa IA.",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Criativo com oferta.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "bolso-gestores",
+          "nome": "Gestores de tráfego autônomos",
+          "quem_decide": "Autônomo.",
+          "dor": "Arte atrasa.",
+          "gatilho": "Cliente novo.",
+          "objecao_principal": "Já tem designer.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Arte rápida.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "bolso-social",
+          "nome": "Freelancers de social media",
+          "quem_decide": "Autônomo.",
+          "dor": "Arte atrasa.",
+          "gatilho": "Mês cheio.",
+          "objecao_principal": "Já usa Canva.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Arte rápida.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "bolso.aceleriq.online",
+          "papel": "Landing (oferta vencida no ar)."
+        }
+      ],
+      "criativos": [],
+      "esteira": {
+        "entrada": "Black (encerrada).",
+        "core": "Assinatura mensal (se retomar).",
+        "upsell": [
+          "Pulso"
+        ],
+        "downsell": [],
+        "recorrencia": "Mensal (a definir).",
+        "etapas": [
+          "LP",
+          "Checkout",
+          "Acesso"
+        ]
+      },
+      "copy_base": {
+        "headline": "Criativo de anúncio com oferta, texto e arte alinhados.",
+        "subheadline": "Estúdio da casa.",
+        "bullets": [
+          "Oferta",
+          "Texto",
+          "Arte"
+        ],
+        "cta": "—",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "IA faz arte genérica.",
+          "resposta": "Aqui a oferta vem antes da arte."
+        },
+        "nao_dizer": [
+          "promessa de venda"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "—",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Não testar.",
+        "observacao": "0 uso e 0 venda registrados.",
+        "primeiros": [],
+        "porque_primeiros": "Bloqueado por checkout e entrega."
+      },
+      "decisoes_almir": [
+        "Tirar a oferta vencida do ar.",
+        "Virar recurso incluso nos planos (Almir decide) em vez de produto de R$ 97."
+      ],
+      "fontes": [
+        "produtos-aceleriq/aceleriq-de-bolso/ficha.md"
+      ]
+    },
+    {
+      "id": "ja-limpo",
+      "nome": "Já Limpo",
+      "grupo": "Projetos paralelos",
+      "slug_painel": "jalimpo",
+      "status_produto": "MVP no ar e em testes; sócia Marli (Almir 25%); fora do MRR da Aceleriq. Números atuais não verificados.",
+      "resumo": "Marketplace de diaristas com preço fechado e pagamento protegido; começa em Brusque/SC.",
+      "como_vendido": [
+        "trafego_pago",
+        "landing_page"
+      ],
+      "venda_tipo": "B2C por comissão; não é oferta B2B da Aceleriq.",
+      "ofertas": [
+        {
+          "id": "jalimpo-comissao",
+          "nome": "Serviço de limpeza por comissão",
+          "o_que_e": "Comissão de 20% por serviço (plano Free); diarista PRO R$ 49,90 e ELITE R$ 99,90/mês.",
+          "preco": {
+            "valor": "20% por serviço",
+            "status": "historico",
+            "nota": "Documento de maio, vigência não verificada."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "jalimpo-contratante",
+          "nome": "Quem contrata diarista em Brusque/SC",
+          "quem_decide": "Morador.",
+          "dor": "Achar diarista verificada, preço fechado, pagamento protegido.",
+          "gatilho": "Mudança, visita, fim de semana.",
+          "objecao_principal": "Já tem diarista conhecida.",
+          "canal_principal": "Anúncio local",
+          "angulo_de_copy": "Chamou, tá limpo.",
+          "evidencia": "ICP da ficha; plano de Brusque com até R$ 1.500 de mídia aguardava o Almir (09/11).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "jalimpo-diaristas",
+          "nome": "Diaristas",
+          "quem_decide": "Profissional.",
+          "dor": "Achar cliente e receber.",
+          "gatilho": "Agenda vazia.",
+          "objecao_principal": "Comissão.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Mais clientes verificados.",
+          "evidencia": "12 diaristas em 12/05 (antigo).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "jalimpo-temporada",
+          "nome": "Anfitriões de aluguel de temporada",
+          "quem_decide": "Proprietário.",
+          "dor": "Limpeza entre hóspedes.",
+          "gatilho": "Alta temporada.",
+          "objecao_principal": "Já tem equipe.",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Troca de roupa de cama e limpeza agendada.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Anúncio local Brusque",
+          "papel": "Aquisição.",
+          "observacao": "BM de anúncios Já Limpo sem forma de pagamento (25/11)."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de antes/depois",
+          "angulo": "Casa limpa sem negociar preço"
+        }
+      ],
+      "esteira": {
+        "entrada": "Primeiro serviço com desconto (a decidir).",
+        "core": "Serviço recorrente.",
+        "upsell": [
+          "Plano recorrente"
+        ],
+        "downsell": [],
+        "recorrencia": "Recorrente.",
+        "etapas": [
+          "Anúncio",
+          "App",
+          "Pedido",
+          "Pagamento"
+        ]
+      },
+      "copy_base": {
+        "headline": "Chamou, tá limpo.",
+        "subheadline": "Diarista verificada, preço fechado, pagamento protegido.",
+        "bullets": [
+          "Preço fechado",
+          "Pagamento protegido",
+          "Diarista verificada"
+        ],
+        "cta": "Chamar",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "Já tenho diarista.",
+          "resposta": "Para os dias em que ela não pode."
+        },
+        "nao_dizer": [
+          "número de usuários sem fonte"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Pedidos por ICP em Brusque.",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Só depois dos números atuais.",
+        "observacao": "Não disputa foco de receita de dezembro (ficha).",
+        "primeiros": [
+          "jalimpo-contratante"
+        ],
+        "porque_primeiros": "Único com plano de lançamento escrito."
+      },
+      "decisoes_almir": [
+        "Entra no mapa de ofertas da Aceleriq ou fica fora?",
+        "Números reais da semana."
+      ],
+      "fontes": [
+        "produtos-aceleriq/ja-limpo/ficha.md"
+      ]
+    },
+    {
+      "id": "crm",
+      "nome": "CRM Aceleriq",
+      "grupo": "Ferramentas SaaS",
+      "slug_painel": "crm",
+      "status_produto": "No ar dentro do Pulso/Ritmo (2 acessos). Avulso: protótipo; cobrança Asaas desligada; 6 licenças por validação manual.",
+      "resumo": "Lead que chegou no WhatsApp ganha nome, origem e próximo passo.",
+      "como_vendido": [
+        "embutido",
+        "whatsapp",
+        "checkout_kiwify"
+      ],
+      "venda_tipo": "incluso nos planos; avulso por WhatsApp até a cobrança estar ligada.",
+      "ofertas": [
+        {
+          "id": "crm-acesso",
+          "nome": "CRM por acesso",
+          "o_que_e": "Contatos e oportunidades por origem.",
+          "preco": {
+            "valor": "R$ 49,90/mês por acesso",
+            "status": "definido",
+            "nota": "Decisão do Almir em 13/11."
+          },
+          "como_paga": "assinatura mensal"
+        },
+        {
+          "id": "crm-sob-medida",
+          "nome": "CRM sob medida para uma empresa",
+          "o_que_e": "Implantação no processo do cliente.",
+          "preco": {
+            "valor": "a partir de R$ 4.900 (projeto) ou R$ 2.000–5.000/mês",
+            "status": "referencia_freela",
+            "nota": "Segue o piso de sistema web decidido em 07/12 (a partir de R$ 4.900). A faixa mensal ainda é referência, a confirmar."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "crm-climatizacao",
+          "nome": "Climatização e manutenção (orçamento e retorno)",
+          "quem_decide": "Dono.",
+          "dor": "Orçamento esfria e ninguém anota o retorno.",
+          "gatilho": "Início do verão.",
+          "objecao_principal": "Planilha basta.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Orçamento com origem e data de retorno.",
+          "evidencia": "RD Ar foi cliente (stand-by). Dor de CRM é hipótese.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "crm-imobiliarias",
+          "nome": "Imobiliárias e corretores",
+          "quem_decide": "Sócio.",
+          "dor": "Lead de portal sem registro.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Já tem CRM de portal.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Origem e próximo passo de cada lead.",
+          "evidencia": "Prix é cliente (só e-mail).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "crm-obra",
+          "nome": "Obra e instalação (orçamento longo)",
+          "quem_decide": "Dono.",
+          "dor": "Orçamento esfria.",
+          "gatilho": "Temporada.",
+          "objecao_principal": "Planilha basta.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Orçamento com data de retorno.",
+          "evidencia": "Carteira (Verzelo, Terra Arte).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "crm-moveis",
+          "nome": "Móveis planejados",
+          "quem_decide": "Dono.",
+          "dor": "Ciclo longo.",
+          "gatilho": "Alta de imóvel novo.",
+          "objecao_principal": "Planilha basta.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Cada projeto com etapa.",
+          "evidencia": "Softy cliente.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "crm-contabilidade",
+          "nome": "Contabilidade: captação",
+          "quem_decide": "Sócio.",
+          "dor": "Proposta sem retorno.",
+          "gatilho": "Virada de ano.",
+          "objecao_principal": "Já tem sistema.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Proposta com retorno marcado.",
+          "evidencia": "SKC cliente.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Argumento do Pulso",
+          "papel": "Principal."
+        },
+        {
+          "canal": "Página /crm",
+          "papel": "LP.",
+          "observacao": "Botão cai no WhatsApp."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de tela",
+          "angulo": "Do WhatsApp ao registro"
+        }
+      ],
+      "esteira": {
+        "entrada": "Incluso no Pulso (2 acessos).",
+        "core": "Acessos extras R$ 49,90.",
+        "upsell": [
+          "Expediente (atualiza o CRM)",
+          "E-mail profissional"
+        ],
+        "downsell": [],
+        "recorrencia": "Mensal por acesso.",
+        "etapas": [
+          "Pulso",
+          "Acesso extra"
+        ]
+      },
+      "copy_base": {
+        "headline": "O lead que chegou no WhatsApp ganha nome, origem e próximo passo.",
+        "subheadline": "Sem virar um CRM enterprise.",
+        "bullets": [
+          "Origem de cada lead",
+          "Próximo passo",
+          "Histórico"
+        ],
+        "cta": "Quero o CRM",
+        "abertura_direct": "Oi, [nome]. Onde a equipe da [empresa] anota o retorno de cada lead?",
+        "objecao_principal": {
+          "objecao": "Já uso planilha.",
+          "resposta": "Planilha serve até o dia em que ninguém lembra de quem era o retorno."
+        },
+        "nao_dizer": [
+          "prova de venda"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "—",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Não investir como avulso até 3 clientes pedirem (ficha).",
+        "observacao": "R$ 49,90 × acessos não move a meta sozinho.",
+        "primeiros": [],
+        "porque_primeiros": "Argumento de venda do Pulso."
+      },
+      "decisoes_almir": [
+        "Quando ligar a cobrança Asaas do avulso."
+      ],
+      "fontes": [
+        "produtos-aceleriq/crm/ficha.md",
+        "propostas-valor-icp.md §1.5"
+      ]
+    },
+    {
+      "id": "email-profissional",
+      "nome": "E-mail profissional",
+      "grupo": "Ferramentas SaaS",
+      "slug_painel": "email",
+      "status_produto": "Vendido sob consulta; 1 venda (Prix); entrega em produção não verificada.",
+      "resumo": "E-mail no domínio da empresa, com a migração feita por gente.",
+      "como_vendido": [
+        "embutido",
+        "whatsapp"
+      ],
+      "venda_tipo": "add-on, sob consulta.",
+      "ofertas": [
+        {
+          "id": "email-mensal",
+          "nome": "E-mail no domínio",
+          "o_que_e": "Até 5 caixas.",
+          "preco": {
+            "valor": "R$ 39,90/mês",
+            "status": "praticado",
+            "nota": "Prix paga R$ 39,90 (vencido desde 05/12)."
+          },
+          "como_paga": "mensal"
+        },
+        {
+          "id": "email-migracao",
+          "nome": "Migração da caixa antiga",
+          "o_que_e": "Valor único, opcional.",
+          "preco": {
+            "valor": "R$ 597",
+            "status": "praticado"
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "email-imobiliarias",
+          "nome": "Imobiliárias e corretores",
+          "quem_decide": "Sócio.",
+          "dor": "Proposta sai de @gmail.",
+          "gatilho": "Contrato novo.",
+          "objecao_principal": "Migração assusta.",
+          "canal_principal": "Add-on",
+          "angulo_de_copy": "Proposta no domínio da empresa.",
+          "evidencia": "Prix.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1
+        },
+        {
+          "id": "email-contabilidade",
+          "nome": "Contabilidade",
+          "quem_decide": "Sócio.",
+          "dor": "Documentos em e-mail pessoal.",
+          "gatilho": "Auditoria.",
+          "objecao_principal": "Já tem.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Domínio próprio.",
+          "evidencia": "SKC cliente.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "email-advocacia",
+          "nome": "Advocacia",
+          "quem_decide": "Sócio.",
+          "dor": "Credibilidade.",
+          "gatilho": "Troca de sócio.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Domínio próprio.",
+          "evidencia": "Thainá Rosa cliente (saiu).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "email-obra",
+          "nome": "Prestadores que mandam orçamento",
+          "quem_decide": "Dono.",
+          "dor": "Orçamento de @gmail.",
+          "gatilho": "Obra grande.",
+          "objecao_principal": "Não vê valor.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Orçamento no domínio.",
+          "evidencia": "Carteira.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 2
+        },
+        {
+          "id": "email-sitebolt",
+          "nome": "Clientes de site SiteBolt",
+          "quem_decide": "Dono.",
+          "dor": "Site novo sem e-mail.",
+          "gatilho": "Entrega do site.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Add-on do checkout",
+          "angulo_de_copy": "E-mail no domínio do site novo.",
+          "evidencia": "Cross-sell da base própria.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 1
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Cross-sell do site",
+          "papel": "Principal."
+        }
+      ],
+      "criativos": [],
+      "esteira": {
+        "entrada": "Add-on do site.",
+        "core": "R$ 39,90/mês.",
+        "upsell": [
+          "Site",
+          "CRM"
+        ],
+        "downsell": [],
+        "recorrencia": "Mensal.",
+        "etapas": [
+          "Site entregue",
+          "Oferta de e-mail",
+          "Migração"
+        ]
+      },
+      "copy_base": {
+        "headline": "E-mail no domínio da sua empresa, com a migração feita por gente.",
+        "subheadline": "Sem tutorial.",
+        "bullets": [
+          "Domínio próprio",
+          "Migração feita pela equipe",
+          "Mensalidade baixa"
+        ],
+        "cta": "Quero meu e-mail",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "Tenho medo de perder mensagem.",
+          "resposta": "A migração é feita com backup."
+        },
+        "nao_dizer": [
+          "entrega não verificada"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Aceite como add-on.",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Só add-on.",
+        "observacao": "Confirmar R$ 597 + R$ 39,90 antes de publicar.",
+        "primeiros": [
+          "email-sitebolt",
+          "email-imobiliarias"
+        ],
+        "porque_primeiros": "Base própria e cliente real."
+      },
+      "decisoes_almir": [
+        "Confirmar o preço antes de publicar.",
+        "Entrega em produção confirmada?"
+      ],
+      "fontes": [
+        "produtos-aceleriq/crm/ficha.md"
+      ]
+    },
+    {
+      "id": "atrai",
+      "nome": "Atrai (mês de conteúdo pronto)",
+      "grupo": "Ferramentas SaaS",
+      "slug_painel": "atrai",
+      "status_produto": "Vendável com ressalva: checkout no ar, deploy de 03/12; IA real não confirmada em produção; 1 conta (provável teste). Almir classificou como aposta de longo prazo (04/12).",
+      "resumo": "Calendário, posts e Reels do mês em cerca de 30 min por semana; aprovação pelo WhatsApp (1 aprova, 2 ajusta, 3 troca). Não publica sozinho.",
+      "como_vendido": [
+        "resposta_direta",
+        "landing_page",
+        "checkout_kiwify",
+        "trafego_pago",
+        "direct_instagram"
+      ],
+      "venda_tipo": "autosserviço (checkout Kiwify). Compra sem call.",
+      "ofertas": [
+        {
+          "id": "atrai-essencial",
+          "nome": "Essencial",
+          "o_que_e": "350 créditos/mês.",
+          "preco": {
+            "valor": "R$ 197/mês",
+            "status": "proposto",
+            "nota": "Ainda 'proposta' até o Almir liberar preço público. Compra pela Kiwify: direito de arrependimento de 7 dias previsto em lei (CDC), sem chamar de garantia."
+          },
+          "como_paga": "Kiwify mensal"
+        },
+        {
+          "id": "atrai-crescimento",
+          "nome": "Crescimento",
+          "o_que_e": "750 créditos/mês.",
+          "preco": {
+            "valor": "R$ 397/mês",
+            "status": "proposto"
+          }
+        },
+        {
+          "id": "atrai-completo",
+          "nome": "Completo",
+          "o_que_e": "1.150 créditos/mês.",
+          "preco": {
+            "valor": "R$ 597/mês",
+            "status": "proposto"
+          }
+        },
+        {
+          "id": "atrai-start",
+          "nome": "Aceleriq Start (gerenciado, com anúncio)",
+          "o_que_e": "A equipe gerencia o conteúdo e o anúncio.",
+          "preco": {
+            "valor": "R$ 897/mês",
+            "status": "proposto",
+            "nota": "Degrau de upsell. Conflito de nome com o plano de entrada da agência (Start R$ 897, 01/12)."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "atrai-estetica",
+          "nome": "Beleza e estética",
+          "quem_decide": "Dona-operadora.",
+          "dor": "Instagram parado por falta de tempo; tela em branco; arte atrasa.",
+          "gatilho": "Semana ruim de agenda; fim de ano.",
+          "objecao_principal": "'Posso postar sozinha'; Money: estética foi o nicho que mais disse não à agência (decisão diferente: aqui o ticket é R$ 197).",
+          "canal_principal": "Anúncio de resposta direta para a LP + Reel de demonstração",
+          "angulo_de_copy": "Seu mês de Instagram em 30 min por semana.",
+          "evidencia": "ICP da LP e da regra de 04/12 (validar com 10 negócios, 3 pilotos a R$ 197). Sem cliente pagante comprovado.",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "376.373 estabelecimentos CNAE 9602-5/02 (inclui MEI e clínicas) [C]"
+        },
+        {
+          "id": "atrai-barbearias-saloes",
+          "nome": "Barbearias e salões de bairro",
+          "quem_decide": "Dono.",
+          "dor": "Feed parado; sem foto.",
+          "gatilho": "Dia dos Pais/Natal.",
+          "objecao_principal": "'Meu perfil é pessoal'.",
+          "canal_principal": "Reel de demo + anúncio",
+          "angulo_de_copy": "Posts do mês a partir das fotos do salão.",
+          "evidencia": "1.324.883 empresas na classe 96.02-5 (Observatório Sebrae, dez/2025) [A].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 1,
+          "universo_fonte": "1.324.883 empresas"
+        },
+        {
+          "id": "atrai-pet",
+          "nome": "Pet shops",
+          "quem_decide": "Dono.",
+          "dor": "Conteúdo sem rotina.",
+          "gatilho": "Alta temporada.",
+          "objecao_principal": "mLabs a R$ 34,90 [C].",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Banho e tosa virando post.",
+          "evidencia": "59.623 estabelecimentos [A]; maioria dos 112 leads de 01/12.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "59.623"
+        },
+        {
+          "id": "atrai-pilates",
+          "nome": "Estúdios de pilates",
+          "quem_decide": "Dona.",
+          "dor": "Agenda e Instagram.",
+          "gatilho": "Janeiro.",
+          "objecao_principal": "Software barato [C].",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Calendário de aulas virando conteúdo.",
+          "evidencia": "23.659 estúdios (PoiData, ago/2025) [C].",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3,
+          "universo_fonte": "23.659 [C]"
+        },
+        {
+          "id": "atrai-confeitaria",
+          "nome": "Confeitaria e gastronomia caseira",
+          "quem_decide": "Dona-operadora.",
+          "dor": "Foto e legenda.",
+          "gatilho": "Datas de encomenda.",
+          "objecao_principal": "'Faço no celular'.",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Cardápio sazonal virando post.",
+          "evidencia": "Casa dos Assados é cliente de agência; confeitaria aparece em exemplos SiteBolt.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 2
+        }
+      ],
+      "canais": [
+        {
+          "canal": "LP atrai.aceleriq.com.br/lp + checkout Kiwify",
+          "papel": "Venda.",
+          "observacao": "6 links Kiwify preenchidos; confirmar webhook com ids reais."
+        },
+        {
+          "canal": "Anúncio de resposta direta",
+          "papel": "Aquisição. Verba R$ 200/mês (Software).",
+          "observacao": "Antes de gastar, confirmar IA real ligada."
+        },
+        {
+          "canal": "Reel de demonstração",
+          "papel": "Orgânico sem preço."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel de tela: do upload de foto ao mês pronto",
+          "angulo": "Mostra o fluxo e a aprovação pelo WhatsApp"
+        },
+        {
+          "formato": "Imagem única com calendário do mês",
+          "angulo": "30 min por semana"
+        }
+      ],
+      "esteira": {
+        "entrada": "Essencial R$ 197.",
+        "core": "Crescimento R$ 397.",
+        "upsell": [
+          "Completo R$ 597",
+          "Aceleriq Start (gerenciado) R$ 897",
+          "Pulso"
+        ],
+        "downsell": [
+          "Essencial"
+        ],
+        "recorrencia": "Mensal por créditos.",
+        "etapas": [
+          "Anúncio",
+          "LP",
+          "Checkout",
+          "Onboarding",
+          "Primeiro mês pronto",
+          "Aprovação semanal"
+        ]
+      },
+      "copy_base": {
+        "headline": "Um mês de conteúdo pronto para o Instagram, que você aprova pelo WhatsApp.",
+        "subheadline": "Cerca de 30 minutos por semana.",
+        "bullets": [
+          "Calendário do mês",
+          "Você aprova pelo WhatsApp",
+          "Não publica sem a sua aprovação"
+        ],
+        "cta": "Quero meu mês pronto",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "Posso postar sozinha.",
+          "resposta": "Pode. O Atrai é para a semana em que não dá tempo."
+        },
+        "nao_dizer": [
+          "'IA posta por você'",
+          "resultado de seguidores"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Compras reais de R$ 197 por ICP (3 pilotos).",
+        "metrica_secundaria": "Aprovação e publicação por 30 dias.",
+        "regra_de_decisao": "Validar com 10 negócios do nicho antes de ampliar (regra de 04/12).",
+        "observacao": "Confirmar se AI_LIVE está ligado antes de qualquer verba.",
+        "primeiros": [
+          "atrai-estetica",
+          "atrai-barbearias-saloes"
+        ],
+        "porque_primeiros": "Estética é o ICP da LP e da regra de validação; salões têm o maior universo medido."
+      },
+      "decisoes_almir": [
+        "Liberar preço público.",
+        "IA real ligada em produção?",
+        "Nome de Start do Atrai x Start da agência."
+      ],
+      "fontes": [
+        "produtos-aceleriq/atrai/ficha.md",
+        "nichos-2027.md §4.6–4.8"
+      ]
+    },
+    {
+      "id": "cliente-de-volta",
+      "nome": "Cliente de Volta (Cliente Devolve, por inferência)",
+      "grupo": "Ferramentas SaaS",
+      "slug_painel": "cdv",
+      "status_produto": "Vendável com ressalva crítica: envio real de WhatsApp não comprovado (0 conexões, 0 campanhas no banco). 1 conta de teste.",
+      "resumo": "Chama de volta, pelo WhatsApp do próprio negócio, quem parou de comprar, em ondas, com placar semanal.",
+      "como_vendido": [
+        "resposta_direta",
+        "landing_page",
+        "checkout_kiwify",
+        "direct_instagram"
+      ],
+      "venda_tipo": "autosserviço (Kiwify), sem call.",
+      "ofertas": [
+        {
+          "id": "cdv-solo",
+          "nome": "Solo",
+          "o_que_e": "Uma unidade.",
+          "preco": {
+            "valor": "R$ 197/mês",
+            "status": "definido",
+            "nota": "Decidido em 25/11. Compra pela Kiwify: direito de arrependimento de 7 dias previsto em lei (CDC), sem chamar de garantia."
+          },
+          "como_paga": "Kiwify"
+        },
+        {
+          "id": "cdv-rede",
+          "nome": "Rede",
+          "o_que_e": "Mais de uma unidade.",
+          "preco": {
+            "valor": "R$ 297/mês",
+            "status": "definido"
+          }
+        },
+        {
+          "id": "cdv-anual",
+          "nome": "Anual",
+          "o_que_e": "—",
+          "preco": {
+            "valor": "R$ 1.970/ano",
+            "status": "definido",
+            "nota": "Definição de 01/12."
+          }
+        },
+        {
+          "id": "cdv-raiox",
+          "nome": "Raio-X da Base",
+          "o_que_e": "Diagnóstico da base parada.",
+          "preco": {
+            "valor": "R$ 27",
+            "status": "proposto",
+            "nota": "Conflito: a ficha diz que vira crédito em 7 dias; a definição de 01/12 tira da venda e deixa só como tela do app. 'Nada gratuito' x Raio-X da Fila grátis nos anúncios também está aberto."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "cdv-estetica",
+          "nome": "Beleza e estética com 300+ clientes na base",
+          "quem_decide": "Dona-operadora.",
+          "dor": "Cliente que sumiu há 60/90/180 dias e ninguém chamou; agenda que só olha para frente.",
+          "gatilho": "Semana ruim de movimento; 13º; ver concorrente ativo.",
+          "objecao_principal": "'Isso é automação que vai irritar o cliente'.",
+          "canal_principal": "Anúncio e LP próprios; remarketing de quem falou com a Aceleriq",
+          "angulo_de_copy": "A gente chama de volta quem já foi seu cliente, e você vê o placar toda segunda.",
+          "evidencia": "ICP da LP. Sem cliente de estética na carteira ativa (propostas-valor-icp §3.5).",
+          "nivel_evidencia": "A",
+          "prioridade_teste": 1,
+          "universo_fonte": "376.373 [C]"
+        },
+        {
+          "id": "cdv-pet",
+          "nome": "Pet shops (retorno a cada 30 dias [C])",
+          "quem_decide": "Dono.",
+          "dor": "Cliente some entre banhos.",
+          "gatilho": "Alta temporada.",
+          "objecao_principal": "Concorrentes R$ 99–350 [C].",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "Quem deixou de vir há 45 dias recebe mensagem sua.",
+          "evidencia": "59.623 [A]; concorrentes: Patas R$ 99, Reton R$ 199, Agilichat R$ 297, Winove R$ 350 [C].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 1,
+          "universo_fonte": "59.623"
+        },
+        {
+          "id": "cdv-dedetizadoras",
+          "nome": "Dedetizadoras (contratos recorrentes)",
+          "quem_decide": "Dono.",
+          "dor": "Renovação esquecida.",
+          "gatilho": "Vencimento de garantia de serviço.",
+          "objecao_principal": "Dedetech Essencial R$ 197 [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Renovação lembrada sem ligar.",
+          "evidencia": "~8.442 empresas [C]; sistemas R$ 70–1.290/mês [C].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "~8.442"
+        },
+        {
+          "id": "cdv-piscinas",
+          "nome": "Tratamento de piscinas",
+          "quem_decide": "Dono.",
+          "dor": "Cliente some na entressafra.",
+          "gatilho": "Pré-temporada.",
+          "objecao_principal": "Sistema pronto [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Quem parou volta antes do verão.",
+          "evidencia": "ANAPP: 48,1 mil tratadores [A].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "48,1 mil"
+        },
+        {
+          "id": "cdv-climatizacao",
+          "nome": "Manutenção preventiva de climatização",
+          "quem_decide": "Dono.",
+          "dor": "Preventiva esquecida.",
+          "gatilho": "Início do verão.",
+          "objecao_principal": "Software de PMOC barato [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Preventiva lembrada.",
+          "evidencia": "RD Ar foi cliente; ~112 mil empresas [C].",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 2,
+          "universo_fonte": "~112 mil [C]"
+        }
+      ],
+      "canais": [
+        {
+          "canal": "LP clientedevolta.aceleriq.com.br/lp + Kiwify",
+          "papel": "Venda."
+        },
+        {
+          "canal": "Anúncio de resposta direta (verba R$ 200/mês, Software)",
+          "papel": "Aquisição.",
+          "observacao": "Só depois do envio real comprovado."
+        },
+        {
+          "canal": "Incluso no Pulso",
+          "papel": "Cross-sell/retenção."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Reel prático de agenda e base parada",
+          "angulo": "Quantas pessoas sumiram da sua agenda"
+        },
+        {
+          "formato": "Imagem única com placar semanal",
+          "angulo": "Placar toda segunda"
+        }
+      ],
+      "esteira": {
+        "entrada": "Solo R$ 197 (ou Raio-X da Base, se voltar à venda).",
+        "core": "Solo/Rede.",
+        "upsell": [
+          "Rede R$ 297",
+          "Anual R$ 1.970",
+          "Atrai",
+          "Pulso (Cliente de Volta já incluso)"
+        ],
+        "downsell": [],
+        "recorrencia": "Mensal ou anual.",
+        "etapas": [
+          "Anúncio",
+          "LP",
+          "Checkout",
+          "Importar contatos",
+          "Conectar WhatsApp por QR",
+          "Onda semanal",
+          "Placar de segunda"
+        ]
+      },
+      "copy_base": {
+        "headline": "A gente chama de volta, pelo WhatsApp, quem já foi seu cliente.",
+        "subheadline": "Você acompanha o placar toda semana.",
+        "bullets": [
+          "Ondas semanais",
+          "Placar na segunda",
+          "Cancela em 3 cliques"
+        ],
+        "cta": "Quero ver minha base",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "Vai irritar meu cliente.",
+          "resposta": "São ondas pequenas, com opção de parar a qualquer momento."
+        },
+        "nao_dizer": [
+          "'recuperamos X clientes'",
+          "garantia"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "Compra-teste real + 1 piloto com onda real de WhatsApp.",
+        "metrica_secundaria": "Onda enviada → resposta.",
+        "regra_de_decisao": "Sem verba até o envio real estar comprovado.",
+        "observacao": "Termos e privacidade eram placeholder em 26/11 (LGPD).",
+        "primeiros": [
+          "cdv-estetica",
+          "cdv-pet"
+        ],
+        "porque_primeiros": "Estética é o ICP da LP; pet tem recorrência de 30 dias e maioria dos leads abertos."
+      },
+      "decisoes_almir": [
+        "WhatsApp real ligado?",
+        "Raio-X de R$ 27: sai da venda ou vira crédito?",
+        "Liberar preço público e links."
+      ],
+      "fontes": [
+        "produtos-aceleriq/cliente-de-volta/ficha.md",
+        "definicao-final-2027.md §2"
+      ]
+    },
+    {
+      "id": "email-automatico-kiwify",
+      "nome": "E-mail automático pelo Kiwify",
+      "grupo": "Ferramentas SaaS",
+      "slug_painel": "email-kiwify",
+      "status_produto": "Ideia / não verificado: nenhum artefato com esse nome em /workspace, GitHub, Vercel, Lovable, Supabase, Notion ou site.",
+      "resumo": "Indefinido. Três leituras possíveis; só a (b) seria oferta externa.",
+      "como_vendido": [
+        "a_definir"
+      ],
+      "venda_tipo": "a definir.",
+      "ofertas": [
+        {
+          "id": "kiwify-a",
+          "nome": "(a) Entrega automática do Aceleriq de Bolso e e-mail pós-compra do Atrai/CdV",
+          "o_que_e": "Recurso interno dos produtos.",
+          "preco": {
+            "valor": "não se aplica",
+            "status": "incluso"
+          }
+        },
+        {
+          "id": "kiwify-b",
+          "nome": "(b) Serviço de e-mail pós-compra para quem vende na Kiwify",
+          "o_que_e": "Fluxo de e-mail de boas-vindas e entrega para produtores digitais.",
+          "preco": {
+            "valor": "a definir",
+            "status": "decisao_almir",
+            "nota": "Se virar entrega sob medida, cabe em R$ 1.500–4.000 ou R$ 900+ de automação; sem evidência para fechar valor."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "kiwify-produtores",
+          "nome": "Produtores digitais que vendem na Kiwify",
+          "quem_decide": "Dono do produto.",
+          "dor": "Compra aprovada sem e-mail de entrega.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "A plataforma já tem e-mail.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Compra aprovada, entrega no mesmo minuto.",
+          "evidencia": "Hipótese; sem dado.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "kiwify-mentorias",
+          "nome": "Mentorias e cursos de nicho",
+          "quem_decide": "Mentor.",
+          "dor": "Onboarding manual.",
+          "gatilho": "Turma nova.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Boas-vindas sem digitar.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "kiwify-criadores",
+          "nome": "Criadores com loja de produto digital",
+          "quem_decide": "Dono.",
+          "dor": "Entrega e suporte.",
+          "gatilho": "Lançamento.",
+          "objecao_principal": "Custo.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Entrega e boas-vindas automáticas.",
+          "evidencia": "Vip DK tem plataforma de sorteio e loja; sem pedido.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [],
+      "criativos": [],
+      "esteira": {
+        "entrada": "—",
+        "core": "—",
+        "upsell": [],
+        "downsell": [],
+        "recorrencia": "—",
+        "etapas": []
+      },
+      "copy_base": {
+        "headline": "(sem copy: produto indefinido)",
+        "subheadline": "—",
+        "bullets": [],
+        "cta": "—",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "—",
+          "resposta": "—"
+        },
+        "nao_dizer": []
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "—",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Bloqueado até o Almir dizer o que é.",
+        "observacao": "Se for (a), vira recurso dentro do Bolso/Atrai/CdV e sai do mapa.",
+        "primeiros": [],
+        "porque_primeiros": "Bloqueado."
+      },
+      "decisoes_almir": [
+        "O que é 'e-mail automático pelo Kiwify': (a) entrega do Bolso/Atrai/CdV, (b) serviço para produtores, ou outra coisa?"
+      ],
+      "fontes": [
+        "produtos-aceleriq/email-automatico-kiwify/ficha.md"
+      ]
+    },
+    {
+      "id": "gatum",
+      "nome": "GATUM",
+      "grupo": "Projetos paralelos",
+      "slug_painel": "gatum",
+      "status_produto": "Marca de e-commerce de produtos para gatos (gatum.com.br respondeu 200 em 05/12), operada à parte; não é produto SaaS e não é oferta da Aceleriq.",
+      "resumo": "Loja própria. Aparece no cadastro como cliente sem plano nem valor.",
+      "como_vendido": [
+        "trafego_pago",
+        "landing_page"
+      ],
+      "venda_tipo": "e-commerce D2C; fora do funil B2B da Aceleriq.",
+      "ofertas": [
+        {
+          "id": "gatum-loja",
+          "nome": "Loja GATUM",
+          "o_que_e": "Produtos para gatos.",
+          "preco": {
+            "valor": "não se aplica",
+            "status": "decisao_almir",
+            "nota": "Dados de venda e preço não foram lidos para este mapa."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "gatum-tutores",
+          "nome": "Tutores de gatos que compram online",
+          "quem_decide": "Consumidor.",
+          "dor": "—",
+          "gatilho": "—",
+          "objecao_principal": "—",
+          "canal_principal": "Anúncio Meta",
+          "angulo_de_copy": "—",
+          "evidencia": "Hipótese; sem dado lido.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "gatum-presente",
+          "nome": "Quem presenteia tutor de gato",
+          "quem_decide": "Consumidor.",
+          "dor": "—",
+          "gatilho": "—",
+          "objecao_principal": "—",
+          "canal_principal": "Anúncio",
+          "angulo_de_copy": "—",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "gatum-multi",
+          "nome": "Tutores de mais de um gato (recompra)",
+          "quem_decide": "Consumidor.",
+          "dor": "—",
+          "gatilho": "—",
+          "objecao_principal": "—",
+          "canal_principal": "Remarketing",
+          "angulo_de_copy": "—",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [],
+      "criativos": [],
+      "esteira": {
+        "entrada": "—",
+        "core": "—",
+        "upsell": [],
+        "downsell": [],
+        "recorrencia": "—",
+        "etapas": []
+      },
+      "copy_base": {
+        "headline": "(fora do escopo)",
+        "subheadline": "—",
+        "bullets": [],
+        "cta": "—",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "—",
+          "resposta": "—"
+        },
+        "nao_dizer": []
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "—",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Fora do teste.",
+        "observacao": "Poderia servir de laboratório de criativos com verba própria; decisão do Almir.",
+        "primeiros": [],
+        "porque_primeiros": "Fora do escopo."
+      },
+      "decisoes_almir": [
+        "GATUM entra no funil como produto próprio (D2C), vira laboratório de criativos ou fica fora?"
+      ],
+      "fontes": [
+        "produtos-aceleriq/vitrine.md (nota GATUM)",
+        "dossie-negocio.md"
+      ]
+    },
+    {
+      "id": "aceleriq-clinica",
+      "nome": "Aceleriq Clínica (nome a aprovar; base MIT do @mongarde_)",
+      "grupo": "Ferramentas SaaS",
+      "slug_painel": "clinica",
+      "status_produto": "Achado nos arquivos (fora da lista pedida). Não vendável: demo em ~1 semana; vendável em 3–5 semanas; pendências de segurança, Pix manual e WhatsApp não oficial.",
+      "resumo": "Agenda com sinal no Pix, prontuário com corpo 3D, WhatsApp com IA, financeiro, CRM e site, implantado e mantido pela Aceleriq.",
+      "como_vendido": [
+        "orcamento_consultivo",
+        "whatsapp",
+        "indicacao"
+      ],
+      "venda_tipo": "consultiva, depois da demo; implantação + mensalidade.",
+      "ofertas": [
+        {
+          "id": "clinica-essencial",
+          "nome": "Essencial",
+          "o_que_e": "Consultório pequeno (1–3 profissionais).",
+          "preco": {
+            "valor": "R$ 2.500–4.000 + R$ 297–497/mês",
+            "status": "proposto",
+            "nota": "Faixa sugerida na ficha interna, não validada."
+          }
+        },
+        {
+          "id": "clinica-clinica",
+          "nome": "Clínica",
+          "o_que_e": "3–8 profissionais.",
+          "preco": {
+            "valor": "R$ 8.000–12.000 + R$ 797–1.497/mês",
+            "status": "proposto",
+            "nota": "Idem."
+          }
+        },
+        {
+          "id": "clinica-completa",
+          "nome": "Gestão Completa",
+          "o_que_e": "Tudo + tráfego e SLA.",
+          "preco": {
+            "valor": "R$ 15.000–25.000 + R$ 2.500–5.000/mês",
+            "status": "proposto",
+            "nota": "Idem."
+          }
+        }
+      ],
+      "icps": [
+        {
+          "id": "clinica-pilates",
+          "nome": "Estúdios de pilates",
+          "quem_decide": "Dona.",
+          "dor": "Agenda e no-show.",
+          "gatilho": "Janeiro.",
+          "objecao_principal": "Sistema pronto de R$ 39,90/mês [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Agenda com sinal.",
+          "evidencia": "23.659 estúdios [C]; ticket acima de R$ 1.500/mês sem fonte.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3,
+          "universo_fonte": "23.659"
+        },
+        {
+          "id": "clinica-tatuagem",
+          "nome": "Estúdios de tatuagem e piercing",
+          "quem_decide": "Dono.",
+          "dor": "Sinal por Pix e anamnese.",
+          "gatilho": "Fim de ano.",
+          "objecao_principal": "GestãoInk, SP Agenda R$ 29, GoTattoo [C].",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Sinal e ficha digitais.",
+          "evidencia": "33.465 empresas, 99% MEI/ME (Sebrae) [A]; solução pronta já existe.",
+          "nivel_evidencia": "B",
+          "prioridade_teste": 3,
+          "universo_fonte": "33.465"
+        },
+        {
+          "id": "clinica-estetica-corporal",
+          "nome": "Estética corporal e depilação a laser",
+          "quem_decide": "Dona.",
+          "dor": "No-show.",
+          "gatilho": "Verão.",
+          "objecao_principal": "Software pronto.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Menos cadeira vazia.",
+          "evidencia": "376.373 CNAE [C]; não separa estúdios.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "clinica-fisio",
+          "nome": "Fisioterapia e reabilitação",
+          "quem_decide": "Sócio.",
+          "dor": "Prontuário e agenda.",
+          "gatilho": "—",
+          "objecao_principal": "Convênio/TISS fora do escopo.",
+          "canal_principal": "Indicação",
+          "angulo_de_copy": "Prontuário e agenda no mesmo sistema.",
+          "evidencia": "Hipótese; ficha cita fisio entre os ICPs prioritários.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        },
+        {
+          "id": "clinica-nutricao",
+          "nome": "Nutrição e bem-estar",
+          "quem_decide": "Profissional.",
+          "dor": "Retorno do paciente.",
+          "gatilho": "—",
+          "objecao_principal": "Preço.",
+          "canal_principal": "Direct",
+          "angulo_de_copy": "Retorno lembrado.",
+          "evidencia": "Hipótese.",
+          "nivel_evidencia": "C",
+          "prioridade_teste": 3
+        }
+      ],
+      "canais": [
+        {
+          "canal": "Upsell de clientes da Aceleriq",
+          "papel": "Ficha: upsell natural."
+        }
+      ],
+      "criativos": [
+        {
+          "formato": "Demo em vídeo (quando existir)",
+          "angulo": "Site que agenda sozinho"
+        }
+      ],
+      "esteira": {
+        "entrada": "Piloto com desconto de implantação em troca de depoimento.",
+        "core": "Clínica (carro-chefe).",
+        "upsell": [
+          "Gestão Completa (inclui tráfego)"
+        ],
+        "downsell": [
+          "Essencial"
+        ],
+        "recorrencia": "Mensalidade.",
+        "etapas": [
+          "Demo",
+          "Piloto",
+          "Implantação",
+          "Mensalidade"
+        ]
+      },
+      "copy_base": {
+        "headline": "Cadeira vazia custa dinheiro.",
+        "subheadline": "Site que agenda sozinho, sinal por Pix e lembrete no WhatsApp.",
+        "bullets": [
+          "Agenda com sinal",
+          "Lembrete",
+          "Caixa do dia"
+        ],
+        "cta": "Quero ver a demo",
+        "abertura_direct": "—",
+        "objecao_principal": {
+          "objecao": "Já tenho sistema barato.",
+          "resposta": "Aqui o serviço inclui implantação e manutenção."
+        },
+        "nao_dizer": [
+          "percentual de redução de falta (sem dado)",
+          "valor legal de assinatura"
+        ]
+      },
+      "plano_de_teste": {
+        "metrica_primaria": "—",
+        "metrica_secundaria": "—",
+        "regra_de_decisao": "Bloqueado até ser vendável.",
+        "observacao": "Concorrentes publicam R$ 59,90–R$ 699/mês; só se sustenta como serviço gerenciado.",
+        "primeiros": [],
+        "porque_primeiros": "Bloqueado."
+      },
+      "decisoes_almir": [
+        "Aprovar nome (não pode ser Pulso).",
+        "Aprovar demo e clínica-piloto."
+      ],
+      "fontes": [
+        "produtos-aceleriq/sistema-clinicas/ficha.md"
+      ]
+    }
+  ]
+}
