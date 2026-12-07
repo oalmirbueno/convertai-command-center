@@ -7,6 +7,7 @@ import { textoDoErro } from "@/lib/mesa/api";
 import { arquivarProjeto, chaveDosProjetos, criarProjeto, listarProjetos, type ProjetoDoLab } from "@/lib/laboratorio/api";
 import { duplicarProjeto } from "@/lib/laboratorio/duplicar";
 import EditorDoProjeto from "./EditorDoProjeto";
+import AbridorDoProjeto from "@/features/lab-canvas/telas/AbridorDoProjeto";
 import { CartaoDeProjeto } from "./CartaoDeProjeto";
 import JanelaDeExcluirProjeto from "./JanelaDeExcluirProjeto";
 import { nomeDoCliente, type ClienteDoLab } from "./Seletores";
@@ -86,7 +87,8 @@ export default function AbaProjetos({
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
 
-  if (projetoAberto) return <EditorDoProjeto projetoId={projetoAberto} clientes={clientes} onVoltar={() => onAbrir(null)} onAbrirOutro={(id) => onAbrir(id)} telaCheia={telaCheia} onTelaCheia={onTelaCheia} creditos={creditos} />;
+  // INF-24 (07/12): projeto no formato novo (mapa em canvas branco) abre no EditorDoMapa; o resto, no editor atual.
+  if (projetoAberto) return <AbridorDoProjeto projetoId={projetoAberto} clientes={clientes} onVoltar={() => onAbrir(null)} antigo={<EditorDoProjeto projetoId={projetoAberto} clientes={clientes} onVoltar={() => onAbrir(null)} onAbrirOutro={(id) => onAbrir(id)} telaCheia={telaCheia} onTelaCheia={onTelaCheia} creditos={creditos} />} />;
 
   const novo = async () => {
     setCriando(true);

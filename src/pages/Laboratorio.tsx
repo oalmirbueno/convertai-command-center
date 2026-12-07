@@ -40,6 +40,8 @@ import "@/components/laboratorio/telaCheiaDoLab.css";
 // Mesma chave da pré-carga (src/lib/mesa/preCarga.ts, PaginaLaboratorio): a Início abre sem esqueleto.
 const AbaInicio = lazyComPreCarga("laboratorio/inicio", () => import("@/components/laboratorio/AbaInicio"));
 const AbaProjetos = lazy(() => import("@/components/laboratorio/AbaProjetos"));
+// INF-24 (07/12/2026): Início novo, branco, com intake estilo Typeform e o canvas de mapas. O antigo fica em ?classico=1.
+const InicioDoLab = lazy(() => import("@/features/lab-canvas/telas/InicioDoLab"));
 const AbaLogos = lazy(() => import("@/components/laboratorio/AbaLogos"));
 const AbaArquivos = lazy(() => import("@/components/laboratorio/AbaArquivos"));
 const EstudioLivre = lazy(() => import("@/components/laboratorio/estudio-livre/EstudioLivre"));
@@ -76,6 +78,7 @@ export default function Laboratorio() {
   const [params, setParams] = useSearchParams();
   const abaUrl = params.get("aba");
   const aba: Aba = ABAS_DO_LABORATORIO.some((a) => a.valor === abaUrl) ? (abaUrl as Aba) : "inicio";
+  const classico = params.get("classico") === "1";
   const projetoUrl = params.get("projeto");
   const projeto = projetoUrl && (UUID.test(projetoUrl) || /^[A-Za-z0-9_-]{1,64}$/.test(projetoUrl)) ? projetoUrl : null;
   const [clienteGuardado, setCliente] = useEstadoDaTela<string>("laboratorio:cliente", "");
@@ -102,6 +105,7 @@ export default function Laboratorio() {
     const p = new URLSearchParams(params);
     p.set("aba", nova);
     if (nova !== "projetos") p.delete("projeto");
+    if (!("classico" in extra)) p.delete("classico");
     Object.keys(extra).forEach((k) => {
       const v = extra[k];
       if (v) p.set(k, v);
@@ -162,7 +166,8 @@ export default function Laboratorio() {
         </div>
       </header>
       <Suspense fallback={<Carregando forma="aba" rotulo="Abrindo" />}>
-        {aba === "inicio" && <AbaInicio clienteId={clienteId} onCliente={mudarCliente} clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} />}
+        {aba === "inicio" && classico && <AbaInicio clienteId={clienteId} onCliente={mudarCliente} clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} />}
+        {aba === "inicio" && !classico && <InicioDoLab clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} onClassico={() => ir("inicio", { classico: "1" })} />}
         {aba === "projetos" && <AbaProjetos projetoAberto={projeto} onAbrir={abrirProjeto} clienteId={clienteId} clientes={clientes} telaCheia={cheia} onTelaCheia={setCheia} creditos={noCanvas ? <ChipDeCreditos /> : null} />}
         {/* 19/10 (dono): o Estúdio começa Livre, sem o cliente lembrado das outras abas; o cliente se escolhe nele. */}
         {aba === "estudio" && <EstudioLivre />}
