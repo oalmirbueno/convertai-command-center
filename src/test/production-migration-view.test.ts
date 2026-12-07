@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 438;
-const CLI_SPLIT = 433;
+const FORWARD = 441;
+const CLI_SPLIT = 436;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -83,6 +83,9 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261204130614", // Corte: envio de vídeo do projeto, candidato ADITIVO (supabase_cli_split)
   "20261204143219", // Dispensa de aprovação na Agenda (supabase_cli_split)
   "20261204205025", // Intermediador: continuar a conversa e conteúdo integral
+  "20261207110000", // INF-22: eventos imutáveis da garantia (pendente de OK)
+  "20261207110100", // INF-22: trava de aprovação por anúncio, desligada (pendente de OK)
+  "20261207110200", // INF-22: motor de crédito em sombra (pendente de OK)
 ];
 
 function temporaryRoot() {
