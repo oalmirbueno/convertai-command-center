@@ -1,48 +1,73 @@
 import { ETAPAS } from "./catalogo";
 import type { EtapaDoMapa, NivelDoMapa } from "./tipos";
 
-/** Grade em colunas: tamanho dos cartões e o passo entre eles (px do mundo do canvas). */
+/**
+ * Posições do canvas. A etapa nasce numa célula da grade (coluna/linha dos
+ * modelos) e, depois do primeiro arrasto, passa a ter posição livre (x, y =
+ * centro do cartão, em px do mundo), sempre alinhada à grade de GRADE px.
+ */
 export const TAMANHO = {
-  pagina: { w: 184, h: 184 },
-  canal: { w: 140, h: 140 },
-  bloco: { w: 176, h: 128 },
+  pagina: { w: 200, h: 176 },
+  canal: { w: 96, h: 96 },
+  bloco: { w: 200, h: 96 },
 };
-export const PASSO_X = 240;
-export const PASSO_Y = 206;
-export const MARGEM = 28;
+export const PASSO_X = 272;
+export const PASSO_Y = 224;
+export const MARGEM = 40;
+/** Passo do encaixe ao soltar um cartão. */
+export const GRADE = 16;
 
 export function tamanhoDa(e: EtapaDoMapa) {
   return TAMANHO[ETAPAS[e.tipo].forma];
 }
 
-/** Posição (canto de cima, à esquerda) da etapa: centrada na célula da grade. */
+export function centroDa(e: EtapaDoMapa) {
+  if (typeof e.x === "number" && typeof e.y === "number") return { cx: e.x, cy: e.y };
+  return { cx: MARGEM + e.coluna * PASSO_X + PASSO_X / 2, cy: MARGEM + e.linha * PASSO_Y + PASSO_Y / 2 };
+}
+
+/** Posição (canto de cima, à esquerda) e centro da etapa. */
 export function posicaoDa(e: EtapaDoMapa) {
   const t = tamanhoDa(e);
-  const cx = MARGEM + e.coluna * PASSO_X + PASSO_X / 2;
-  const cy = MARGEM + e.linha * PASSO_Y + PASSO_Y / 2;
+  const { cx, cy } = centroDa(e);
   return { x: Math.round(cx - t.w / 2), y: Math.round(cy - t.h / 2), w: t.w, h: t.h, cx, cy };
 }
 
+/** Caixa que envolve todas as etapas (com folga para a etiqueta de preço e o nome embaixo). */
+export function caixaDoNivel(nivel: NivelDoMapa, desloc?: (e: EtapaDoMapa) => EtapaDoMapa) {
+  if (!nivel.etapas.length) return { x: 0, y: 0, w: PASSO_X * 3, h: PASSO_Y * 2 };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const e0 of nivel.etapas) {
+    const p = posicaoDa(desloc ? desloc(e0) : e0);
+    x0 = Math.min(x0, p.x - 16); y0 = Math.min(y0, p.y - 20);
+    x1 = Math.max(x1, p.x + p.w + 16); y1 = Math.max(y1, p.y + p.h + 48);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 export function limitesDo(nivel: NivelDoMapa) {
-  if (!nivel.etapas.length) return { w: PASSO_X * 3, h: PASSO_Y * 2 };
-  const cols = Math.max(...nivel.etapas.map((e) => e.coluna)) + 1;
-  const lins = Math.max(...nivel.etapas.map((e) => e.linha)) + 1;
-  return { w: MARGEM * 2 + cols * PASSO_X, h: MARGEM * 2 + lins * PASSO_Y };
+  const c = caixaDoNivel(nivel);
+  return { w: c.w + MARGEM, h: c.h + MARGEM };
 }
 
 /** Escala para caber na área (auto-fit), sem passar de 1 (nunca estica) nem ficar ilegível. */
 export function escalaParaCaber(area: { w: number; h: number }, mundo: { w: number; h: number }) {
   if (area.w <= 0 || area.h <= 0) return 1;
   const s = Math.min(area.w / mundo.w, area.h / mundo.h, 1);
-  return Math.max(0.35, Math.round(s * 1000) / 1000);
+  return Math.max(0.3, Math.round(s * 1000) / 1000);
 }
 
-/** Próxima célula livre (para etapa nova): a primeira linha vazia da coluna depois da última. */
+export const encaixar = (v: number, passo = GRADE) => Math.round(v / passo) * passo;
+
+/** Próxima posição livre (etapa nova): primeira linha vazia da coluna depois da última, sem cobrir ninguém. */
 export function celulaLivre(nivel: NivelDoMapa, coluna?: number): { coluna: number; linha: number } {
-  const ocupadas = new Set(nivel.etapas.map((e) => `${e.coluna}:${e.linha}`));
   const col = coluna ?? (nivel.etapas.length ? Math.max(...nivel.etapas.map((e) => e.coluna)) + 1 : 0);
+  const ocupa = (c: number, l: number) => {
+    const cx = MARGEM + c * PASSO_X + PASSO_X / 2, cy = MARGEM + l * PASSO_Y + PASSO_Y / 2;
+    return nivel.etapas.some((e) => { const q = centroDa(e); return Math.abs(q.cx - cx) < PASSO_X * 0.7 && Math.abs(q.cy - cy) < PASSO_Y * 0.7; });
+  };
   let linha = 0;
-  while (ocupadas.has(`${col}:${linha}`)) linha++;
+  while (ocupa(col, linha)) linha++;
   return { coluna: col, linha };
 }
 

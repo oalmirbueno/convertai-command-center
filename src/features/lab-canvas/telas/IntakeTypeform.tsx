@@ -32,8 +32,8 @@ const CAMPO = "w-full border-0 border-b-2 border-[#D9DDE1] bg-transparent px-0 p
 
 function Opcao({ letra, ativo, onClick, children, sub }: { letra: string; ativo: boolean; onClick: () => void; children: React.ReactNode; sub?: string }) {
   return (
-    <button type="button" onClick={onClick} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${ativo ? "border-[#111] bg-[#F3FBE6] ring-2 ring-[#C4FF41]" : "border-[#E4E7EA] bg-white hover:border-[#B0B6BC]"}`} aria-pressed={ativo}>
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[12px] font-semibold ${ativo ? "border-[#111] bg-[#111] text-[#C4FF41]" : "border-[#D9DDE1] text-[#5B6168]"}`}>{ativo ? <Check className="h-4 w-4" /> : letra}</span>
+    <button type="button" onClick={onClick} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${ativo ? "border-[#00A500] bg-[#F1FBF1] ring-2 ring-[#00A500]/40" : "border-[#E4E7EA] bg-white hover:border-[#B0B6BC]"}`} aria-pressed={ativo}>
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[12px] font-semibold ${ativo ? "border-[#111] bg-[#111] text-white" : "border-[#D9DDE1] text-[#5B6168]"}`}>{ativo ? <Check className="h-4 w-4" /> : letra}</span>
       <span className="min-w-0">
         <span className="block text-[16px] font-medium text-[#111] sm:text-[17px]">{children}</span>
         {sub ? <span className="block truncate text-[13px] text-[#6B7178]">{sub}</span> : null}
@@ -116,7 +116,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-white text-[#111]" role="dialog" aria-label="Montar com perguntas" data-intake="" data-passo={passo}>
       <div className="h-1 w-full bg-[#F1F3F5]">
-        <div className="h-1 bg-[#C4FF41] transition-all" style={{ width: `${((passo + 1) / PASSOS) * 100}%` }} />
+        <div className="h-1 bg-[#00A500] transition-all" style={{ width: `${((passo + 1) / PASSOS) * 100}%` }} />
       </div>
       <div className="flex items-center justify-between px-4 py-3 sm:px-8">
         <span className="text-[13px] font-medium text-[#6B7178]">Laboratório · {passo + 1} de {PASSOS}</span>
@@ -129,7 +129,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
         <div className={`mx-auto w-full px-5 pb-10 pt-[6vh] sm:px-8 ${passo === 2 ? "max-w-5xl" : "max-w-2xl"}`}>
           {passo === 0 ? (
             <section>
-              <p className="mb-2 flex items-center gap-2 text-[14px] font-medium text-[#426105]"><span className="rounded-md bg-[#C4FF41] px-1.5 text-[#111]">1</span> →</p>
+              <p className="mb-2 flex items-center gap-2 text-[14px] font-medium text-[#007A00]"><span className="rounded-md bg-[#00A500] px-1.5 text-white">1</span> →</p>
               <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.01em] sm:text-[34px]">De quem é o produto?</h2>
               <p className="mb-6 mt-2 text-[16px] text-[#6B7178]">Com a Aceleriq, o canvas já vem com objetivo, produto, preço e entregas.</p>
               <div className="space-y-2.5">
@@ -220,7 +220,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
             <section>
               <h2 className="text-[28px] font-semibold leading-tight sm:text-[34px]">Algo mais que o agente precisa saber?</h2>
               <p className="mb-5 mt-2 text-[16px] text-[#6B7178]">Público, promessa, prazo, o que não pode faltar. Fica no projeto para o agente do Lab usar nos ajustes.</p>
-              <textarea autoFocus className="min-h-[160px] w-full rounded-2xl border border-[#E4E7EA] p-4 text-[17px] outline-none placeholder:text-[#B0B6BC] focus:border-[#111] focus:ring-2 focus:ring-[#C4FF41]" placeholder="Ex.: dono de clínica em Curitiba, foco em agenda cheia em 30 dias" value={contexto} onChange={(e) => setContexto(e.target.value)} />
+              <textarea autoFocus className="min-h-[160px] w-full rounded-2xl border border-[#E4E7EA] p-4 text-[17px] outline-none placeholder:text-[#B0B6BC] focus:border-[#111] focus:ring-2 focus:ring-[#00A500]/40" placeholder="Ex.: dono de clínica em Curitiba, foco em agenda cheia em 30 dias" value={contexto} onChange={(e) => setContexto(e.target.value)} />
             </section>
           ) : null}
 
@@ -238,7 +238,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
                   <div key={k} className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]"><span className="text-[#6B7178]">{k}</span><span className="text-right font-medium">{v}</span></div>
                 ))}
               </div>
-              <button type="button" onClick={montar} disabled={criando} className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#111] px-6 text-[16px] font-semibold text-[#C4FF41] disabled:opacity-60" data-montar-canvas="">
+              <button type="button" onClick={montar} disabled={criando} className="mt-6 inline-flex h-12 items-center gap-2 rounded-full bg-[#111] px-6 text-[16px] font-semibold text-white disabled:opacity-60" data-montar-canvas="">
                 {criando ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} Montar o canvas
               </button>
               <p className="mt-3 text-[13px] text-[#6B7178]">Monta pelo modelo, sem custo. Nada é publicado e nenhum anúncio sobe.</p>
@@ -252,7 +252,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
           <ArrowLeft className="h-4 w-4" /> {passo === 0 ? "Cancelar" : "Voltar"}
         </button>
         {passo < PASSOS - 1 ? (
-          <button type="button" onClick={seguir} disabled={!podeSeguir} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#111] px-5 text-[14px] font-semibold text-[#C4FF41] disabled:opacity-35" data-seguir="">
+          <button type="button" onClick={seguir} disabled={!podeSeguir} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#111] px-5 text-[14px] font-semibold text-white disabled:opacity-35" data-seguir="">
             OK <ArrowRight className="h-4 w-4" /> <span className="hidden text-[11px] font-normal text-white/60 sm:inline">Enter ↵</span>
           </button>
         ) : null}

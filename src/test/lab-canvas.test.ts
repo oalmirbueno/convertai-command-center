@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ETAPAS } from "@/features/lab-canvas/catalogo";
 import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "@/features/lab-canvas/dono";
-import { escalaParaCaber, limitesDo, celulaLivre } from "@/features/lab-canvas/layout";
+import { escalaParaCaber, limitesDo, celulaLivre, centroDa, encaixar, posicaoDa, caixaDoNivel, GRADE } from "@/features/lab-canvas/layout";
+import { normalizarLink, aceitaQuadro, capturaDaPagina } from "@/features/lab-canvas/telas/PreviaDoSite";
+import { ehCanvasDeMapa, canvasDoMapa, mapaDoCanvas } from "@/features/lab-canvas/persistencia";
 import { canvasDoMapa, ehCanvasDeMapa, mapaDoCanvas, nivelNoCaminho, trocarNivel } from "@/features/lab-canvas/persistencia";
 import { MODELOS, aplicarCanais, modeloPorId } from "@/features/lab-canvas/templates";
 import { normalizarCanvas } from "@/lib/laboratorio/nos";
@@ -39,8 +41,8 @@ describe("lab-canvas: modelos", () => {
     ups.forEach((u, i) => expect(downs[i].coluna).toBe(u.coluna));
     expect(n.setas.filter((s) => s.tom === "verde").map((s) => s.rotulo)).toEqual(expect.arrayContaining(["+R$ 47", "+R$ 97", "+R$ 197"]));
     expect(n.setas.filter((s) => s.tom === "vermelho")).toHaveLength(3);
-    expect(n.setas.some((s) => s.tom === "tracejado" && s.para === "anuncio")).toBe(true);
-    expect(n.setas.some((s) => s.de === "checkout" && s.para === "zap")).toBe(true);
+    expect(n.setas.some((s) => s.tom === "tracejado" && s.de === "vendas" && s.para === "remk")).toBe(true);
+    expect(n.setas.some((s) => s.tom === "tracejado" && s.de === "checkout" && s.para === "zap")).toBe(true);
   });
 
   it("sem dono, todo preço é marcado como exemplo; número sem fonte fica null (sem dado)", () => {
@@ -135,5 +137,61 @@ describe("lab-canvas: layout cabe na tela", () => {
     const n = modeloPorId("tripwire")!.montar(null);
     const c = celulaLivre(n, 0);
     expect(n.etapas.some((e) => e.coluna === c.coluna && e.linha === c.linha)).toBe(false);
+  });
+});
+
+describe("lab-canvas: posição livre, encaixe e persistência do arrasto", () => {
+  it("sem x/y vale a célula da grade; com x/y vale a posição livre, e o encaixe é de 16 px", () => {
+    const n = modeloPorId("tripwire")!.montar(null);
+    const e = n.etapas[2];
+    const c0 = centroDa(e);
+    expect(posicaoDa({ ...e, x: 400, y: 300 }).cx).toBe(400);
+    expect(centroDa({ ...e, x: 400, y: 300 })).toEqual({ cx: 400, cy: 300 });
+    expect(c0.cx).not.toBe(400);
+    expect(encaixar(407)).toBe(400);
+    expect(encaixar(409)).toBe(416);
+    expect(GRADE).toBe(16);
+  });
+  it("a caixa do nível acompanha o nó arrastado para longe", () => {
+    const n = modeloPorId("tripwire")!.montar(null);
+    const antes = caixaDoNivel(n);
+    const longe = { ...n, etapas: n.etapas.map((e, i) => (i === 0 ? { ...e, x: 3000, y: 2000 } : e)) };
+    const depois = caixaDoNivel(longe);
+    expect(depois.w).toBeGreaterThan(antes.w);
+    expect(depois.h).toBeGreaterThan(antes.h);
+  });
+  it("x e y salvos voltam na leitura do canvas e valores absurdos são limitados", () => {
+    const n = modeloPorId("tripwire")!.montar(null);
+    const mapa = { formato: "lab-canvas-v1" as const, modelo: "tripwire", nome: "T", dono: { tipo: "livre" as const }, oferta: { objetivo: null, produto: null, preco: null, entregas: [] }, raiz: { ...n, etapas: n.etapas.map((e, i) => (i === 0 ? { ...e, x: 432, y: 288 } : i === 1 ? { ...e, x: 99999, y: -99999 } : e)) } };
+    const canvas = canvasDoMapa(mapa);
+    expect(ehCanvasDeMapa(canvas)).toBe(true);
+    const volta = mapaDoCanvas(JSON.parse(JSON.stringify(canvas)))!;
+    expect(volta.raiz.etapas[0].x).toBe(432);
+    expect(volta.raiz.etapas[0].y).toBe(288);
+    expect(volta.raiz.etapas[1].x).toBe(8000);
+    expect(volta.raiz.etapas[1].y).toBe(-4000);
+    expect(volta.raiz.etapas[2].x).toBeUndefined();
+  });
+});
+
+describe("lab-canvas: link da página", () => {
+  it("aceita o endereço sem https, o caminho do painel e recusa o que não é página", () => {
+    expect(normalizarLink("aceleriq.com")).toBe("https://aceleriq.com/");
+    expect(normalizarLink("  https://aceleriq.com/lp?x=1 ")).toBe("https://aceleriq.com/lp?x=1");
+    expect(normalizarLink("/proposta/abc")).toBe(`${window.location.origin}/proposta/abc`);
+    expect(normalizarLink("javascript:alert(1)")).toBeNull();
+    expect(normalizarLink("mailto:a@b.com")).toBeNull();
+    expect(normalizarLink("duas palavras")).toBeNull();
+    expect(normalizarLink("semponto")).toBeNull();
+    expect(normalizarLink("")).toBeNull();
+  });
+  it("só abre ao vivo o que sabemos que aceita quadro; o resto vem como imagem", () => {
+    expect(aceitaQuadro("https://aceleriq.online/x")).toBe(true);
+    expect(aceitaQuadro("https://lab-canvas-aceleriq-painel.almirbarrosbueno.workers.dev/")).toBe(true);
+    expect(aceitaQuadro("https://aceleriq.com/")).toBe(false);
+    const cap = capturaDaPagina("https://aceleriq.com/", "celular");
+    expect(cap.startsWith("https://api.microlink.io/?")).toBe(true);
+    expect(cap).toContain("url=https%3A%2F%2Faceleriq.com%2F");
+    expect(cap).toContain("viewport.width=390");
   });
 });

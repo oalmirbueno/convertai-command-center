@@ -69,3 +69,11 @@ cliente.
 5. **Tabelas próprias**, se o mapa crescer além do jsonb: a DDL proposta pelo Embala em
    `produtos-aceleriq/funis/spec-funis.sql` (12 tabelas `funil_*`). Só com o OK do Almir.
 6. **Aposentar o Início antigo** e o editor antigo quando tudo tiver migrado.
+
+## Ajustes da v2 (07/12/2026, após a revisão do Almir)
+
+- **Janela em vez de painel lateral.** Clicar numa etapa abre uma janela grande no centro (fundo escurecido; fecha com X, Esc ou clique fora; rola só por dentro). "+ Etapa" e "Resumo" também são janelas. Duplo clique em uma etapa com canvas de dentro (Anúncios) continua entrando no sub-canvas; a janela traz o botão "Abrir o canvas de dentro".
+- **Arrasto corrigido.** Causa: o cartão seguia o mouse, mas ao soltar ele era arredondado para a célula da grade e, se a célula já tinha outro cartão (ou era a mesma), o movimento era descartado e o nó voltava. Agora a posição é livre (`x`, `y` = centro do cartão, em px do mundo, guardada em `lab_projetos.canvas`, encaixe de 16 px ao soltar), as setas e os valores nelas recalculam durante o arrasto, Shift/Ctrl/⌘ marca vários e move juntos. Os ouvintes ficam na janela (o gesto não se perde fora do cartão).
+- **Menos ruído.** Cartões enxutos (ícone, nome, uma linha; preço só quando existe e uma vez só: se a seta que chega já traz o valor, o cartão não repete). "sem dado" saiu dos cartões (fica na janela). Paleta Aceleriq: #00A500, preto, branco e neutros. Setas finas; laços tracejados repetidos saíram do modelo tripwire.
+- **Abrir a página.** Aceita "aceleriq.com" sem https e caminhos do painel (`/proposta/...`). Duas visões: **Imagem** (captura da página por serviço público de captura, funciona com site que proíbe quadro) e **Ao vivo** (iframe; é o padrão só para o painel, `*.workers.dev`, `aceleriq.online` e endereços de teste). `aceleriq.com` manda `frame-ancestors` restrito e **não pode** ser embutido: ali vale a imagem + "Abrir em nova aba". Sugestões de link vêm de `social_client_identity.website` (cliente) e `agencia_dados.site` (Aceleriq), só leitura.
+- **Sem rolagem da página.** O editor trava a rolagem do `html` e o canvas ocupa a janela toda; a roda do mouse dá zoom no cursor (rolagem fina do trackpad e Shift movem; Ctrl/⌘+roda e pinça dão zoom). Na home do Lab a página não rola: só a galeria e a coluna da direita rolam por dentro.

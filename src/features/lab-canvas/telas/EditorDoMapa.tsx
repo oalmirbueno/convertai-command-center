@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Check, ChevronRight, Cloud, Loader2, PanelRight, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Cloud, Loader2, PieChart, Plus, RefreshCw } from "lucide-react";
 import { ehConflitoDeVersao, lerProjeto, salvarProjeto } from "@/lib/laboratorio/api";
 import { textoDoErro } from "@/lib/mesa/api";
+import { useSemRolagemDaPagina } from "@/lib/laboratorio/semRolagemDaPagina";
 import { ETAPAS } from "../catalogo";
 import { celulaLivre } from "../layout";
 import { canvasDoMapa, mapaDoCanvas, nivelNoCaminho, trocarNivel } from "../persistencia";
@@ -52,7 +53,8 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   const [estado, setEstado] = useState<Estado>("salvo");
   const [caminho, setCaminho] = useState<string[]>([]);
   const [selecionada, setSelecionada] = useState<string | null>(null);
-  const [lateral, setLateral] = useState(false);
+  const [lateral, setLateral] = useState<null | "etapas" | "resumo">(null);
+  useSemRolagemDaPagina(true);
   const sujo = useRef(false);
 
   useEffect(() => {
@@ -138,7 +140,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     const nova: EtapaDoMapa = { id, tipo, titulo: def.rotulo, coluna: cel.coluna, linha: cel.linha, canal: def.canal, ferramenta: def.ferramenta, motor: def.motor, metricas: [{ rotulo: "Pessoas", valor: null, fonte: "sem fonte" }] };
     mudarNivel((n) => ({ ...n, etapas: [...n.etapas, nova] }));
     setSelecionada(id);
-    setLateral(false);
+    setLateral(null);
   };
 
   const mudarDono = (valor: string) => {
@@ -169,7 +171,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     return (
       <div className="flex h-[70vh] flex-col items-center justify-center gap-3 bg-white text-[#3D4247]">
         <p>{consulta.error ? textoDoErro(consulta.error, "Não consegui abrir o mapa.") : "Este projeto não é um mapa no formato novo."}</p>
-        <button type="button" onClick={onVoltar} className="rounded-full bg-[#111] px-4 py-2 text-[13px] font-semibold text-[#C4FF41]">Voltar</button>
+        <button type="button" onClick={onVoltar} className="rounded-full bg-[#111] px-4 py-2 text-[13px] font-semibold text-white">Voltar</button>
       </div>
     );
   }
@@ -213,31 +215,30 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           <EstadoIcone className={`h-4 w-4 ${estado === "salvando" ? "animate-spin" : ""} ${estado === "erro" ? "text-[#B4231A]" : ""}`} aria-hidden="true" />
           {estado === "salvo" ? "Salvo" : estado === "salvando" ? "Salvando" : estado === "erro" ? "Não salvou" : "Alterado"}
         </span>
-        <button type="button" onClick={() => { setLateral(true); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full bg-[#111] px-4 text-[13px] font-semibold text-[#C4FF41]" data-abrir-biblioteca="">
+        <button type="button" onClick={() => { setLateral("etapas"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full bg-[#00A500] px-4 text-[13px] font-semibold text-white hover:bg-[#008F00]" data-abrir-biblioteca="">
           <Plus className="h-4 w-4" aria-hidden="true" /> Etapa
         </button>
-        <button type="button" onClick={() => { setLateral((v) => !v); setSelecionada(null); }} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label="Resumo e biblioteca" aria-pressed={lateral}>
-          <PanelRight className="h-5 w-5" />
+        <button type="button" onClick={() => { setLateral("resumo"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3.5 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" data-abrir-resumo="">
+          <PieChart className="h-4 w-4" aria-hidden="true" /> Resumo
         </button>
       </header>
       <div className="relative min-h-0 flex-1">
         <QuadroDoMapa
           nivel={nivel}
           selecionada={selecionada}
-          onSelecionar={(id) => { setSelecionada(id); if (id) setLateral(false); }}
-          onAbrir={abrir}
-          onMover={(id, coluna, linha) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (e.id === id ? { ...e, coluna, linha } : e)) }))}
+          onClicar={(id) => { setLateral(null); setSelecionada(id); }}
+          onAbrirCanvas={abrir}
+          onFundo={() => setSelecionada(null)}
+          onMover={(novas) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (novas[e.id] ? { ...e, x: novas[e.id].x, y: novas[e.id].y } : e)) }))}
           chaveDoAjuste={caminho.join("/")}
         />
         {caminho.length === 0 && mapa.oferta.produto ? (
-          <div className="pointer-events-none absolute bottom-4 left-4 max-w-[300px] rounded-2xl border border-[#EEF0F2] bg-white/95 p-3 shadow-sm" data-oferta-do-mapa="">
+          <div className="pointer-events-none absolute bottom-4 left-4 max-w-[260px] rounded-2xl border border-[#EEF0F2] bg-white/95 px-3.5 py-2.5" data-oferta-do-mapa="">
             <p className="text-[11px] uppercase tracking-[0.08em] text-[#6B7178]">{mapa.dono.tipo === "aceleriq" ? "Produto da Aceleriq" : mapa.dono.tipo === "cliente" ? mapa.dono.nome : "Produto"}</p>
-            <p className="text-[15px] font-semibold leading-tight">{mapa.oferta.produto}</p>
-            <p className="text-[13px] text-[#3D4247]">Preço: <b>{mapa.oferta.preco || "sem dado"}</b></p>
+            <p className="text-[14px] font-semibold leading-tight">{mapa.oferta.produto} <span className="font-normal text-[#6B7178]">· {mapa.oferta.preco || "sem preço"}</span></p>
           </div>
         ) : null}
-        <div className="absolute bottom-0 right-0 top-0 flex">
-          {etapa ? (
+        {etapa ? (
             <PainelDaEtapa
               etapa={etapa}
               temFilho={!!(nivel.filhos && nivel.filhos[etapa.id]) || !!ETAPAS[etapa.tipo].abreFilho}
@@ -253,10 +254,8 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
               onLigar={(para: string, rotulo: string, tom: TomDaSeta) => mudarNivel((n) => (n.setas.some((s) => s.de === etapa.id && s.para === para) ? n : { ...n, setas: [...n.setas, { id: `${etapa.id}__${para}`, de: etapa.id, para, rotulo: rotulo || undefined, tom }] }))}
               onDesligar={(sid) => mudarNivel((n) => ({ ...n, setas: n.setas.filter((s) => s.id !== sid) }))}
             />
-          ) : lateral ? (
-            <PainelLateral mapa={mapa} onAdicionar={adicionar} onFechar={() => setLateral(false)} />
-          ) : null}
-        </div>
+        ) : null}
+        {lateral ? <PainelLateral mapa={mapa} abaInicial={lateral} onAdicionar={adicionar} onFechar={() => setLateral(null)} /> : null}
       </div>
     </div>
   );

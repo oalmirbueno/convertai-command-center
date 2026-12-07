@@ -29,7 +29,7 @@ export interface DefinicaoDaEtapa {
 }
 
 // Pastéis sobre branco, com ícone em tom escuro (contraste AA no ícone grande).
-const LIMA = { fundo: "#EEF9CF", cor: "#3F5F00" };
+const LIMA = { fundo: "#E6F6E6", cor: "#007A00" };
 const MENTA = { fundo: "#DDF5EA", cor: "#0B6B47" };
 const CEU = { fundo: "#E1EEFF", cor: "#1D4ED8" };
 const LILAS = { fundo: "#EDE7FF", cor: "#5B3CC4" };
@@ -91,4 +91,4 @@ export const GRUPOS_DA_BIBLIOTECA: GrupoDaEtapa[] = ["Tráfego", "Páginas", "Co
 export const ehTipoDeEtapa = (v: unknown): v is TipoDeEtapa => typeof v === "string" && Object.prototype.hasOwnProperty.call(ETAPAS, v);
 
 /** Cor da seta por tom (verde = venda a mais, vermelho = recusa, tracejado = laço de volta). */
-export const COR_DA_SETA = { neutro: "#9AA3AD", verde: "#4D7C0F", vermelho: "#D93F1F", tracejado: "#7C8792" } as const;
+export const COR_DA_SETA = { neutro: "#AEB4BB", verde: "#00A500", vermelho: "#D9534F", tracejado: "#8F969D" } as const;

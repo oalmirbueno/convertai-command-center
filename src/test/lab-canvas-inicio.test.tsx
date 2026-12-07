@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /** INF-24 (07/12/2026): Início novo, intake estilo Typeform e o mapa aberto no editor novo. */
 
-const m = vi.hoisted(() => ({ chamar: vi.fn(), criado: null as any }));
+const m = vi.hoisted(() => ({ chamar: vi.fn(), criado: null as any, salvos: 0 }));
 
 vi.mock("@/lib/mesa/api", async (orig) => ({ ...(await orig<typeof import("@/lib/mesa/api")>()), chamarFuncao: m.chamar }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ profile: { role: "admin" }, user: { id: "u1" } }) }));
@@ -38,6 +38,7 @@ m.chamar.mockImplementation(async (f: string, corpo: any) => {
       m.criado = { id: ID, nome: corpo.nome, client_id: corpo.client_id, contexto: corpo.contexto || "", canvas: corpo.canvas, versao: 1, status: "ativo", updated_at: "2026-12-07T19:00:00Z" };
       return { projeto: m.criado };
     case "projeto_ler": return { projeto: m.criado, execucoes: {} };
+    case "projeto_salvar": m.criado = { ...m.criado, canvas: corpo.canvas, versao: (m.criado.versao || 1) + 1 }; m.salvos += 1; return { projeto: m.criado };
     default: return {};
   }
 });
@@ -75,6 +76,36 @@ describe("Laboratório: Início novo e mapa", () => {
     expect(m.criado.client_id).toBeNull();
     await waitFor(() => expect(screen.getByTestId("endereco").textContent).toContain(`projeto=${ID}`));
     expect(await screen.findByLabelText("Caminho dos canvas", {}, { timeout: 4000 })).toBeInTheDocument();
+    // Clicar numa etapa abre uma JANELA (pop-up) com o conteúdo; nunca um painel na lateral.
+    const ponteiro = (alvo: EventTarget, tipo: string) => act(() => { alvo.dispatchEvent(new MouseEvent(tipo, { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 0 })); });
+    ponteiro(document.querySelector('[data-etapa="vendas"]') as HTMLElement, "pointerdown");
+    ponteiro(window, "pointerup");
+    const janela = await screen.findByRole("dialog", { name: "Pulso" });
+    expect(janela.getAttribute("data-painel-da-etapa")).toBe("vendas");
+    expect(document.querySelector("aside")).toBeNull();
+    expect(document.querySelector("[data-painel-lateral]")).toBeNull();
+    // Endereço sem https vira link completo e abre a prévia (imagem para site que proíbe quadro).
+    const campo = document.querySelector("[data-campo-link]") as HTMLInputElement;
+    fireEvent.change(campo, { target: { value: "aceleriq.com" } });
+    fireEvent.blur(campo);
+    await waitFor(() => expect((document.querySelector("[data-campo-link]") as HTMLInputElement).value).toBe("https://aceleriq.com/"));
+    const img = document.querySelector('[data-quadro-da-previa="imagem"] img') as HTMLImageElement;
+    expect(img.getAttribute("src")).toContain("api.microlink.io");
+    expect(document.querySelector("[data-abrir-em-nova-aba]")!.getAttribute("href")).toBe("https://aceleriq.com/");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Arrastar grava a posição no canvas (lab_projetos.canvas) pelo salvar de sempre.
+    const antes = m.salvos;
+    const anuncio = document.querySelector('[data-etapa="anuncio"]') as HTMLElement;
+    ponteiro(anuncio, "pointerdown");
+    act(() => { window.dispatchEvent(new MouseEvent("pointermove", { clientX: 210, clientY: 90 })); });
+    act(() => { window.dispatchEvent(new MouseEvent("pointerup", { clientX: 210, clientY: 90 })); });
+    await waitFor(() => expect(m.salvos).toBeGreaterThan(antes), { timeout: 4000 });
+    const salvo = m.criado.canvas.nos[0].dados.mapa.raiz.etapas.find((e: any) => e.id === "anuncio");
+    expect(typeof salvo.x).toBe("number");
+    expect(salvo.x % 16).toBe(0);
+    expect(salvo.y % 16).toBe(0);
+    expect(m.criado.canvas.nos[0].dados.mapa.raiz.etapas.find((e: any) => e.id === "vendas").url).toBe("https://aceleriq.com/");
     // Anúncios abre o canvas de dentro, com breadcrumb.
     fireEvent.doubleClick(document.querySelector('[data-etapa="anuncio"]') as HTMLElement);
     await waitFor(() => expect(document.querySelector('[data-editor-do-mapa]')!.getAttribute("data-nivel")).toBe("anuncio"));

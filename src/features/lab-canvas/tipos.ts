@@ -46,6 +46,9 @@ export interface EtapaDoMapa {
   /** Coluna e linha da grade (layout em colunas; o canvas cabe na tela sozinho). */
   coluna: number;
   linha: number;
+  /** Posição livre (centro do cartão, em px do mundo). Vem do arrasto; sem ela vale a coluna/linha. */
+  x?: number;
+  y?: number;
   /** Link da página/checkout/pixel: vira a prévia viva. */
   url?: string;
   canal?: string;

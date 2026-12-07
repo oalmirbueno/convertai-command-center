@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { ETAPAS, GRUPOS_DA_BIBLIOTECA } from "../catalogo";
+import Janela from "./Janela";
 import type { MapaDoLab, NivelDoMapa, TipoDeEtapa } from "../tipos";
 
 /**
@@ -11,7 +12,7 @@ import type { MapaDoLab, NivelDoMapa, TipoDeEtapa } from "../tipos";
  * não tem fonte aparece "sem dado".
  */
 
-const CORES_DOS_GRUPOS: Record<string, string> = { Tráfego: "#7FB3FF", Páginas: "#C4FF41", Compra: "#5FD3A0", Relacionamento: "#B59CFF", Anúncios: "#FFB38A", Outros: "#D9DDE1" };
+const CORES_DOS_GRUPOS: Record<string, string> = { Tráfego: "#7FB3FF", Páginas: "#00A500", Compra: "#5FD3A0", Relacionamento: "#B59CFF", Anúncios: "#FFB38A", Outros: "#D9DDE1" };
 
 function contarTudo(n: NivelDoMapa, acc: NivelDoMapa["etapas"] = []): NivelDoMapa["etapas"] {
   acc.push(...n.etapas);
@@ -19,8 +20,8 @@ function contarTudo(n: NivelDoMapa, acc: NivelDoMapa["etapas"] = []): NivelDoMap
   return acc;
 }
 
-export default function PainelLateral({ mapa, onAdicionar, onFechar }: { mapa: MapaDoLab; onAdicionar: (t: TipoDeEtapa) => void; onFechar: () => void }) {
-  const [aba, setAba] = useState<"etapas" | "resumo">("etapas");
+export default function PainelLateral({ mapa, abaInicial = "etapas", onAdicionar, onFechar }: { mapa: MapaDoLab; abaInicial?: "etapas" | "resumo"; onAdicionar: (t: TipoDeEtapa) => void; onFechar: () => void }) {
+  const [aba, setAba] = useState<"etapas" | "resumo">(abaInicial);
   const [busca, setBusca] = useState("");
   const tipos = (Object.keys(ETAPAS) as TipoDeEtapa[]).filter((t) => !busca || ETAPAS[t].rotulo.toLowerCase().includes(busca.toLowerCase()));
   const todas = useMemo(() => contarTudo(mapa.raiz), [mapa]);
@@ -34,19 +35,19 @@ export default function PainelLateral({ mapa, onAdicionar, onFechar }: { mapa: M
   const paginas = todas.filter((e) => ETAPAS[e.tipo].previa).length;
 
   return (
-    <aside className="flex h-full w-[340px] max-w-[92vw] flex-col border-l border-[#EEF0F2] bg-white shadow-[-20px_0_40px_-30px_rgba(17,17,17,.4)]" onPointerDown={(e) => e.stopPropagation()} data-painel-lateral="">
+    <Janela rotulo={aba === "etapas" ? "Adicionar etapa" : "Resumo do mapa"} onFechar={onFechar} dados={{ "data-painel-lateral": "" }}>
       <div className="flex items-center gap-1 border-b border-[#EEF0F2] p-2">
         {(["etapas", "resumo"] as const).map((a) => (
           <button key={a} type="button" onClick={() => setAba(a)} aria-pressed={aba === a} className={`h-9 rounded-full px-4 text-[13px] font-medium ${aba === a ? "bg-[#111] text-white" : "text-[#3D4247] hover:bg-[#F1F3F5]"}`}>
             {a === "etapas" ? "Etapas" : "Resumo"}
           </button>
         ))}
-        <button type="button" onClick={onFechar} className="ml-auto flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label="Fechar painel">
+        <button type="button" onClick={onFechar} className="ml-auto flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label="Fechar">
           <X className="h-4 w-4" />
         </button>
       </div>
       {aba === "etapas" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
           <label className="mb-3 flex items-center gap-2 rounded-full border border-[#E4E7EA] px-3 py-2">
             <Search className="h-4 w-4 text-[#9AA0A6]" aria-hidden="true" />
             <input className="w-full bg-transparent text-[13.5px] text-[#111] outline-none placeholder:text-[#9AA0A6]" placeholder="Buscar etapa ou ferramenta" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar etapa" />
@@ -57,7 +58,7 @@ export default function PainelLateral({ mapa, onAdicionar, onFechar }: { mapa: M
             return (
               <div key={g} className="mb-4">
                 <p className="mb-2 px-1 text-[11.5px] font-medium uppercase tracking-[0.08em] text-[#6B7178]">{g}</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
                   {doGrupo.map((t) => {
                     const d = ETAPAS[t];
                     const I = d.icone;
@@ -76,7 +77,7 @@ export default function PainelLateral({ mapa, onAdicionar, onFechar }: { mapa: M
           })}
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4" data-resumo-do-mapa="">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5" data-resumo-do-mapa="">
           <p className="mb-2 text-[11.5px] font-medium uppercase tracking-[0.08em] text-[#6B7178]">Produto</p>
           <div className="mb-4 rounded-2xl bg-[#F6F7F8] p-3">
             <p className="text-[15px] font-semibold text-[#111]">{mapa.oferta.produto || "sem produto"}</p>
@@ -121,6 +122,6 @@ export default function PainelLateral({ mapa, onAdicionar, onFechar }: { mapa: M
           <p className="mt-4 text-[12px] text-[#6B7178]">{todas.length} etapas no total (com os canvas de dentro) · {comLink} de {paginas} páginas com link.</p>
         </div>
       )}
-    </aside>
+    </Janela>
   );
 }

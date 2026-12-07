@@ -54,6 +54,8 @@ function etapaValida(b: unknown): EtapaDoMapa | null {
     exemplo: o.exemplo === true,
     coluna: Number.isFinite(Number(o.coluna)) ? Math.max(0, Math.min(30, Math.round(Number(o.coluna)))) : 0,
     linha: Number.isFinite(Number(o.linha)) ? Math.max(0, Math.min(30, Math.round(Number(o.linha)))) : 0,
+    x: Number.isFinite(Number(o.x)) && o.x !== null && o.x !== undefined ? Math.max(-4000, Math.min(8000, Math.round(Number(o.x)))) : undefined,
+    y: Number.isFinite(Number(o.y)) && o.y !== null && o.y !== undefined ? Math.max(-4000, Math.min(8000, Math.round(Number(o.y)))) : undefined,
     url: texto(o.url, 500),
     canal: texto(o.canal, 60),
     ferramenta: texto(o.ferramenta, 60),

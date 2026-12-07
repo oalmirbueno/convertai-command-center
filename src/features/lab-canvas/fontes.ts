@@ -103,3 +103,32 @@ export function numeroNaTela(v: number | null | undefined, casas = 0): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "sem dado";
   return v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 }
+
+export interface LinkSugerido { rotulo: string; url: string }
+
+/**
+ * Páginas que o painel já conhece (leitura): o site do cliente que veio do perfil do
+ * Instagram (social_client_identity.website) ou, sem cliente, o site da agência
+ * (agencia_dados.site). Erro de leitura vira lista vazia: é só sugestão.
+ */
+export async function lerSitesDoDono(clienteId: string | null): Promise<LinkSugerido[]> {
+  try {
+    if (clienteId) {
+      const { data } = await db.from("social_client_identity").select("website, captured_at").eq("client_id", clienteId).order("captured_at", { ascending: false }).limit(3);
+      return lista(data).flatMap((l) => (str(l.website) ? [{ rotulo: "Site do cliente (perfil)", url: String(l.website) }] : [])).slice(0, 1);
+    }
+    const { data } = await db.from("agencia_dados").select("site").limit(1);
+    return lista(data).flatMap((l) => (str(l.site) ? [{ rotulo: "Site da Aceleriq", url: String(l.site) }] : []));
+  } catch {
+    return [];
+  }
+}
+
+/** Sugestões de link para uma etapa de página sem link: o que o painel já sabe do dono; para a Aceleriq, o site público dela. */
+export function sugerirLinks(e: { url?: string }, clienteId: string | null, lidos: LinkSugerido[]): LinkSugerido[] {
+  if (e.url) return [];
+  const todos = [...lidos];
+  if (!clienteId && !todos.length) todos.push({ rotulo: "Site da Aceleriq", url: "https://aceleriq.com" });
+  const vistos = new Set<string>();
+  return todos.filter((l) => (vistos.has(l.url) ? false : (vistos.add(l.url), true)));
+}

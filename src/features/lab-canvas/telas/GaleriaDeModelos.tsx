@@ -44,14 +44,14 @@ export default function GaleriaDeModelos({ onEscolher, destaque, compacta }: { o
             key={m.id}
             type="button"
             onClick={() => onEscolher(m)}
-            className={`group rounded-[24px] border p-2 text-left transition hover:-translate-y-0.5 hover:shadow-[0_12px_30px_-16px_rgba(17,17,17,.35)] ${destaque === m.id ? "border-[#111] ring-2 ring-[#C4FF41]" : "border-[#E9ECEF] bg-[#FAFAFB]"}`}
+            className={`group rounded-[24px] border p-2 text-left transition hover:-translate-y-0.5 hover:shadow-[0_12px_30px_-16px_rgba(17,17,17,.35)] ${destaque === m.id ? "border-[#111] ring-2 ring-[#00A500]/40" : "border-[#E9ECEF] bg-[#FAFAFB]"}`}
             data-modelo={m.id}
           >
             <MiniaturaDoModelo m={m} />
             <div className="px-2 pb-1.5 pt-2.5">
               <div className="flex items-center gap-2">
                 <p className="truncate text-[15px] font-semibold text-[#111]">{m.nome}</p>
-                {destaque === m.id ? <span className="shrink-0 rounded-full bg-[#C4FF41] px-2 py-0.5 text-[10.5px] font-semibold text-[#111]">sugerido</span> : null}
+                {destaque === m.id ? <span className="shrink-0 rounded-full bg-[#00A500] px-2 py-0.5 text-[10.5px] font-semibold text-[#111]">sugerido</span> : null}
               </div>
               <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-[#5B6168]">{m.descricao}</p>
               <p className="mt-2 text-[11px] text-[#9AA0A6]">{m.nivel} · {m.fonte}</p>

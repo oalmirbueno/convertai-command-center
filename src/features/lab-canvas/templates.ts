@@ -121,7 +121,7 @@ function tripwire(oferta?: OfertaDoMapa | null): NivelDoMapa {
       etapa("membros", "membros", 6, 1, { legenda: "Entrega do produto" }),
       etapa("emailpos", "email_pos", 6, 2, { legenda: "Boas-vindas e ativação" }),
       etapa("remk", "remarketing", 1, 3, { legenda: "Visitou e não comprou" }),
-      etapa("zap", "whatsapp_recuperacao", 2, 3, { legenda: "Abandono de checkout" }),
+      etapa("zap", "whatsapp_recuperacao", 2, 3, { legenda: "Recupera o checkout" }),
     ],
     setas: [
       seta("anuncio", "vendas", "clique"),
@@ -141,9 +141,7 @@ function tripwire(oferta?: OfertaDoMapa | null): NivelDoMapa {
       seta("obrigado", "membros"),
       seta("membros", "emailpos"),
       seta("vendas", "remk", "saiu", "tracejado"),
-      seta("remk", "anuncio", "volta", "tracejado"),
       seta("checkout", "zap", "abandono", "tracejado"),
-      seta("zap", "checkout", "recupera", "tracejado"),
     ],
     chips: [
       { rotulo: "Entrada", valor: entrada.preco, fonte: entrada.exemplo ? "exemplo" : "seed de ofertas" },
@@ -413,7 +411,6 @@ function vsl(oferta?: OfertaDoMapa | null): NivelDoMapa {
       seta("up1", "obrigado"),
       seta("down1", "obrigado"),
       seta("vsl", "remk", "saiu", "tracejado"),
-      seta("remk", "anuncio", "volta", "tracejado"),
     ],
     chips: [ex("Retenção no vídeo", "sem meta"), ex("Página → checkout", "5–10%")],
   });
