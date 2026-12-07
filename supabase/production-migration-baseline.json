@@ -3505,6 +3505,30 @@
       "remote_name": "intermediador_continuar",
       "remote_statements_sha256": "468392109bc5460c7863fe93e78bd60cbc23b7f78f2e649c0fb4782096188554",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261207110000",
+      "path": "supabase/migrations/20261207110000_inf22_garantia_eventos.sql",
+      "local_sha256": "df2de605a374af178ab119d217ae0b7c5ce8f34ff614ad3f01b6aa5ee4b20255",
+      "remote_name": "inf22_garantia_eventos",
+      "remote_statements_sha256": "c09a0487fe1c0a84c58fa976ee7c175d1091476a5fc0699402089bcc8c114774",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261207110100",
+      "path": "supabase/migrations/20261207110100_inf22_trava_aprovacao_anuncio.sql",
+      "local_sha256": "70245699d34b007b753933c0a7c4507c9626f3ffda015216893ef77e7db9107f",
+      "remote_name": "inf22_trava_aprovacao_anuncio",
+      "remote_statements_sha256": "ed81dc4fbceb25b5b26191827c9f8a8046a748ad35f5017c310b56ce9e7f24df",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261207110200",
+      "path": "supabase/migrations/20261207110200_inf22_motor_credito_sombra.sql",
+      "local_sha256": "11ef5f632ec79dd9a227de4038935850952ef0a597fc60d2c06e8dbefbf5d529",
+      "remote_name": "inf22_motor_credito_sombra",
+      "remote_statements_sha256": "dae9ce9d70c57ba6dbd04fd693e640bd6b4e4147fcf2d478ea70d4b42a821309",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
