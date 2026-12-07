@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Check, ChevronRight, Cloud, Loader2, PieChart, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Cloud, Loader2, PieChart, Plus, RefreshCw } from "lucide-react";
 import { ehConflitoDeVersao, lerProjeto, salvarProjeto } from "@/lib/laboratorio/api";
 import { textoDoErro } from "@/lib/mesa/api";
 import { useSemRolagemDaPagina } from "@/lib/laboratorio/semRolagemDaPagina";
@@ -10,7 +10,8 @@ import { celulaLivre } from "../layout";
 import { canvasDoMapa, mapaDoCanvas, nivelNoCaminho, trocarNivel } from "../persistencia";
 import { filhoDeAnuncios, modeloPorId } from "../templates";
 import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono";
-import { lerContaDaAceleriq, type AlvoDasFontes } from "../fontes";
+import { lerContaDaAceleriq, lerCriativos, lerSitesDoDono, type AlvoDasFontes } from "../fontes";
+import { ProvedorDeMiniaturas } from "../miniaturas";
 import type { DonoDoMapa, EtapaDoMapa, MapaDoLab, NivelDoMapa, TipoDeEtapa, TomDaSeta } from "../tipos";
 import QuadroDoMapa from "./QuadroDoMapa";
 import PainelDaEtapa from "./PainelDaEtapa";
@@ -54,6 +55,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   const [caminho, setCaminho] = useState<string[]>([]);
   const [selecionada, setSelecionada] = useState<string | null>(null);
   const [lateral, setLateral] = useState<null | "etapas" | "resumo">(null);
+  const [resumoAberto, setResumoAberto] = useState(true);
   useSemRolagemDaPagina(true);
   const sujo = useRef(false);
 
@@ -118,6 +120,12 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
       : mapa.dono.tipo === "aceleriq"
         ? { clienteId: null, contaExternaId: contaAceleriq.data || null }
         : { clienteId: null, contaExternaId: null };
+  const sitesDoDono = useQuery({ queryKey: ["lab-canvas", "sites", mapa?.dono.tipo === "cliente" ? mapa.dono.clienteId : null], queryFn: () => lerSitesDoDono(mapa && mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : null), enabled: !!mapa && mapa.dono.tipo !== "livre", staleTime: 300_000 });
+  const criativosDoDono = useQuery({ queryKey: ["lab-canvas", "criativos", alvo, null], queryFn: () => lerCriativos(alvo, null), enabled: !!(alvo.clienteId || alvo.contaExternaId), staleTime: 60_000 });
+  const miniaturas = useMemo(() => ({
+    siteSugerido: (sitesDoDono.data && sitesDoDono.data[0] && sitesDoDono.data[0].url) || (mapa && mapa.dono.tipo !== "cliente" ? "https://aceleriq.com" : null),
+    criativos: (criativosDoDono.data || []).map((c) => c.miniatura).filter((x): x is string => !!x).slice(0, 6),
+  }), [sitesDoDono.data, criativosDoDono.data, mapa]);
   const clienteDaAgenda = mapa && mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : mapa && mapa.dono.tipo === "aceleriq" ? clienteAceleriq?.id || null : null;
 
   const abrir = (id: string) => {
@@ -182,7 +190,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-white text-[#111]" style={{ paddingTop: "env(safe-area-inset-top)" }} data-editor-do-mapa="" data-nivel={caminho.join("/") || "raiz"}>
-      <header className="flex min-h-[60px] flex-wrap items-center gap-2 border-b border-[#EEF0F2] px-3 py-2 sm:px-4">
+      <header className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#EEF0F2] px-3 py-1.5 sm:px-4" data-barra-do-editor="">
         <button type="button" onClick={caminho.length ? () => { setCaminho((c) => c.slice(0, -1)); setSelecionada(null); } : onVoltar} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label={caminho.length ? "Voltar um nível" : "Voltar ao Laboratório"}>
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -221,8 +229,25 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         <button type="button" onClick={() => { setLateral("resumo"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3.5 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" data-abrir-resumo="">
           <PieChart className="h-4 w-4" aria-hidden="true" /> Resumo
         </button>
+        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-pressed={resumoAberto} className="flex h-10 w-10 items-center justify-center rounded-full text-[#3D4247] hover:bg-[#F1F3F5]" aria-label={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar a faixa de produto e números"} title={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar produto, entrada e objetivo"} data-alternar-faixa="">
+          {resumoAberto ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+        </button>
+        {resumoAberto && ((nivel.chips && nivel.chips.length) || mapa.oferta.produto) ? (
+          <div className="order-last flex w-full flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-[#F1F3F5] pt-1.5 text-[13.5px] text-[#3D4247]" data-resumo-do-topo="">
+            {mapa.oferta.produto ? (
+              <span data-oferta-do-mapa=""><span className="text-[#6B7178]">{mapa.dono.tipo === "aceleriq" ? "Produto da Aceleriq" : mapa.dono.tipo === "cliente" ? mapa.dono.nome : "Produto"}:</span> <b className="text-[#111]">{mapa.oferta.produto}</b>{mapa.oferta.preco ? <span> · {mapa.oferta.preco}</span> : null}</span>
+            ) : null}
+            {(nivel.chips || []).map((c) => (
+              <span key={c.rotulo} title={`fonte: ${c.fonte}`}>
+                <span className="text-[#6B7178]">{c.rotulo}:</span> <b className={c.valor ? "text-[#111]" : "font-normal italic text-[#9AA0A6]"}>{c.valor ?? "sem dado"}</b>
+                {c.fonte === "exemplo" ? <span className="ml-1 text-[11px] font-medium text-[#5A9A5A]">ex.</span> : null}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </header>
       <div className="relative min-h-0 flex-1">
+        <ProvedorDeMiniaturas value={miniaturas}>
         <QuadroDoMapa
           nivel={nivel}
           selecionada={selecionada}
@@ -232,12 +257,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           onMover={(novas) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (novas[e.id] ? { ...e, x: novas[e.id].x, y: novas[e.id].y } : e)) }))}
           chaveDoAjuste={caminho.join("/")}
         />
-        {caminho.length === 0 && mapa.oferta.produto ? (
-          <div className="pointer-events-none absolute bottom-4 left-4 max-w-[260px] rounded-2xl border border-[#EEF0F2] bg-white/95 px-3.5 py-2.5" data-oferta-do-mapa="">
-            <p className="text-[11px] uppercase tracking-[0.08em] text-[#6B7178]">{mapa.dono.tipo === "aceleriq" ? "Produto da Aceleriq" : mapa.dono.tipo === "cliente" ? mapa.dono.nome : "Produto"}</p>
-            <p className="text-[14px] font-semibold leading-tight">{mapa.oferta.produto} <span className="font-normal text-[#6B7178]">· {mapa.oferta.preco || "sem preço"}</span></p>
-          </div>
-        ) : null}
+        </ProvedorDeMiniaturas>
         {etapa ? (
             <PainelDaEtapa
               etapa={etapa}
