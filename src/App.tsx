@@ -94,6 +94,7 @@ const AdminEscritorio = rotas.lazy(() => import("@/pages/AdminEscritorio"));
 const AdminMetricas = rotas.lazy(() => import("@/pages/AdminMetricas"));
 const AdminAds = rotas.lazy(() => import("@/pages/AdminAds"));
 const AnunciosHoje = rotas.lazy(() => import("@/pages/AnunciosHoje"));
+const GarantiaSombra = rotas.lazy(() => import("@/pages/GarantiaSombra"));
 const MensagensDaSemana = rotas.lazy(() => import("@/pages/MensagensDaSemana"));
 // 27/10: token do usuário do sistema da BM para a Meta (só admin).
 const MetaUsuarioDoSistema = rotas.lazy(() => import("@/pages/MetaUsuarioDoSistema"));
@@ -447,6 +448,8 @@ export function AppRoutes() {
         <Route path="/anuncios" element={<StaffRoute><AdminAds /></StaffRoute>} />
         {/* 26/10: boletim do Hermes, mudanças nas contas e o que precisa do dono, numa página só. */}
         <Route path="/anuncios/hoje" element={<StaffRoute><AnunciosHoje /></StaffRoute>} />
+        {/* 07/12/2026 (INF-22): Compromisso de Entrega em sombra (só leitura, não cobra). */}
+        <Route path="/garantia/sombra" element={<StaffRoute><GarantiaSombra /></StaffRoute>} />
         <Route path="/hoje" element={<StaffRoute><Hoje /></StaffRoute>} />
         <Route path="/esteira" element={<StaffRoute><EsteiraLinhaDoTempo /></StaffRoute>} />
         <Route path="/calendario" element={<EditorialCalendar />} />
