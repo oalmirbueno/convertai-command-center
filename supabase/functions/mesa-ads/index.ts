@@ -434,6 +434,8 @@ import { comMetodosUsados, fecharComMetodo, type Momento, superpoderesPara } fro
 import { baseDoAgente } from "../_shared/base-do-agente.ts";
 
 import { registrarFalha, registrarSeFalhar } from "../_shared/falha-registrada.ts";
+import { type OrigemDaTrava, travaDaGarantia } from "./trava-aprovacao.ts";
+import type { TravaDeAprovacao } from "./acoes-conta.ts";
 // Frente AG3 (29/09): o tráfego aprende com o dono (Jev decide se é regra), obedece e devolve "Aprendi"/"Segui".
 import { anexosDoAprendizado, blocoDasRegras, esquecerRegra, type RegraAtiva, regrasDoAgente, regrasSeguidas } from "../_shared/aprender-com-o-dono.ts";
 import { aprenderNoServidor, guardarNoServidor } from "../_shared/aprender-no-servidor.ts";
@@ -8479,6 +8481,24 @@ async function soltarTrava(servico: SupabaseClient, mensagemId: string, clientId
   await servico.from("agente_mensagens").update({ anexos: lista }).eq("id", mensagemId).eq("client_id", clientId);
 }
 
+/**
+ * INF-22 (07/12/2026): a trava de aprovação do cliente em toda escrita que deixa algo ACTIVE na Meta
+ * (equipe, ordem direta, Gerenciador, campanha montada, desfazer e rotina). Nasce desligada: só registra
+ * o que teria bloqueado e o fato "anuncio_ativo". Ver trava-aprovacao.ts.
+ */
+function travaDaMesa(servico: SupabaseClient, clientId: string, origem: OrigemDaTrava, prefixo: string): TravaDeAprovacao {
+  return travaDaGarantia((fn, args) => servico.rpc(fn, args), {
+    clientId,
+    origem,
+    prefixo,
+    lerTravaLigada: async () => {
+      const { data, error } = await servico.from("garantia_config").select("trava_ligada").eq("id", 1).maybeSingle();
+      return error || !data ? null : (data as { trava_ligada?: boolean }).trava_ligada === true;
+    },
+    aoFalhar: (mensagem, erro) => registrarFalha(mensagem, erro),
+  });
+}
+
 async function executarAcoesConfirmadas(
   servico: SupabaseClient,
   chamador: Chamador,
@@ -8519,7 +8539,7 @@ async function executarAcoesConfirmadas(
         resultado = await montarComApoios(servico, m.client_id, i, acesso.grafo, contas);
       } else {
         const apoio = (i.tipo === "trocar_criativo" || i.tipo === "trocar_anuncio") && i.criativo ? await apoioDoCriativo(servico, m.client_id, i.criativo.id) : null;
-        resultado = await executarNaMeta(i, acesso.grafo, apoio, contas);
+        resultado = await executarNaMeta(i, acesso.grafo, apoio, contas, travaDaMesa(servico, m.client_id, "equipe", `mesa:${m.id}`));
         if (resultado.ok && i.tipo === "trocar_criativo" && i.criativo && resultado.criado && resultado.criado.anuncio_id) {
           await servico.from("ads_criativos").update({ ad_id: resultado.criado.anuncio_id }).eq("id", i.criativo.id).eq("client_id", m.client_id).is("ad_id", null);
         }
@@ -8590,7 +8610,7 @@ async function contaAcaoDesfazer(servico: SupabaseClient, chamador: Chamador, co
     }
     let r: { ok: boolean; motivo?: string };
     if (i.na_meta) {
-      r = acesso && acesso.grafo && acesso.gestao.disponivel ? await desfazerNaMeta(i, acesso.grafo, contas) : { ok: false, motivo: (acesso && acesso.gestao.motivo) || "Sem permissão de gestão na Meta." };
+      r = acesso && acesso.grafo && acesso.gestao.disponivel ? await desfazerNaMeta(i, acesso.grafo, contas, travaDaMesa(servico, m.client_id, "equipe", `desfazer:${m.id}`)) : { ok: false, motivo: (acesso && acesso.gestao.motivo) || "Sem permissão de gestão na Meta." };
     } else {
       try {
         await vinculoDesfazer(servico, chamador, { client_id: m.client_id, criativo_id: i.criativo?.id, ad_id: i.alvo?.meta_id, recusar: false });
@@ -9205,7 +9225,7 @@ async function fazerOQueESeguro(
         itens.push(i);
         continue;
       }
-      resultado = i.tipo === "montar_campanha_do_plano" ? await montarComApoios(servico, e.clientId, i, acesso.grafo, contas) : await executarNaMeta(i, acesso.grafo, null, contas);
+      resultado = i.tipo === "montar_campanha_do_plano" ? await montarComApoios(servico, e.clientId, i, acesso.grafo, contas) : await executarNaMeta(i, acesso.grafo, null, contas, travaDaMesa(servico, e.clientId, "outro", `sozinho:${e.mensagemId}`));
     } else {
       resultado = await executarItemInterno(servico, chamador, { id: e.mensagemId, client_id: e.clientId }, i);
     }
@@ -9399,7 +9419,7 @@ async function contaMontagemAtivar(servico: SupabaseClient, chamador: Chamador, 
   const [acesso, contas] = await Promise.all([acessoDeGestao(servico, m.client_id, { conferir: true }), contasMetaDoCliente(servico, m.client_id)]);
   if (!acesso.grafo || !acesso.gestao.disponivel) throw new ErroHttp(409, "sem_gestao", acesso.gestao.motivo || "Sem permissão de gestão na Meta.");
   const inicio = Date.now();
-  const r = await ativarMontagem(i, acesso.grafo, contas);
+  const r = await ativarMontagem(i, acesso.grafo, contas, travaDaMesa(servico, m.client_id, "equipe", `montagem:${m.id}`));
   await auditLog({
     correlationId: crypto.randomUUID(), toolName: "mesa_ads_ativar_campanha_montada", origin: PRINCIPAL_MESA_ADS,
     keyId: `${PRINCIPAL_MESA_ADS}:${chamador.userId}`, scopes: ["ads:write"],
@@ -9855,6 +9875,7 @@ async function soltarRodada(servico: SupabaseClient, clientId: string) {
 function depsDaRotina(servico: SupabaseClient, clientId: string, ator: string | null, nomeDoCliente: string): DepsDaRodada {
   let nichoGuardado: { id: string; nome: string; em: string } | null = null;
   return {
+    trava: (rodadaId: string) => travaDaMesa(servico, clientId, "rotina", `rotina:${rodadaId}`),
     agoraMs: () => Date.now(),
     hoje: hojeSaoPaulo(),
     novoId: () => crypto.randomUUID(),
@@ -9994,7 +10015,7 @@ async function rotinaDesfazer(servico: SupabaseClient, chamador: Chamador, corpo
     const item = a.desfazer.item as ItemDaAcaoNaConta | undefined;
     if (!item) throw new ErroHttp(409, "sem_desfazer", "Esta ação não tem como desfazer.");
     const [acesso, contas] = await Promise.all([acessoDeGestao(servico, a.client_id, { conferir: true }), contasMetaDoCliente(servico, a.client_id)]);
-    const r = acesso.grafo && acesso.gestao.disponivel ? await desfazerNaMeta(item, acesso.grafo, contas) : { ok: false, motivo: acesso.gestao.motivo || "Sem permissão de gestão na Meta." };
+    const r = acesso.grafo && acesso.gestao.disponivel ? await desfazerNaMeta(item, acesso.grafo, contas, travaDaMesa(servico, a.client_id, "equipe", `rotina-desfazer:${a.id}`)) : { ok: false, motivo: acesso.gestao.motivo || "Sem permissão de gestão na Meta." };
     await auditLog({
       correlationId: crypto.randomUUID(), toolName: `mesa_ads_rotina_desfazer_${item.tipo}`, origin: PRINCIPAL_MESA_ADS, keyId: `${PRINCIPAL_MESA_ADS}:${chamador.userId}`, scopes: ["ads:write"],
       input: { client_id: a.client_id, acao_id: a.id, alvo: item.alvo, volta_para: item.de }, success: r.ok, statusCode: r.ok ? 200 : 409, durationMs: 0,
@@ -10799,7 +10820,7 @@ async function executarPedidoNaConta(
           if (item.indisponivel) resultado = { ok: false, motivo: item.indisponivel };
           // Ordem ao agente: o que aumenta gasto (ativar, subir verba) fica pronto para o Confirmar, lido na Meta agora.
           else if (p.soPreparar || (p.soSeSeguro && !acaoSemRisco(item))) return { item, gestao, duracaoMs: Date.now() - inicio, preparado: true };
-          else resultado = await executarNaMeta(item, acesso.grafo, null, contas);
+          else resultado = await executarNaMeta(item, acesso.grafo, null, contas, travaDaMesa(servico, clientId, "equipe", `pedido:${item.id}`));
         }
       }
     }

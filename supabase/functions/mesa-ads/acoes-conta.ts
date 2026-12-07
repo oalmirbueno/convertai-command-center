@@ -714,17 +714,71 @@ export type ApoioDoCriativo = {
 
 const agoraIso = () => new Date().toISOString();
 
+// ------------------------------------------------------------------ INF-22: trava de aprovação do cliente
+
+/**
+ * INF-22 (07/12/2026): nada vira ACTIVE na Meta sem passar pela trava de aprovação do cliente
+ * (ads_trava_verificar), inclusive na rotina. A trava NASCE DESLIGADA: desligada, sempre deixa e só
+ * registra o que "teria bloqueado" para o motor em sombra. Ligada (só com OK do Almir), recusa antes
+ * de escrever. Depois de escrever ACTIVE, o fato vai para garantia_eventos (anuncio_ativo).
+ * Sem trava passada (testes antigos, chamadas que não ativam), nada muda.
+ */
+export type AcaoDaTrava = "ativar" | "reativar" | "criar_ativo";
+export type PedidoDaTrava = { acao: AcaoDaTrava; nivel: Nivel; campanha: string | null; conjunto: string | null; anuncio: string | null; item: string };
+export type RespostaDaTrava = { permitido: boolean; teria_bloqueado: boolean; trava_ligada: boolean; motivo: string | null };
+export type TravaDeAprovacao = {
+  /** Nunca lança: falha de leitura vira resposta (ver trava-aprovacao.ts). */
+  verificar: (p: PedidoDaTrava) => Promise<RespostaDaTrava>;
+  /** Registra que ficou ACTIVE. Nunca lança. */
+  noAr: (p: PedidoDaTrava & { ocorreu_em: string }) => Promise<void>;
+};
+
+/** Campos extras para saber a campanha e o conjunto do alvo (a trava aceita OK da campanha ou do conjunto). */
+export const CAMPOS_DOS_PAIS = (nivel: Nivel) => (nivel === "anuncio" ? ",campaign_id,adset_id" : nivel === "conjunto" ? ",campaign_id" : "");
+
+export function paisDoAlvo(nivel: Nivel, metaId: string, bruto: Record<string, unknown> | null): { campanha: string | null; conjunto: string | null; anuncio: string | null } {
+  const id = (v: unknown) => (typeof v === "string" && ID_META.test(v) ? v : null);
+  if (nivel === "campanha") return { campanha: metaId, conjunto: null, anuncio: null };
+  if (nivel === "conjunto") return { campanha: id(bruto?.campaign_id), conjunto: metaId, anuncio: null };
+  return { campanha: id(bruto?.campaign_id), conjunto: id(bruto?.adset_id), anuncio: metaId };
+}
+
+export const MOTIVO_DA_TRAVA: Record<string, string> = {
+  sem_ok_do_cliente: "Trava de aprovação ligada: não há OK do cliente para esta campanha, conjunto ou anúncio. Registre o OK e tente de novo.",
+  sem_ok_novo_para_reativar: "Trava de aprovação ligada: reativar este anúncio pede um OK novo do cliente.",
+  trava_indisponivel: "Trava de aprovação indisponível agora e ligada: nada foi ativado.",
+};
+
+/** null = pode seguir; texto = recusado pela trava (só acontece com a trava ligada). */
+async function passarNaTrava(trava: TravaDeAprovacao | null | undefined, p: PedidoDaTrava): Promise<string | null> {
+  if (!trava) return null;
+  const r = await trava.verificar(p);
+  if (r.permitido) return null;
+  return MOTIVO_DA_TRAVA[r.motivo ?? ""] ?? "Trava de aprovação ligada: sem OK do cliente.";
+}
+
+async function marcarNoAr(trava: TravaDeAprovacao | null | undefined, p: PedidoDaTrava, ocorreuEm: string): Promise<void> {
+  if (!trava) return;
+  try {
+    await trava.noAr({ ...p, ocorreu_em: ocorreuEm });
+  } catch (e) {
+    registrarFalha("mesa-ads: registro de anúncio no ar falhou", e);
+  }
+}
+
 /**
  * Executa um item na Meta: relê, confere se mudou, escreve. Nunca lança:
  * devolve o resultado do item com o motivo quando falha.
  */
-export async function executarNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, apoio?: ApoioDoCriativo | null, contas?: Set<string> | null): Promise<ResultadoDoItem> {
+export async function executarNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, apoio?: ApoioDoCriativo | null, contas?: Set<string> | null, trava?: TravaDeAprovacao | null): Promise<ResultadoDoItem> {
   if (!item.na_meta || !item.alvo) return { ok: false, motivo: "Este item não é da Meta." };
   if (item.indisponivel) return { ok: false, motivo: item.indisponivel };
   const alvo = item.alvo;
   try {
     const extra = item.tipo === "duplicar_anuncio" ? ",adset_id" : item.tipo === "trocar_criativo" || item.tipo === "trocar_anuncio" ? ",adset_id,creative{id,object_story_spec}" : "";
-    const bruto = await grafo.ler(alvo.meta_id, CAMPOS_DO_ESTADO(alvo.nivel) + extra);
+    // INF-22: com a trava, quem ativa também lê a campanha e o conjunto do alvo.
+    const pais = trava && (item.tipo === "ativar" || item.tipo === "trocar_anuncio") ? (item.tipo === "trocar_anuncio" ? ",campaign_id" : CAMPOS_DOS_PAIS(alvo.nivel)) : "";
+    const bruto = await grafo.ler(alvo.meta_id, CAMPOS_DO_ESTADO(alvo.nivel) + extra + pais);
     const fora = foraDasContas(bruto, contas);
     if (fora) return { ok: false, motivo: fora };
     const mudou = mudouDesdeAProposta(item, estadoLido(bruto));
@@ -738,8 +792,16 @@ export async function executarNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
       const depois = await relerDepois();
       return { ok: true, feito_em: feito, depois, relido_em: agoraIso(), resposta: respostaCurta(resposta) };
     };
-    if (item.tipo === "pausar" || item.tipo === "ativar") {
-      return await provado(await grafo.escrever(alvo.meta_id, { status: item.tipo === "pausar" ? "PAUSED" : "ACTIVE" }));
+    if (item.tipo === "pausar") {
+      return await provado(await grafo.escrever(alvo.meta_id, { status: "PAUSED" }));
+    }
+    if (item.tipo === "ativar") {
+      const pedido: PedidoDaTrava = { acao: "ativar", nivel: alvo.nivel, ...paisDoAlvo(alvo.nivel, alvo.meta_id, bruto), item: item.id };
+      const barrado = await passarNaTrava(trava, pedido);
+      if (barrado) return { ok: false, motivo: barrado };
+      const r = await provado(await grafo.escrever(alvo.meta_id, { status: "ACTIVE" }));
+      await marcarNoAr(trava, pedido, r.feito_em ?? agoraIso());
+      return r;
     }
     if (item.tipo === "orcamento") {
       const para = item.para?.orcamento_diario_brl;
@@ -767,6 +829,7 @@ export async function executarNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
       }
     }
     if (item.tipo === "trocar_criativo" || item.tipo === "trocar_anuncio") {
+      let pedidoDaTroca: PedidoDaTrava | null = null;
       if (!apoio) return { ok: false, motivo: "O criativo da Mesa não foi encontrado." };
       if (item.tipo === "trocar_anuncio") {
         // Troca de verdade: o anúncio precisa estar entregando (nunca ativa campanha ou conjunto parado).
@@ -774,6 +837,12 @@ export async function executarNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
         if (!lido || lido.status !== "ACTIVE" || (lido.efetivo && lido.efetivo !== "ACTIVE")) {
           return { ok: false, motivo: "O anúncio não está entregando agora (ele, o conjunto ou a campanha está pausado). Não subi nada e não ativei nada parado." };
         }
+        // INF-22: o anúncio novo nasce ACTIVE, então passa pela trava antes de subir qualquer coisa
+        // (OK da campanha ou do conjunto cobre as variações).
+        const pais = paisDoAlvo("anuncio", alvo.meta_id, bruto);
+        pedidoDaTroca = { acao: "criar_ativo", nivel: "anuncio", campanha: pais.campanha, conjunto: pais.conjunto, anuncio: null, item: item.id };
+        const barrado = await passarNaTrava(trava, pedidoDaTroca);
+        if (barrado) return { ok: false, motivo: `${barrado} Não subi nada.` };
       }
       const subido = await subirCriativoNovo(bruto, grafo, apoio, item.tipo === "trocar_anuncio" && !!item.troca && item.troca.copy === "atual");
       if ("motivo" in subido) return { ok: false, motivo: subido.motivo };
@@ -800,6 +869,7 @@ export async function executarNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
         };
       }
       const feito = agoraIso();
+      if (pedidoDaTroca) await marcarNoAr(trava, { ...pedidoDaTroca, anuncio: adId }, feito);
       const [antigo, novo] = await Promise.all([
         grafo.ler(alvo.meta_id, CAMPOS_DO_ESTADO("anuncio")).catch((e) => (registrarFalha("mesa-ads: leitura na Meta falhou", e), null)),
         grafo.ler(adId, CAMPOS_DO_ESTADO("anuncio")).catch((e) => (registrarFalha("mesa-ads: leitura na Meta falhou", e), null)),
@@ -833,12 +903,13 @@ export const temReverso = (i: ItemDaAcaoNaConta) =>
  * Desfaz um item da Meta: só se o estado atual ainda é o que o painel deixou
  * (ninguém mexeu depois). Nunca lança.
  */
-export async function desfazerNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?: Set<string> | null): Promise<{ ok: boolean; motivo?: string }> {
+export async function desfazerNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?: Set<string> | null, trava?: TravaDeAprovacao | null): Promise<{ ok: boolean; motivo?: string }> {
   if (item.tipo === "montar_campanha_do_plano" && temReverso(item)) return await arquivarMontagem(item, grafo, contas);
-  if (item.tipo === "trocar_anuncio" && temReverso(item)) return await desfazerTroca(item, grafo, contas);
+  if (item.tipo === "trocar_anuncio" && temReverso(item)) return await desfazerTroca(item, grafo, contas, trava);
   if (!item.alvo || !item.de || !temReverso(item)) return { ok: false, motivo: "Este item não tem como desfazer." };
   try {
-    const bruto = await grafo.ler(item.alvo.meta_id, CAMPOS_DO_ESTADO(item.alvo.nivel));
+    const volta = item.tipo === "pausar" && item.de.status === "ACTIVE";
+    const bruto = await grafo.ler(item.alvo.meta_id, CAMPOS_DO_ESTADO(item.alvo.nivel) + (trava && volta ? CAMPOS_DOS_PAIS(item.alvo.nivel) : ""));
     const fora = foraDasContas(bruto, contas);
     if (fora) return { ok: false, motivo: fora };
     const agora = estadoLido(bruto);
@@ -846,7 +917,14 @@ export async function desfazerNaMeta(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
     if (item.tipo === "pausar" || item.tipo === "ativar") {
       const deixado = item.tipo === "pausar" ? "PAUSED" : "ACTIVE";
       if (agora.status !== deixado) return { ok: false, motivo: "Mudou na Meta depois da ação: não mexi." };
+      // INF-22: desfazer uma pausa é reativar: passa pela trava (o que já teve OK não pede OK novo).
+      const pedido: PedidoDaTrava | null = volta ? { acao: "reativar", nivel: item.alvo.nivel, ...paisDoAlvo(item.alvo.nivel, item.alvo.meta_id, bruto), item: item.id } : null;
+      if (pedido) {
+        const barrado = await passarNaTrava(trava, pedido);
+        if (barrado) return { ok: false, motivo: barrado };
+      }
       await grafo.escrever(item.alvo.meta_id, { status: item.de.status === "ACTIVE" ? "ACTIVE" : "PAUSED" });
+      if (pedido) await marcarNoAr(trava, pedido, agoraIso());
       return { ok: true };
     }
     if (item.tipo === "orcamento") {
@@ -896,12 +974,12 @@ async function subirCriativoNovo(bruto: Record<string, unknown> | null, grafo: G
  * painel deixou. Pausa o novo e volta o antigo; se o antigo não voltar,
  * reativa o novo (a conta não fica sem nenhum dos dois). Nunca lança.
  */
-async function desfazerTroca(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?: Set<string> | null): Promise<{ ok: boolean; motivo?: string }> {
+async function desfazerTroca(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?: Set<string> | null, trava?: TravaDeAprovacao | null): Promise<{ ok: boolean; motivo?: string }> {
   const novoId = item.resultado && item.resultado.criado ? item.resultado.criado.anuncio_id : null;
   if (!item.alvo || !novoId || !ID_META.test(novoId)) return { ok: false, motivo: "Este item não tem como desfazer." };
   try {
     const [antigoBruto, novoBruto] = await Promise.all([
-      grafo.ler(item.alvo.meta_id, CAMPOS_DO_ESTADO("anuncio")),
+      grafo.ler(item.alvo.meta_id, CAMPOS_DO_ESTADO("anuncio") + (trava ? CAMPOS_DOS_PAIS("anuncio") : "")),
       grafo.ler(novoId, CAMPOS_DO_ESTADO("anuncio")),
     ]);
     const fora = foraDasContas(antigoBruto, contas) || foraDasContas(novoBruto, contas);
@@ -910,10 +988,16 @@ async function desfazerTroca(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?:
     const novo = estadoLido(novoBruto);
     if (!antigo || !novo) return { ok: false, motivo: "Não foi possível reler os dois anúncios na Meta." };
     if (antigo.status !== "PAUSED" || novo.status !== "ACTIVE") return { ok: false, motivo: "Mudou na Meta depois da troca: não mexi." };
+    // INF-22: o antigo volta ACTIVE (reativar). Recusado pela trava: nada muda, o novo segue rodando.
+    const pedido: PedidoDaTrava = { acao: "reativar", nivel: "anuncio", ...paisDoAlvo("anuncio", item.alvo.meta_id, antigoBruto), item: item.id };
+    const barrado = await passarNaTrava(trava, pedido);
+    if (barrado) return { ok: false, motivo: `${barrado} O anúncio novo segue rodando.` };
     await grafo.escrever(novoId, { status: "PAUSED" });
     try {
       await grafo.escrever(item.alvo.meta_id, { status: "ACTIVE" });
+      await marcarNoAr(trava, pedido, agoraIso());
     } catch (e) {
+      // O novo estava ACTIVE segundos antes: voltar como estava não é ativação nova.
       const voltou = await grafo.escrever(novoId, { status: "ACTIVE" }).then(() => true, () => false);
       return { ok: false, motivo: `O antigo não voltou (${e instanceof Error ? e.message : "erro da Meta"}). ${voltou ? "Deixei o novo rodando como estava." : "O novo ficou pausado: confira na Meta."}` };
     }
@@ -1116,7 +1200,7 @@ export async function arquivarMontagem(item: ItemDaAcaoNaConta, grafo: GrafoMeta
  * parte: só ativa se ainda estiver pausada como o painel deixou. Anúncios,
  * conjunto e por último a campanha. Nunca lança.
  */
-export async function ativarMontagem(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?: Set<string> | null): Promise<{ ok: boolean; motivo?: string; depois?: Estado | null }> {
+export async function ativarMontagem(item: ItemDaAcaoNaConta, grafo: GrafoMeta, contas?: Set<string> | null, trava?: TravaDeAprovacao | null): Promise<{ ok: boolean; motivo?: string; depois?: Estado | null }> {
   const r = item.resultado;
   const criado = r && r.criado ? r.criado : null;
   const campanha = criado ? idMeta(criado.campanha_id) : null;
@@ -1127,6 +1211,10 @@ export async function ativarMontagem(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
     const fora = foraDasContas(lida, contas);
     if (fora) return { ok: false, motivo: fora };
     if (!lida || lida.status !== "PAUSED") return { ok: false, motivo: "A campanha não está mais pausada como o painel deixou (mudou na Meta). Nada foi ativado." };
+    // INF-22: campanha nova pede OK do cliente (da campanha ou do conjunto montado) antes de ativar.
+    const pedido: PedidoDaTrava = { acao: "ativar", nivel: "campanha", campanha, conjunto: idMeta(criado?.conjunto_id), anuncio: null, item: item.id };
+    const barrado = await passarNaTrava(trava, pedido);
+    if (barrado) return { ok: false, motivo: `${barrado} Nada foi ativado.` };
     const anuncios = String(criado?.anuncio_ids ?? "").split(",").map(idMeta).filter((x): x is string => !!x);
     for (const ad of anuncios) {
       const a = await grafo.ler(ad, "id,status");
@@ -1135,6 +1223,7 @@ export async function ativarMontagem(item: ItemDaAcaoNaConta, grafo: GrafoMeta, 
     const conjunto = idMeta(criado?.conjunto_id);
     if (conjunto) await grafo.escrever(conjunto, { status: "ACTIVE" });
     await grafo.escrever(campanha, { status: "ACTIVE" });
+    await marcarNoAr(trava, pedido, agoraIso());
     return { ok: true, depois: estadoLido(await grafo.ler(campanha, "id,name,status,effective_status,daily_budget,account_id").catch((e) => (registrarFalha("mesa-ads: leitura na Meta falhou", e), null))) };
   } catch (e) {
     return { ok: false, motivo: e instanceof Error ? e.message : "Não foi possível ativar na Meta." };

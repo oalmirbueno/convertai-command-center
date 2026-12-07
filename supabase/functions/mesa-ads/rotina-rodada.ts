@@ -31,6 +31,7 @@ import {
   type GrafoMeta,
   type ItemDaAcaoNaConta,
   reaisDaMeta,
+  type TravaDeAprovacao,
 } from "./acoes-conta.ts";
 import {
   type AcaoRecente,
@@ -175,6 +176,8 @@ export type DepsDaRodada = {
   /** Resultado depois das ações de 24 h ou mais sem ele (preenche com os números de agora). */
   resultadoDepois?: (totais: RetratoDaConta["totais"], periodo: RetratoDaConta["periodo"]) => Promise<void>;
   nomeDoCliente: string;
+  /** INF-22: a trava de aprovação do cliente vale também para a rotina (hoje ela só pausa e sobe verba). */
+  trava?: (rodadaId: string) => TravaDeAprovacao | null;
 };
 
 export type ResumoDaRodada = {
@@ -420,7 +423,7 @@ export async function rodarRotina(deps: DepsDaRodada, opcoes: { manual?: boolean
       continue;
     }
     const inicio = deps.agoraMs();
-    const resultado = await executarNaMeta(item, grafo, null, contas);
+    const resultado = await executarNaMeta(item, grafo, null, contas, deps.trava ? deps.trava(rodadaId) : null);
     await deps.auditar(`mesa_ads_rotina_${item.tipo}`, { item: item.tipo, alvo: item.alvo, de: item.de, para: item.para, rodada_id: rodadaId }, resultado.ok, resultado.ok ? null : resultado.motivo ?? null, i.meta_id);
     if (!resultado.ok) {
       estado.planeja.push(`Tentei em ${i.nome} e a Meta não deixou: ${resultado.motivo}`);
