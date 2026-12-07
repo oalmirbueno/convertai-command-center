@@ -32,11 +32,11 @@ const CAMPO = "w-full border-0 border-b-2 border-[#D9DDE1] bg-transparent px-0 p
 
 function Opcao({ letra, ativo, onClick, children, sub }: { letra: string; ativo: boolean; onClick: () => void; children: React.ReactNode; sub?: string }) {
   return (
-    <button type="button" onClick={onClick} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${ativo ? "border-[#00A500] bg-[#F1FBF1] ring-2 ring-[#00A500]/40" : "border-[#E4E7EA] bg-white hover:border-[#B0B6BC]"}`} aria-pressed={ativo}>
+    <button type="button" onClick={onClick} className={`flex w-full items-center gap-3 rounded-2xl border px-5 py-4 text-left transition ${ativo ? "border-[#00A500] bg-[#F1FBF1] ring-2 ring-[#00A500]/40" : "border-[#E4E7EA] bg-white hover:border-[#B0B6BC]"}`} aria-pressed={ativo}>
       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[12px] font-semibold ${ativo ? "border-[#111] bg-[#111] text-white" : "border-[#D9DDE1] text-[#5B6168]"}`}>{ativo ? <Check className="h-4 w-4" /> : letra}</span>
       <span className="min-w-0">
-        <span className="block text-[16px] font-medium text-[#111] sm:text-[17px]">{children}</span>
-        {sub ? <span className="block truncate text-[13px] text-[#6B7178]">{sub}</span> : null}
+        <span className="block text-[18px] font-medium text-[#111] sm:text-[19px]">{children}</span>
+        {sub ? <span className="block truncate text-[14.5px] text-[#6B7178]">{sub}</span> : null}
       </span>
     </button>
   );
@@ -126,7 +126,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`mx-auto w-full px-5 pb-10 pt-[6vh] sm:px-8 ${passo === 2 ? "max-w-5xl" : "max-w-2xl"}`}>
+        <div className={`mx-auto w-full px-5 pb-10 pt-[4vh] sm:px-8 ${passo === 2 ? "max-w-5xl" : "max-w-2xl"}`}>
           {passo === 0 ? (
             <section>
               <p className="mb-2 flex items-center gap-2 text-[14px] font-medium text-[#007A00]"><span className="rounded-md bg-[#00A500] px-1.5 text-white">1</span> →</p>
@@ -153,7 +153,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
                 <Search className="h-5 w-5 text-[#9AA0A6]" aria-hidden="true" />
                 <input autoFocus className="w-full bg-transparent text-[18px] outline-none placeholder:text-[#B0B6BC]" placeholder="Buscar produto" value={busca} onChange={(e) => setBusca(e.target.value)} />
               </label>
-              <div className="max-h-[38vh] space-y-2 overflow-y-auto pr-1">
+              <div className="max-h-[52vh] space-y-2.5 overflow-y-auto pr-1">
                 {produtos.map((p, i) => (
                   <Opcao key={p.produto.id} letra={LETRAS[i] || "•"} ativo={produtoId === p.produto.id} onClick={() => { setProdutoId(p.produto.id); setModelo((m) => m || modeloSugerido(p)); }} sub={`${p.ofertas[0] ? `${p.ofertas[0].nome} · ${rotuloDoPreco(p.ofertas[0].preco)}` : "sem oferta"}`}>
                     {p.produto.nome}

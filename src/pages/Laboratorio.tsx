@@ -100,6 +100,7 @@ export default function Laboratorio() {
   }, [cheia]);
   // Com um projeto aberto, o botão fica na barra do editor (o canvas cobre a janela).
   const noCanvas = aba === "projetos" && !!projeto;
+  const inicioNovo = aba === "inicio" && !classico;
 
   const ir = (nova: Aba, extra: Record<string, string | null> = {}) => {
     const p = new URLSearchParams(params);
@@ -127,7 +128,7 @@ export default function Laboratorio() {
 
   return (
     <div
-      className={juntar(cheia && !noCanvas ? "fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background px-4 py-3" : larguraDaMesa, noCanvas ? undefined : espaco.pagina)}
+      className={juntar(cheia && !noCanvas ? "fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background px-4 py-3" : larguraDaMesa, noCanvas ? undefined : inicioNovo ? "min-w-0 space-y-3" : espaco.pagina)}
       style={cheia && !noCanvas ? { paddingTop: "calc(env(safe-area-inset-top) + 12px)", paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" } : undefined}
       data-pagina-laboratorio=""
       data-tela-cheia={cheia ? "" : undefined}
@@ -142,8 +143,9 @@ export default function Laboratorio() {
         com a tela, como nas referências; a seta da barra do editor volta para os projetos (e para as abas) e
         os créditos vão para a barra dele.
       */}
-      <header className={juntar("min-w-0 flex-wrap items-center", noCanvas ? "hidden" : "flex")} data-cabecalho-do-lab="">
-        <div className="order-1 mr-3 min-w-0 flex-1 lg:flex-none">
+      {/* INF-24 v3 (07/12): no Início novo o título grande sai e as abas ficam numa linha só, para sobrar altura para o conteúdo. */}
+      <header className={juntar("min-w-0 flex-wrap items-center", noCanvas ? "hidden" : "flex")} data-cabecalho-do-lab="" data-cabecalho-compacto={inicioNovo ? "" : undefined}>
+        <div className={juntar("order-1 mr-3 min-w-0 flex-1 lg:flex-none", inicioNovo && "hidden")}>
           <p className={juntar(texto.etiqueta, "truncate uppercase tracking-[0.08em] text-muted-foreground")}>Criação livre</p>
           <CabecalhoDePagina
             titulo="Laboratório"
@@ -159,7 +161,7 @@ export default function Laboratorio() {
             </button>
           )}
         </div>
-        <div className="order-3 mt-3 w-full min-w-0 lg:order-2 lg:ml-5 lg:mt-0 lg:w-auto lg:flex-1">
+        <div className={juntar("order-3 w-full min-w-0 lg:order-2 lg:ml-5 lg:mt-0 lg:w-auto lg:flex-1", inicioNovo ? "mt-0" : "mt-3")}>
           <div className="inline-flex max-w-full rounded-full bg-card p-1 shadow-card" data-trilho-das-abas="">
             <Etapas itens={itens} valor={aba} onEscolher={(v) => ir(v as Aba)} rotulo="Abas do Laboratório" />
           </div>

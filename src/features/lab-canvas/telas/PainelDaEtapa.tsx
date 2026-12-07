@@ -46,12 +46,12 @@ function Ligacoes({ outras, saidas, onLigar, onDesligar }: Pick<Props, "outras" 
       <span className={ROTULO}>Para onde vai</span>
       <ul className="mb-2 space-y-1">
         {saidas.map((s) => (
-          <li key={s.id} className="flex items-center justify-between rounded-xl bg-[#F6F7F8] px-3 py-1.5 text-[12.5px] text-[#2B2F33]">
+          <li key={s.id} className="flex items-center justify-between rounded-xl bg-[#F6F7F8] px-3 py-2 text-[14px] text-[#2B2F33]">
             <span className="truncate">→ {nome(s.para)}{s.rotulo ? ` · ${s.rotulo}` : ""}</span>
             <button type="button" onClick={() => onDesligar(s.id)} className="ml-2 text-[#9AA0A6] hover:text-[#B4231A]" aria-label={`Tirar a seta para ${nome(s.para)}`}><X className="h-3.5 w-3.5" /></button>
           </li>
         ))}
-        {!saidas.length ? <li className="text-[12px] text-[#9AA0A6]">Nenhuma seta saindo.</li> : null}
+        {!saidas.length ? <li className="text-[14px] text-[#9AA0A6]">Nenhuma seta saindo.</li> : null}
       </ul>
       <div className="grid grid-cols-2 gap-2">
         <select className={CAMPO} value={para} onChange={(v) => setPara(v.target.value)} aria-label="Ligar a">
@@ -68,8 +68,8 @@ function Ligacoes({ outras, saidas, onLigar, onDesligar }: Pick<Props, "outras" 
   );
 }
 
-const CAMPO = "w-full rounded-xl border border-[#E4E7EA] bg-white px-3 py-2 text-[13.5px] text-[#111] outline-none placeholder:text-[#9AA0A6] focus:border-[#111] focus:ring-2 focus:ring-[#00A500]";
-const ROTULO = "mb-1 block text-[11.5px] font-medium uppercase tracking-[0.06em] text-[#6B7178]";
+const CAMPO = "h-12 w-full rounded-xl border border-[#E4E7EA] bg-white px-3.5 text-[15px] text-[#111] outline-none placeholder:text-[#9AA0A6] focus:border-[#111] focus:ring-2 focus:ring-[#00A500]/50";
+const ROTULO = "mb-1.5 block text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#5B6168]";
 
 function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
@@ -85,9 +85,9 @@ function Metricas({ lista }: { lista: MetricaDaEtapa[] }) {
     <div className="grid grid-cols-2 gap-2">
       {lista.map((m) => (
         <div key={m.rotulo} className="rounded-2xl bg-[#F6F7F8] px-3 py-2.5" title={`fonte: ${m.fonte}`}>
-          <p className="text-[11px] text-[#6B7178]">{m.rotulo}</p>
-          <p className={`text-[17px] font-semibold tabular-nums ${m.valor ? "text-[#111]" : "text-[15px] font-normal italic text-[#9AA0A6]"}`}>{m.valor ?? "sem dado"}</p>
-          <p className="text-[10px] text-[#9AA0A6]">{m.fonte}</p>
+          <p className="text-[13px] text-[#6B7178]">{m.rotulo}</p>
+          <p className={`text-[20px] font-semibold tabular-nums ${m.valor ? "text-[#111]" : "text-[15px] font-normal italic text-[#9AA0A6]"}`}>{m.valor ?? "sem dado"}</p>
+          <p className="text-[12px] text-[#9AA0A6]">{m.fonte}</p>
         </div>
       ))}
     </div>
@@ -133,8 +133,8 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
           <Icone className="h-5 w-5" style={{ color: def.cor }} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-[0.08em] text-[#6B7178]">{def.rotulo}</p>
-          <p className="truncate text-[17px] font-semibold text-[#111]">{e.titulo}</p>
+          <p className="text-[12.5px] uppercase tracking-[0.08em] text-[#6B7178]">{def.rotulo}</p>
+          <p className="truncate text-[20px] font-semibold text-[#111]">{e.titulo}</p>
         </div>
         {temFilho ? (
           <button type="button" onClick={onAbrir} className="hidden h-10 items-center gap-2 rounded-full bg-[#111] px-4 text-[13px] font-semibold text-white hover:bg-[#2B2F33] sm:flex" data-abrir-filho="">
@@ -146,7 +146,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
         </button>
       </div>
 
-      <div className={`grid min-h-0 flex-1 ${temPrincipal ? "lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)]" : ""}`}>
+      <div className={`grid min-h-0 flex-1 ${temPrincipal ? "lg:grid-cols-[minmax(0,1.7fr)_minmax(380px,1fr)]" : ""}`}>
         {temPrincipal ? (
           <div className="min-h-0 overflow-y-auto overscroll-contain border-[#EEF0F2] px-5 py-4 lg:border-r" data-coluna-principal="">
         {def.previa ? (

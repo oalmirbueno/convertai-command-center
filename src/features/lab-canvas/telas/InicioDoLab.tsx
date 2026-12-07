@@ -55,7 +55,7 @@ function useAlturaQueSobra(ref: React.RefObject<HTMLElement>) {
     const medir = () => {
       const el = ref.current;
       if (!el) return;
-      const reserva = window.matchMedia("(min-width: 768px)").matches ? 36 : 72;
+      const reserva = window.matchMedia("(min-width: 768px)").matches ? 14 : 72;
       setAlto(Math.max(440, Math.floor(window.innerHeight - el.getBoundingClientRect().top - reserva)));
     };
     medir();
@@ -76,11 +76,12 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
   const creditos = useCreditosDoLab();
 
   return (
-    <div ref={bloco} className="flex flex-col overflow-hidden rounded-[32px] bg-white px-4 pt-4 text-[#111] shadow-[0_1px_2px_rgba(17,17,17,.04),0_20px_60px_-40px_rgba(17,17,17,.35)] sm:px-8 sm:pt-6" style={alto ? { height: alto } : undefined} data-inicio-novo-do-lab="">
-      <section className="mx-auto w-full max-w-3xl shrink-0 pb-4 text-center">
-        <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] sm:text-[36px]">O que vamos criar hoje?</h2>
+    <div ref={bloco} className="overflow-y-auto overscroll-contain rounded-[28px] bg-white px-4 py-3 text-[#111] shadow-[0_1px_2px_rgba(17,17,17,.04),0_20px_60px_-40px_rgba(17,17,17,.35)] sm:px-8 sm:py-4" style={alto ? { height: alto } : undefined} data-inicio-novo-do-lab="" data-rolagem-do-inicio="">
+      <div className="grid gap-3 pb-4 min-[1400px]:grid-cols-[minmax(0,1fr)_360px] min-[1400px]:pb-5" data-topo-do-inicio="">
+      <section className="mx-auto flex w-full max-w-4xl flex-col justify-center text-center">
+        <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] min-[1400px]:text-[36px]">O que vamos criar hoje?</h2>
         <form
-          className="mx-auto mt-4 flex items-end gap-2 rounded-[28px] border border-[#E4E7EA] bg-white p-2 pl-5 text-left shadow-[0_12px_40px_-24px_rgba(17,17,17,.35)] focus-within:border-[#111]"
+          className="mx-auto mt-3 min-[1400px]:mt-4 flex w-full items-center gap-3 rounded-[28px] border border-[#E4E7EA] bg-white p-2 pl-6 text-left shadow-[0_12px_40px_-24px_rgba(17,17,17,.35)] focus-within:border-[#111]"
           onSubmit={(e) => { e.preventDefault(); setIntake({ pedido, modelo: null }); }}
         >
           <textarea
@@ -89,74 +90,76 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
             onChange={(e) => setPedido(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); setIntake({ pedido, modelo: null }); } }}
             placeholder="Ex.: funil de entrada para o Pulso, com tráfego no Instagram e recuperação no WhatsApp"
-            className="min-h-[48px] flex-1 resize-none bg-transparent py-3 text-[16px] outline-none placeholder:text-[#9AA0A6]"
+            className="min-h-[52px] flex-1 resize-none bg-transparent py-3 text-[17px] sm:text-[18px] outline-none placeholder:text-[#9AA0A6]"
             aria-label="O que vamos criar"
             data-pedido-novo=""
           />
-          <button type="submit" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#00A500] text-white hover:brightness-95" aria-label="Começar">
-            <ArrowUp className="h-5 w-5" />
+          <button type="submit" className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#00A500] text-white hover:brightness-95" aria-label="Começar">
+            <ArrowUp className="h-6 w-6" />
           </button>
         </form>
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <div className="mt-3 flex flex-wrap justify-center gap-2 max-[1399px]:flex-nowrap max-[1399px]:justify-start max-[1399px]:overflow-x-auto max-[1399px]:pb-1">
           {ATALHOS.map((a) => (
-            <button key={a.rotulo} type="button" onClick={() => setIntake({ pedido, modelo: a.modelo })} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#E4E7EA] bg-white px-4 text-[13.5px] font-medium text-[#2B2F33] hover:border-[#111]" data-atalho-novo={a.modelo || "funil"}>
-              <a.icone className="h-4 w-4" aria-hidden="true" /> {a.rotulo}
+            <button key={a.rotulo} type="button" onClick={() => setIntake({ pedido, modelo: a.modelo })} className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-[#E4E7EA] bg-white px-4 text-[15px] font-medium text-[#2B2F33] hover:border-[#111]" data-atalho-novo={a.modelo || "funil"}>
+              <a.icone className="h-[18px] w-[18px]" aria-hidden="true" /> {a.rotulo}
             </button>
           ))}
         </div>
       </section>
 
-      <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[1fr_300px]">
-        <section className="min-h-0 overflow-y-auto overscroll-contain pb-6 pr-1" data-rolagem-da-galeria="">
-          <div className="mb-3 flex items-end justify-between">
-            <div>
-              <h3 className="text-[20px] font-semibold">Funis prontos</h3>
-              <p className="text-[13.5px] text-[#6B7178]">Pela escada de valor: gratuito, entrada, transição e valor agregado.</p>
-            </div>
+      <aside className="grid gap-3 sm:grid-cols-[240px_minmax(0,1fr)] min-[1400px]:flex min-[1400px]:flex-col" data-faixa-de-projetos="">
+        <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#111] px-5 py-2.5 text-white min-[1400px]:py-3">
+          <div>
+            <p className="text-[12.5px] uppercase tracking-[0.08em] text-white/60">Saldo do Laboratório</p>
+            <p className="text-[13px] text-white/60">Montar pelo modelo não gasta crédito.</p>
           </div>
-          <GaleriaDeModelos onEscolher={(m) => setIntake({ pedido, modelo: m.id })} />
-
-          <h3 className="mb-1 mt-8 text-[20px] font-semibold">Outras criações</h3>
-          <p className="mb-3 text-[13.5px] text-[#6B7178]">Ainda no formato atual do Laboratório; passam para o canvas novo na próxima fase.</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {NO_FORMATO_ATUAL.map((f) => (
-              <button key={f.rotulo} type="button" onClick={onClassico} className="flex items-center gap-2.5 rounded-2xl border border-[#E9ECEF] bg-[#FAFAFB] p-3 text-left text-[13.5px] font-medium text-[#2B2F33] hover:border-[#B0B6BC]">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm"><f.icone className="h-4 w-4" aria-hidden="true" /></span>
-                {f.rotulo}
-              </button>
+          <p className="text-[26px] font-semibold tabular-nums text-[#00A500]">{creditos.data && creditos.data.disponivel ? usd(creditos.data.saldo_usd) : "—"}</p>
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 items-center gap-3 rounded-[22px] border border-[#E9ECEF] px-4 py-2 min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:gap-2 min-[1400px]:py-3">
+          <p className="shrink-0 text-[15px] font-semibold">Projetos recentes</p>
+          <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto min-[1400px]:max-h-[112px] min-[1400px]:flex-col min-[1400px]:gap-1.5 min-[1400px]:overflow-y-auto min-[1400px]:overflow-x-hidden">
+            {(projetos.data || []).slice(0, 8).map((p) => (
+              <li key={p.id} className="min-w-0 max-w-[280px] shrink-0 min-[1400px]:max-w-none">
+                <button type="button" onClick={() => onAbrirProjeto(p.id)} className="flex w-full items-center gap-2.5 rounded-2xl bg-[#F6F7F8] px-3 py-1.5 text-left hover:bg-[#EEF0F2]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white"><Workflow className="h-[18px] w-[18px] text-[#007A00]" aria-hidden="true" /></span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14.5px] font-medium">{p.nome}</span>
+                    <span className="block truncate text-[12.5px] text-[#6B7178]">{p.cliente_nome || "Livre"} · {quando(p.updated_at)}</span>
+                  </span>
+                </button>
+              </li>
             ))}
-          </div>
-        </section>
+            {projetos.data && !projetos.data.length ? <li className="text-[14px] text-[#9AA0A6]">Nenhum projeto ainda.</li> : null}
+          </ul>
+        </div>
+      </aside>
+      </div>
 
-        <aside className="min-h-0 space-y-4 overflow-y-auto overscroll-contain pb-6" data-rolagem-lateral-do-inicio="">
-          <div className="rounded-[24px] bg-[#111] p-4 text-white">
-            <p className="text-[12px] uppercase tracking-[0.08em] text-white/60">Saldo do Laboratório</p>
-            <p className="mt-1 text-[28px] font-semibold tabular-nums text-[#00A500]">{creditos.data && creditos.data.disponivel ? usd(creditos.data.saldo_usd) : "—"}</p>
-            <p className="text-[12px] text-white/60">Montar pelo modelo não gasta crédito.</p>
+      <section>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h3 className="text-[22px] font-semibold">Funis prontos</h3>
+          <p className="text-[15px] text-[#6B7178]">Pela escada de valor: gratuito, entrada, transição e valor agregado.</p>
+        </div>
+        <GaleriaDeModelos onEscolher={(m) => setIntake({ pedido, modelo: m.id })} />
+
+        <div className="mb-3 mt-8 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h3 className="text-[22px] font-semibold">Outras criações</h3>
+            <p className="text-[15px] text-[#6B7178]">Ainda no formato atual do Laboratório; passam para o canvas novo na próxima fase.</p>
           </div>
-          <div className="rounded-[24px] border border-[#E9ECEF] p-4">
-            <p className="mb-2 text-[15px] font-semibold">Projetos recentes</p>
-            <ul className="space-y-1">
-              {(projetos.data || []).slice(0, 8).map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => onAbrirProjeto(p.id)} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-[#F6F7F8]">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F1FBF1]"><Workflow className="h-4 w-4 text-[#007A00]" aria-hidden="true" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-medium">{p.nome}</span>
-                      <span className="block truncate text-[12px] text-[#6B7178]">{p.cliente_nome || "Livre"}</span>
-                    </span>
-                    <span className="text-[11.5px] text-[#9AA0A6]">{quando(p.updated_at)}</span>
-                  </button>
-                </li>
-              ))}
-              {projetos.data && !projetos.data.length ? <li className="text-[13px] text-[#9AA0A6]">Nenhum projeto ainda.</li> : null}
-            </ul>
-          </div>
-          <button type="button" onClick={onClassico} className="flex w-full items-center justify-between rounded-2xl border border-[#E9ECEF] px-4 py-3 text-[13px] text-[#3D4247] hover:bg-[#F6F7F8]">
+          <button type="button" onClick={onClassico} className="flex items-center gap-1.5 rounded-full border border-[#E9ECEF] px-4 py-2 text-[14px] text-[#3D4247] hover:bg-[#F6F7F8]">
             Abrir o Início no formato atual <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
           </button>
-        </aside>
-      </div>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {NO_FORMATO_ATUAL.map((f) => (
+            <button key={f.rotulo} type="button" onClick={onClassico} className="flex items-center gap-3 rounded-2xl border border-[#E9ECEF] bg-[#FAFAFB] p-4 text-left text-[15px] font-medium text-[#2B2F33] hover:border-[#B0B6BC]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm"><f.icone className="h-5 w-5" aria-hidden="true" /></span>
+              {f.rotulo}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {intake ? (
         <IntakeTypeform pedido={intake.pedido} modeloInicial={intake.modelo} clientes={clientes} onCancelar={() => setIntake(null)} onPronto={(id) => { setIntake(null); onAbrirProjeto(id); }} />

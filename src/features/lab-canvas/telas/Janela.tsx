@@ -34,7 +34,7 @@ export default function Janela({ rotulo, onFechar, larga, dados, children }: Pro
   }, []);
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#111]/45 p-3 backdrop-blur-[2px] sm:p-6"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#111]/45 p-3 backdrop-blur-[2px] sm:p-5"
       onPointerDown={(e) => { if (e.target === e.currentTarget) fechar.current(); }}
       data-janela-sobreposicao=""
     >
@@ -44,7 +44,7 @@ export default function Janela({ rotulo, onFechar, larga, dados, children }: Pro
         aria-modal="true"
         aria-label={rotulo}
         tabIndex={-1}
-        className={`flex max-h-[min(780px,92dvh)] w-full flex-col overflow-hidden rounded-[28px] bg-white text-[#111] shadow-[0_40px_120px_-30px_rgba(17,17,17,.6)] outline-none ${larga ? "max-w-[1120px] lg:h-[min(780px,92dvh)]" : "max-w-[640px]"}`}
+        className={`flex h-[88dvh] max-h-[88dvh] w-[90vw] flex-col overflow-hidden rounded-[28px] bg-white text-[#111] shadow-[0_40px_120px_-30px_rgba(17,17,17,.6)] outline-none ${larga ? "max-w-[1720px]" : "max-w-[860px]"}`}
         data-janela=""
         {...dados}
       >

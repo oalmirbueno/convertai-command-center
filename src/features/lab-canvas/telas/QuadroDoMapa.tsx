@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Maximize, Minus, Plus } from "lucide-react";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { caixaDoNivel, centroDa, encaixar, escalaParaCaber, pontaDaSeta, posicaoDa } from "../layout";
+import { caixaDoNivel, centroDa, encaixar, escalaParaCaber, pontaDaSeta, posicaoDa, posicaoDaVista } from "../layout";
 import type { EtapaDoMapa, NivelDoMapa } from "../tipos";
 import CartaoDaEtapa from "./CartaoDaEtapa";
 
@@ -28,7 +28,7 @@ interface Props {
 
 type Visao = { s: number; x: number; y: number };
 type Arrasto = { ids: string[]; x0: number; y0: number; dx: number; dy: number; moveu: boolean };
-const RESERVA_EMBAIXO = 84;
+const RESERVA_EMBAIXO = 16;
 
 export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanvas, onFundo, onMover, chaveDoAjuste }: Props) {
   const area = useRef<HTMLDivElement>(null);
@@ -57,8 +57,8 @@ export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanv
     if (!el || !el.clientWidth) return;
     const a = { w: el.clientWidth, h: Math.max(120, el.clientHeight - RESERVA_EMBAIXO) };
     const c = caixaDoNivel(n);
-    const s = escalaParaCaber(a, { w: c.w, h: c.h });
-    setVisao({ s, x: (a.w - c.w * s) / 2 - c.x * s, y: Math.max(8, (a.h - c.h * s) / 2) - c.y * s });
+    const s = escalaParaCaber(a, { w: c.w + 48, h: c.h });
+    setVisao({ s, ...posicaoDaVista(a, c, s) });
   }, []);
 
   // Cabe na tela quando a área é medida pela primeira vez, na troca de nível e quando entra etapa nova.
@@ -66,7 +66,11 @@ export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanv
     if (!tam.w) return;
     if (!jaAjustou.current) { jaAjustou.current = true; ajustar(); }
   }, [tam.w, ajustar]);
-  useEffect(() => { if (jaAjustou.current) ajustar(); setMarcadas([]); }, [chaveDoAjuste, ajustar]);
+  // A área muda de altura quando a faixa de produto abre/fecha ou a janela muda: refaz o "caber na tela"
+  // enquanto a pessoa ainda não mexeu no zoom nem moveu o canvas.
+  const mexeu = useRef(false);
+  useEffect(() => { if (jaAjustou.current && !mexeu.current) ajustar(); }, [tam.w, tam.h, ajustar]);
+  useEffect(() => { if (jaAjustou.current) ajustar(); mexeu.current = false; setMarcadas([]); }, [chaveDoAjuste, ajustar]);
   const quantas = nivel.etapas.length;
   const antes = useRef(quantas);
   useEffect(() => { if (quantas > antes.current) ajustar(); antes.current = quantas; }, [quantas, ajustar]);
@@ -98,10 +102,12 @@ export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanv
       // Rolagem fina (trackpad) ou Shift: move o canvas. Roda de mouse e pinça (Ctrl/⌘): zoom no cursor.
       const fina = ev.deltaMode === 0 && Math.abs(ev.deltaY) < 40;
       if (!ev.ctrlKey && !ev.metaKey && (ev.shiftKey || fina || ev.deltaX !== 0)) {
+        mexeu.current = true;
         setVisao({ ...v, x: v.x - (ev.shiftKey && !ev.deltaX ? ev.deltaY : ev.deltaX), y: v.y - (ev.shiftKey ? 0 : ev.deltaY) });
         return;
       }
       const fator = Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0016));
+      mexeu.current = true;
       const s = Math.min(2.5, Math.max(0.2, v.s * fator));
       setVisao({ s, x: px - (px - v.x) * (s / v.s), y: py - (py - v.y) * (s / v.s) });
     };
@@ -112,6 +118,7 @@ export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanv
   const zoomNoCentro = (f: number) => {
     const v = refs.current.visao;
     const px = tam.w / 2, py = (tam.h - RESERVA_EMBAIXO) / 2;
+    mexeu.current = true;
     const s = Math.min(2.5, Math.max(0.2, v.s * f));
     setVisao({ s, x: px - (px - v.x) * (s / v.s), y: py - (py - v.y) * (s / v.s) });
   };
@@ -172,7 +179,7 @@ export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanv
     let moveu = false;
     const mover = (e: PointerEvent) => {
       if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 3) moveu = true;
-      if (moveu) setVisao({ ...v0, x: v0.x + e.clientX - x0, y: v0.y + e.clientY - y0 });
+      if (moveu) { mexeu.current = true; setVisao({ ...v0, x: v0.x + e.clientX - x0, y: v0.y + e.clientY - y0 }); }
     };
     const soltar = () => {
       window.removeEventListener("pointermove", mover);
@@ -272,19 +279,8 @@ export default function QuadroDoMapa({ nivel, selecionada, onClicar, onAbrirCanv
         })}
       </div>
 
-      {nivel.chips && nivel.chips.length ? (
-        <div className="pointer-events-none absolute bottom-[68px] left-1/2 flex max-w-[92%] -translate-x-1/2 flex-wrap justify-center gap-2" data-chips-do-mapa="">
-          {nivel.chips.map((c) => (
-            <span key={c.rotulo} className="pointer-events-auto rounded-full border border-[#E4E7EA] bg-white/95 px-3 py-1 text-[12px] text-[#3D4247]" title={`fonte: ${c.fonte}`}>
-              {c.rotulo}: <b className="text-[#111]">{c.valor ?? "sem dado"}</b>
-              {c.fonte === "exemplo" ? <span className="ml-1 text-[10px] font-medium text-[#5A9A5A]">ex.</span> : null}
-            </span>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
-        <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={ajustar} title="Caber na tela">
+      <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
+        <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
           <Maximize className="h-4 w-4" aria-hidden="true" /> Caber na tela
         </button>
         <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
