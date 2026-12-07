@@ -153,7 +153,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
                 <Search className="h-5 w-5 text-[#9AA0A6]" aria-hidden="true" />
                 <input autoFocus className="w-full bg-transparent text-[18px] outline-none placeholder:text-[#B0B6BC]" placeholder="Buscar produto" value={busca} onChange={(e) => setBusca(e.target.value)} />
               </label>
-              <div className="max-h-[52vh] space-y-2.5 overflow-y-auto pr-1">
+              <div className="max-h-[min(52vh,calc(100dvh-470px))] space-y-2.5 overflow-y-auto pr-1">
                 {produtos.map((p, i) => (
                   <Opcao key={p.produto.id} letra={LETRAS[i] || "•"} ativo={produtoId === p.produto.id} onClick={() => { setProdutoId(p.produto.id); setModelo((m) => m || modeloSugerido(p)); }} sub={`${p.ofertas[0] ? `${p.ofertas[0].nome} · ${rotuloDoPreco(p.ofertas[0].preco)}` : "sem oferta"}`}>
                     {p.produto.nome}
