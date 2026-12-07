@@ -3505,6 +3505,14 @@
       "remote_name": "intermediador_continuar",
       "remote_statements_sha256": "468392109bc5460c7863fe93e78bd60cbc23b7f78f2e649c0fb4782096188554",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261207144136",
+      "path": "supabase/migrations/20261207144136_crm_plano_nao_pausa_cliente_ativo.sql",
+      "local_sha256": "9b31e08fb0043c18ce04ba07a3dd6065b11b25471a6cc59ca40641529420a4c5",
+      "remote_name": "crm_plano_nao_pausa_cliente_ativo",
+      "remote_statements_sha256": "8abb797b6f3aff53bb28c976098f2b8f33678cb40e0d7fe61d1a4dab8316badd",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
