@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { enderecoDaCaptura } from "../capturas";
+import { useCaptura } from "../ganchos-de-captura";
 import { ExternalLink, Image as IconeImagem, Laptop, Loader2, Maximize2, Monitor, ShieldAlert, Smartphone, X } from "lucide-react";
 
 /**
@@ -42,10 +44,9 @@ export function aceitaQuadro(url: string): boolean {
   }
 }
 
+/** Endereço da foto: a rota do próprio painel, que tenta Cloudflare, microlink, thum.io e og:image. */
 export function capturaDaPagina(url: string, tela: "computador" | "celular" = "computador"): string {
-  const t = TELAS[tela];
-  const q = new URLSearchParams({ url, screenshot: "true", meta: "false", embed: "screenshot.url", "viewport.width": String(t.w), "viewport.height": String(t.h), "viewport.deviceScaleFactor": "1", type: "jpeg" });
-  return `https://api.microlink.io/?${q.toString()}`;
+  return enderecoDaCaptura(url, tela);
 }
 
 export const TELAS = { computador: { w: 1280, h: 800 }, celular: { w: 390, h: 760 } } as const;
@@ -63,12 +64,13 @@ function AbrirEmNovaAba({ url, className }: { url: string; className?: string })
 function Quadro({ url, tela, modo, largura }: { url: string; tela: Tela; modo: Modo; largura: number }) {
   const t = TELAS[tela];
   const escala = Math.max(0.1, Math.min(1, largura / t.w));
-  const [estado, setEstado] = useState<"carregando" | "ok" | "erro">("carregando");
-  useEffect(() => setEstado("carregando"), [url, tela, modo]);
-  const imagem = capturaDaPagina(url, tela);
+  const [estadoVivo, setEstadoVivo] = useState<"carregando" | "ok">("carregando");
+  useEffect(() => setEstadoVivo("carregando"), [url, tela, modo]);
+  const foto = useCaptura(modo === "imagem" ? url : null, true, tela);
+  const estado = modo === "imagem" ? (foto.estado === "falhou" ? "erro" : foto.estado) : estadoVivo;
   const igual = aceitaQuadro(url) && (() => { try { return new URL(url).origin === window.location.origin; } catch { return false; } })();
   return (
-    <div className="relative mx-auto overflow-hidden rounded-xl border border-[#E4E7EA] bg-[#F6F7F8]" style={{ width: t.w * escala, height: t.h * escala }} data-quadro-da-previa={modo}>
+    <div className="relative mx-auto overflow-hidden rounded-xl border border-[#E4E7EA] bg-[#F6F7F8]" style={{ width: t.w * escala, height: t.h * escala }} data-quadro-da-previa={modo} data-fonte-da-imagem={modo === "imagem" ? enderecoDaCaptura(url, tela) : undefined}>
       {modo === "vivo" ? (
         <iframe
           key={`${url}|${tela}`}
@@ -78,18 +80,18 @@ function Quadro({ url, tela, modo, largura }: { url: string; tela: Tela; modo: M
           style={{ width: t.w, height: t.h, transform: `scale(${escala})` }}
           {...(igual ? {} : { sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" })}
           referrerPolicy="strict-origin-when-cross-origin"
-          onLoad={() => setEstado("ok")}
+          onLoad={() => setEstadoVivo("ok")}
         />
       ) : (
         <>
-          <img key={`${imagem}`} src={imagem} alt="Captura da página" className="h-full w-full object-cover object-top" onLoad={() => setEstado("ok")} onError={() => setEstado("erro")} referrerPolicy="no-referrer" />
+          {foto.src ? <img src={foto.src} alt="Captura da página" className="h-full w-full object-cover object-top" data-captura-da-pagina="" /> : null}
           {estado === "carregando" ? (
             <div className="absolute inset-0 flex items-center justify-center gap-2 bg-[#F6F7F8] text-[13px] text-[#6B7178]"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Tirando a foto da página…</div>
           ) : null}
           {estado === "erro" ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white p-4 text-center text-[13px] text-[#3D4247]" data-captura-falhou="">
               <ShieldAlert className="h-5 w-5 text-[#8A6100]" aria-hidden="true" />
-              Não consegui tirar a foto agora (o serviço pode ter chegado no limite).
+              Não consegui tirar a foto desta página agora.
               <AbrirEmNovaAba url={url} />
             </div>
           ) : null}
@@ -101,11 +103,11 @@ function Quadro({ url, tela, modo, largura }: { url: string; tela: Tela; modo: M
 
 export default function PreviaDoSite({ url, minimo }: { url: string; minimo?: boolean }) {
   const [tela, setTela] = useState<Tela>("computador");
-  const [modo, setModo] = useState<Modo>(aceitaQuadro(url) ? "vivo" : "imagem");
+  const [modo, setModo] = useState<Modo>("imagem");
   const [grande, setGrande] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(520);
-  useEffect(() => { setModo(aceitaQuadro(url) ? "vivo" : "imagem"); }, [url]);
+  useEffect(() => { setModo("imagem"); }, [url]);
   useEffect(() => {
     const el = caixa.current;
     if (!el) return;

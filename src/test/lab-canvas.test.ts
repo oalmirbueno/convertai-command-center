@@ -190,8 +190,8 @@ describe("lab-canvas: link da página", () => {
     expect(aceitaQuadro("https://lab-canvas-aceleriq-painel.almirbarrosbueno.workers.dev/")).toBe(true);
     expect(aceitaQuadro("https://aceleriq.com/")).toBe(false);
     const cap = capturaDaPagina("https://aceleriq.com/", "celular");
-    expect(cap.startsWith("https://api.microlink.io/?")).toBe(true);
+    expect(cap.startsWith("/api/lab/captura?")).toBe(true);
     expect(cap).toContain("url=https%3A%2F%2Faceleriq.com%2F");
-    expect(cap).toContain("viewport.width=390");
+    expect(cap).toContain("tela=celular");
   });
 });

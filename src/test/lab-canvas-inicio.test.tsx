@@ -89,8 +89,10 @@ describe("Laboratório: Início novo e mapa", () => {
     fireEvent.change(campo, { target: { value: "aceleriq.com" } });
     fireEvent.blur(campo);
     await waitFor(() => expect((document.querySelector("[data-campo-link]") as HTMLInputElement).value).toBe("https://aceleriq.com/"));
-    const img = document.querySelector('[data-quadro-da-previa="imagem"] img') as HTMLImageElement;
-    expect(img.getAttribute("src")).toContain("api.microlink.io");
+    // A foto vem da rota do próprio painel (worker), que tenta as fontes públicas por dentro.
+    const quadro = document.querySelector('[data-quadro-da-previa="imagem"]') as HTMLElement;
+    expect(quadro).not.toBeNull();
+    expect(quadro.getAttribute("data-fonte-da-imagem")).toContain("/api/lab/captura?url=https%3A%2F%2Faceleriq.com%2F");
     expect(document.querySelector("[data-abrir-em-nova-aba]")!.getAttribute("href")).toBe("https://aceleriq.com/");
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
