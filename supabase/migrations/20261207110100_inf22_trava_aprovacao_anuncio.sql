@@ -93,7 +93,7 @@ CREATE TRIGGER ads_trava_decisoes_sem_truncate BEFORE TRUNCATE ON public.ads_tra
 CREATE OR REPLACE FUNCTION public.ads_aprovacao_que_cobre(
   p_client_id uuid, p_campaign text, p_adset text, p_ad text, p_em timestamptz,
   p_depois_de timestamptz DEFAULT NULL)
-RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   WITH cfg AS (SELECT ok_escopo_minimo FROM public.garantia_config WHERE id = 1)
   SELECT a.id
   FROM public.ads_aprovacoes a, cfg
@@ -118,30 +118,38 @@ CREATE OR REPLACE FUNCTION public.ads_registrar_aprovacao(
   p_client_id uuid, p_escopo text, p_aprovado_em timestamptz, p_canal text, p_idempotency_key text,
   p_meta_campaign_id text DEFAULT NULL, p_meta_adset_id text DEFAULT NULL, p_meta_ad_id text DEFAULT NULL,
   p_prova text DEFAULT NULL, p_aprovado_por_cliente uuid DEFAULT NULL)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_id uuid;
 BEGIN
   IF NOT public.garantia_pode_operar() THEN RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501'; END IF;
   IF p_idempotency_key IS NULL OR length(btrim(p_idempotency_key)) < 8 THEN
     RAISE EXCEPTION 'idempotency_key obrigatória (mín. 8 caracteres)' USING ERRCODE = '22023';
   END IF;
-  SELECT id INTO v_id FROM public.ads_aprovacoes WHERE idempotency_key = p_idempotency_key;
-  IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   INSERT INTO public.ads_aprovacoes (client_id, acao, escopo, meta_campaign_id, meta_adset_id, meta_ad_id,
     aprovado_em, aprovado_por_cliente, canal, prova, idempotency_key)
   VALUES (p_client_id, 'aprovar', p_escopo, p_meta_campaign_id, p_meta_adset_id, p_meta_ad_id,
     p_aprovado_em, p_aprovado_por_cliente, p_canal, p_prova, p_idempotency_key)
+  ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING id INTO v_id;
+  IF v_id IS NULL THEN
+    SELECT a.id INTO v_id FROM public.ads_aprovacoes a
+     WHERE a.idempotency_key = p_idempotency_key AND a.client_id = p_client_id AND a.acao = 'aprovar';
+    IF v_id IS NULL THEN RAISE EXCEPTION 'idempotency_key já usada para outro cliente ou ação' USING ERRCODE = '23505'; END IF;
+  END IF;
   RETURN v_id;
 END $$;
 
 CREATE OR REPLACE FUNCTION public.ads_revogar_aprovacao(
   p_aprovacao_id uuid, p_revogado_em timestamptz, p_canal text, p_prova text, p_idempotency_key text)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_id uuid; o public.ads_aprovacoes%ROWTYPE;
 BEGIN
   IF NOT public.garantia_pode_operar() THEN RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501'; END IF;
-  SELECT id INTO v_id FROM public.ads_aprovacoes WHERE idempotency_key = p_idempotency_key;
+  IF p_idempotency_key IS NULL OR length(btrim(p_idempotency_key)) < 8 THEN
+    RAISE EXCEPTION 'idempotency_key obrigatória (mín. 8 caracteres)' USING ERRCODE = '22023';
+  END IF;
+  SELECT r.id INTO v_id FROM public.ads_aprovacoes r
+   WHERE r.idempotency_key = p_idempotency_key AND r.revoga_aprovacao_id = p_aprovacao_id;
   IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   SELECT * INTO o FROM public.ads_aprovacoes WHERE id = p_aprovacao_id AND acao = 'aprovar';
   IF NOT FOUND THEN RAISE EXCEPTION 'aprovação inexistente' USING ERRCODE = '22023'; END IF;
@@ -160,7 +168,7 @@ CREATE OR REPLACE FUNCTION public.ads_trava_verificar(
   p_client_id uuid, p_acao text, p_origem text, p_nivel text,
   p_meta_campaign_id text, p_meta_adset_id text, p_meta_ad_id text,
   p_idempotency_key text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   cfg public.garantia_config;
   d   public.ads_trava_decisoes%ROWTYPE;
@@ -169,6 +177,9 @@ BEGIN
   IF NOT public.garantia_pode_operar() THEN RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501'; END IF;
   IF p_idempotency_key IS NOT NULL THEN
     SELECT * INTO d FROM public.ads_trava_decisoes WHERE idempotency_key = p_idempotency_key;
+    IF FOUND AND d.client_id <> p_client_id THEN
+      RAISE EXCEPTION 'idempotency_key já usada para outro cliente' USING ERRCODE = '23505';
+    END IF;
     IF FOUND THEN
       RETURN jsonb_build_object('permitido', d.permitido, 'teria_bloqueado', d.teria_bloqueado,
         'trava_ligada', d.trava_ligada, 'motivo', d.motivo, 'aprovacao_id', d.aprovacao_id, 'decisao_id', d.id, 'repetido', true);
@@ -197,7 +208,15 @@ BEGIN
     trava_ligada, permitido, teria_bloqueado, motivo, aprovacao_id, idempotency_key)
   VALUES (p_client_id, p_acao, p_origem, p_nivel, p_meta_campaign_id, p_meta_adset_id, p_meta_ad_id,
     cfg.trava_ligada, NOT (cfg.trava_ligada AND v_teria), v_teria, v_motivo, v_aprov, p_idempotency_key)
+  ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING * INTO d;
+  IF NOT FOUND THEN
+    -- Corrida com a mesma chave: vale a decisão que entrou primeiro.
+    SELECT * INTO d FROM public.ads_trava_decisoes WHERE idempotency_key = p_idempotency_key AND client_id = p_client_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'idempotency_key já usada para outro cliente' USING ERRCODE = '23505'; END IF;
+    RETURN jsonb_build_object('permitido', d.permitido, 'teria_bloqueado', d.teria_bloqueado,
+      'trava_ligada', d.trava_ligada, 'motivo', d.motivo, 'aprovacao_id', d.aprovacao_id, 'decisao_id', d.id, 'repetido', true);
+  END IF;
 
   RETURN jsonb_build_object('permitido', d.permitido, 'teria_bloqueado', d.teria_bloqueado,
     'trava_ligada', d.trava_ligada, 'motivo', d.motivo, 'aprovacao_id', d.aprovacao_id, 'decisao_id', d.id, 'repetido', false);

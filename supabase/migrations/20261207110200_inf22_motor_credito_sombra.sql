@@ -37,7 +37,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.garantia_sombra_cliente(
   p_client_id uuid, p_mes date, p_agora timestamptz DEFAULT now())
 RETURNS TABLE (item text, situacao text, credito_teria_pct numeric, detalhe jsonb)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   cfg public.garantia_config;
   mes_ini date := date_trunc('month', p_mes)::date;
@@ -164,7 +164,7 @@ END $$;
 -- Sombra do mês para todos os clientes que já têm algum registro.
 CREATE OR REPLACE FUNCTION public.garantia_sombra_mes(p_mes date, p_agora timestamptz DEFAULT now())
 RETURNS TABLE (client_id uuid, item text, situacao text, credito_teria_pct numeric, detalhe jsonb)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE c uuid;
 BEGIN
   IF NOT public.garantia_pode_operar() THEN RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501'; END IF;

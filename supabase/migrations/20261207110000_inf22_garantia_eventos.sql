@@ -175,7 +175,7 @@ WHERE e.anula_evento_id IS NULL
 
 -- ─── 4. Quem pode: staff ou service_role ───────────────────────────────────
 CREATE OR REPLACE FUNCTION public.garantia_pode_operar()
-RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT coalesce(auth.role() = 'service_role', false)
       OR coalesce(public.is_staff(auth.uid()), false)
 $$;
@@ -187,7 +187,7 @@ CREATE OR REPLACE FUNCTION public.garantia_registrar_evento(
   p_referencia_tabela text DEFAULT NULL, p_referencia_id text DEFAULT NULL,
   p_meta_campaign_id text DEFAULT NULL, p_meta_adset_id text DEFAULT NULL, p_meta_ad_id text DEFAULT NULL,
   p_payload jsonb DEFAULT '{}'::jsonb, p_motivo text DEFAULT NULL)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_id uuid;
 BEGIN
   IF NOT public.garantia_pode_operar() THEN
@@ -196,24 +196,35 @@ BEGIN
   IF p_idempotency_key IS NULL OR length(btrim(p_idempotency_key)) < 8 THEN
     RAISE EXCEPTION 'idempotency_key obrigatória (mín. 8 caracteres)' USING ERRCODE = '22023';
   END IF;
-  SELECT id INTO v_id FROM public.garantia_eventos WHERE idempotency_key = p_idempotency_key;
-  IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   INSERT INTO public.garantia_eventos (client_id, tipo, ocorreu_em, origem, referencia_tabela, referencia_id,
     meta_campaign_id, meta_adset_id, meta_ad_id, payload, motivo, idempotency_key)
   VALUES (p_client_id, p_tipo, p_ocorreu_em, p_origem, p_referencia_tabela, p_referencia_id,
     p_meta_campaign_id, p_meta_adset_id, p_meta_ad_id, coalesce(p_payload,'{}'::jsonb), p_motivo, p_idempotency_key)
+  ON CONFLICT (idempotency_key) DO NOTHING
   RETURNING id INTO v_id;
+  IF v_id IS NULL THEN
+    -- Repetição (ou corrida): devolve a linha existente, se for o mesmo fato.
+    SELECT e.id INTO v_id FROM public.garantia_eventos e
+     WHERE e.idempotency_key = p_idempotency_key AND e.client_id = p_client_id AND e.tipo = p_tipo;
+    IF v_id IS NULL THEN
+      RAISE EXCEPTION 'idempotency_key já usada para outro cliente ou tipo' USING ERRCODE = '23505';
+    END IF;
+  END IF;
   RETURN v_id;
 END $$;
 
 CREATE OR REPLACE FUNCTION public.garantia_anular_evento(p_evento_id uuid, p_motivo text, p_idempotency_key text)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_id uuid; o public.garantia_eventos%ROWTYPE;
 BEGIN
   IF NOT public.garantia_pode_operar() THEN
     RAISE EXCEPTION 'sem_permissao' USING ERRCODE = '42501';
   END IF;
-  SELECT id INTO v_id FROM public.garantia_eventos WHERE idempotency_key = p_idempotency_key;
+  IF p_idempotency_key IS NULL OR length(btrim(p_idempotency_key)) < 8 THEN
+    RAISE EXCEPTION 'idempotency_key obrigatória (mín. 8 caracteres)' USING ERRCODE = '22023';
+  END IF;
+  SELECT e.id INTO v_id FROM public.garantia_eventos e
+   WHERE e.idempotency_key = p_idempotency_key AND e.anula_evento_id = p_evento_id;
   IF v_id IS NOT NULL THEN RETURN v_id; END IF;
   SELECT * INTO o FROM public.garantia_eventos WHERE id = p_evento_id;
   IF NOT FOUND OR o.anula_evento_id IS NOT NULL THEN
@@ -227,7 +238,7 @@ END $$;
 
 -- Só admin muda parâmetro, sempre com motivo; o histórico guarda antes/depois.
 CREATE OR REPLACE FUNCTION public.garantia_config_alterar(p_mudancas jsonb, p_motivo text)
-RETURNS public.garantia_config LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+RETURNS public.garantia_config LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE antes public.garantia_config; depois public.garantia_config; chave text;
   permitidas text[] := ARRAY['inicio_dias_uteis','relatorio_hora_limite','relatorio_exige_conteudo',
     'criativo_intervalo_dias','trava_ligada','ok_escopo_minimo','reativar_exige_ok_novo','dispensada_isenta_anuncio',

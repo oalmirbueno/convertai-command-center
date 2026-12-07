@@ -250,4 +250,20 @@ COMMIT;
 SELECT public.t_ok(41, 'sombra roda em transação READ ONLY e billing fica igual',
   (SELECT count(*) FROM public.billing) = 1 AND (SELECT status FROM public.billing) = 'paid');
 
+-- 42–44. Chave de idempotência presa ao mesmo cliente (revisão própria, 07/12).
+SELECT set_config('request.jwt.claim.role', 'service_role', false);
+SET ROLE service_role;
+DO $$ BEGIN
+  BEGIN PERFORM public.garantia_registrar_evento('00000000-0000-0000-0000-0000000000b1','operacao_iniciada','2026-11-06 15:00-03','painel','teste:a:op');
+    PERFORM public.t_ok(42, 'chave de evento reusada para outro cliente é recusada', false);
+  EXCEPTION WHEN unique_violation THEN PERFORM public.t_ok(42, 'chave de evento reusada para outro cliente é recusada', true); END;
+  BEGIN PERFORM public.ads_registrar_aprovacao('00000000-0000-0000-0000-0000000000b1','campanha','2026-11-10 09:00-03','portal','teste:a:okC1', p_meta_campaign_id => 'C1');
+    PERFORM public.t_ok(43, 'chave de aprovação reusada para outro cliente é recusada', false);
+  EXCEPTION WHEN unique_violation THEN PERFORM public.t_ok(43, 'chave de aprovação reusada para outro cliente é recusada', true); END;
+  BEGIN PERFORM public.ads_trava_verificar('00000000-0000-0000-0000-0000000000b1','ativar','rotina','anuncio','C2','S2','A2','teste:tv:1');
+    PERFORM public.t_ok(44, 'chave de decisão da trava reusada para outro cliente é recusada', false);
+  EXCEPTION WHEN unique_violation THEN PERFORM public.t_ok(44, 'chave de decisão da trava reusada para outro cliente é recusada', true); END;
+END $$;
+RESET ROLE;
+
 SELECT n, teste, ok, detalhe FROM public.t_res ORDER BY n;
