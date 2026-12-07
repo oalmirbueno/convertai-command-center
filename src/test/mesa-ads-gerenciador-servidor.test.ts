@@ -326,7 +326,8 @@ describe("fonte do servidor", () => {
     const pedido = fonte.slice(fonte.indexOf("async function executarPedidoNaConta("), fonte.indexOf("/** Clientes por chamada do cron"));
     expect(pedido).toContain("acessoDeGestao(servico, clientId, { conferir: true })");
     expect(pedido).toContain("foraDasContas(bruto, contas)");
-    expect(pedido).toContain("executarNaMeta(item, acesso.grafo, null, contas)");
+    // INF-22 (07/12/2026): a ação da equipe passa pela trava de aprovação do cliente (nasce desligada).
+    expect(pedido).toContain('executarNaMeta(item, acesso.grafo, null, contas, travaDaMesa(servico, clientId, "equipe", `pedido:${item.id}`))');
     expect(pedido).toContain("TETO_DE_ORCAMENTO");
   });
 

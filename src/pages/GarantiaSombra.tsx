@@ -64,7 +64,7 @@ export default function GarantiaSombra() {
       <CabecalhoDePagina
         titulo="Garantia em sombra"
         descricao={`${nomeDoMes(mes)} · não cobrado`}
-        ajuda="O Compromisso de Entrega medido em sombra: início em até 3 dias úteis depois do 1º pagamento, relatório de segunda publicado no portal até 18h (conversas, custo por conversa e o que foi cortado ou reforçado, com o porquê), criativo novo a cada 15 dias e OK do cliente antes de qualquer anúncio ficar ACTIVE (o OK da campanha ou do conjunto cobre as variações; reativar o que já teve OK não pede OK novo; o modo dispensada não isenta anúncio). Mostra o crédito que TERIA saído pela v4: 10% por item que falhou (teto de 40%) e mais 50% sem OK. Nada é cobrado nem vai para a fatura."
+        ajuda="O Compromisso de Entrega medido em sombra: início em até 3 dias úteis depois do 1º pagamento, relatório de segunda publicado no portal até 18h (conversas, custo por conversa e o que foi cortado ou reforçado, com o porquê), criativo novo a cada 15 dias e OK do cliente antes de qualquer anúncio ficar ACTIVE (o OK da campanha ou do conjunto cobre as variações; reativar o que já teve OK não pede OK novo; o modo dispensada não isenta anúncio). Mostra o crédito que TERIA saído pela v4: 10% por item que falhou (teto de 40%) e mais 50% sem OK. Nada é cobrado, nada vai para a fatura e billing não muda. Corrigir um registro é por anulação: o original fica guardado."
         acoes={
           <label className="flex items-center gap-2">
             <span className={texto.rotulo}>Mês</span>
@@ -145,7 +145,6 @@ export default function GarantiaSombra() {
               </tbody>
             </table>
           </div>
-          <p className={texto.auxiliar}>Crédito em sombra: não é cobrado, não entra na fatura e não mexe em billing. Corrigir um registro é por anulação (o original fica guardado).</p>
         </>
       )}
     </div>

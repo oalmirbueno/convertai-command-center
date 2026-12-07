@@ -70,7 +70,7 @@ describe("tela Garantia em sombra", () => {
     expect(screen.getByText("60%")).toBeInTheDocument();
     expect(await screen.findByText("desligada")).toBeInTheDocument();
     expect(screen.getByText(/aprovado pelo Almir via Jori/)).toBeInTheDocument();
-    expect(screen.getByText(/não é cobrado, não entra na fatura/)).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(/nada é cobrado/);
     expect(mock.rpc).toHaveBeenCalledWith("garantia_sombra_mes", { p_mes: `${mesAtualSP()}-01` });
     fireEvent.click(screen.getByRole("button", { name: /Loja da Joana/ }));
     expect(screen.getByText(/OK antes do anúncio: 1 ativação sem OK do cliente/)).toBeInTheDocument();
