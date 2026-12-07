@@ -4,7 +4,7 @@
 --
 -- Definições (PROPOSTA.md, INF-22) ficam em parâmetros de garantia_config,
 -- não em código: mudar uma regra é um UPDATE auditado, não uma migration.
--- definicoes_aprovadas_em fica NULL até o Almir confirmar as definições.
+-- Definições aprovadas pelo Almir via Jori em 04/12/2026 17:07 (America/Sao_Paulo).
 
 -- ─── 1. Parâmetros (linha única) ───────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.garantia_config (
@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS public.garantia_config (
   -- Relatório de segunda: publicado no painel até esta hora (America/Sao_Paulo).
   relatorio_hora_limite      time     NOT NULL DEFAULT '18:00',
   relatorio_exige_conteudo   boolean  NOT NULL DEFAULT true,
+  -- Segunda que é feriado: false (aprovado) = prazo continua segunda 18:00;
+  -- true = passa para o próximo dia útil, mesma hora.
+  relatorio_feriado_adia     boolean  NOT NULL DEFAULT false,
   -- Criativo novo: intervalo máximo entre entregas registradas no painel.
   criativo_intervalo_dias    integer  NOT NULL DEFAULT 15 CHECK (criativo_intervalo_dias BETWEEN 1 AND 90),
   -- Trava de aprovação por anúncio. NASCE DESLIGADA. Ligar só com OK do Almir.
@@ -29,10 +32,13 @@ CREATE TABLE IF NOT EXISTS public.garantia_config (
   sombra_teto_itens_pct      numeric(5,2) NOT NULL DEFAULT 40 CHECK (sombra_teto_itens_pct BETWEEN 0 AND 100),
   sombra_pct_sem_aprovacao   numeric(5,2) NOT NULL DEFAULT 50 CHECK (sombra_pct_sem_aprovacao BETWEEN 0 AND 100),
   definicoes_aprovadas_em    timestamptz,
+  definicoes_nota            text,
   atualizado_em              timestamptz NOT NULL DEFAULT now(),
   atualizado_por             uuid
 );
-INSERT INTO public.garantia_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.garantia_config (id, definicoes_aprovadas_em, definicoes_nota)
+VALUES (1, '2026-12-04 17:07-03', 'aprovado pelo Almir via Jori')
+ON CONFLICT (id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS public.garantia_config_historico (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -240,9 +246,9 @@ END $$;
 CREATE OR REPLACE FUNCTION public.garantia_config_alterar(p_mudancas jsonb, p_motivo text)
 RETURNS public.garantia_config LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE antes public.garantia_config; depois public.garantia_config; chave text;
-  permitidas text[] := ARRAY['inicio_dias_uteis','relatorio_hora_limite','relatorio_exige_conteudo',
+  permitidas text[] := ARRAY['inicio_dias_uteis','relatorio_hora_limite','relatorio_exige_conteudo','relatorio_feriado_adia',
     'criativo_intervalo_dias','trava_ligada','ok_escopo_minimo','reativar_exige_ok_novo','dispensada_isenta_anuncio',
-    'sombra_pct_por_item','sombra_teto_itens_pct','sombra_pct_sem_aprovacao','definicoes_aprovadas_em'];
+    'sombra_pct_por_item','sombra_teto_itens_pct','sombra_pct_sem_aprovacao','definicoes_aprovadas_em','definicoes_nota'];
 BEGIN
   IF NOT coalesce(public.has_role(auth.uid(), 'admin'::public.app_role), false) THEN
     RAISE EXCEPTION 'só admin altera a garantia_config' USING ERRCODE = '42501';
@@ -257,12 +263,12 @@ BEGIN
   depois := jsonb_populate_record(antes, p_mudancas);
   depois.id := 1; depois.atualizado_em := now(); depois.atualizado_por := auth.uid();
   UPDATE public.garantia_config SET
-    inicio_dias_uteis = depois.inicio_dias_uteis, relatorio_hora_limite = depois.relatorio_hora_limite,
+    inicio_dias_uteis = depois.inicio_dias_uteis, relatorio_hora_limite = depois.relatorio_hora_limite, relatorio_feriado_adia = depois.relatorio_feriado_adia,
     relatorio_exige_conteudo = depois.relatorio_exige_conteudo, criativo_intervalo_dias = depois.criativo_intervalo_dias,
     trava_ligada = depois.trava_ligada, ok_escopo_minimo = depois.ok_escopo_minimo,
     reativar_exige_ok_novo = depois.reativar_exige_ok_novo, dispensada_isenta_anuncio = depois.dispensada_isenta_anuncio,
     sombra_pct_por_item = depois.sombra_pct_por_item, sombra_teto_itens_pct = depois.sombra_teto_itens_pct,
-    sombra_pct_sem_aprovacao = depois.sombra_pct_sem_aprovacao, definicoes_aprovadas_em = depois.definicoes_aprovadas_em,
+    sombra_pct_sem_aprovacao = depois.sombra_pct_sem_aprovacao, definicoes_aprovadas_em = depois.definicoes_aprovadas_em, definicoes_nota = depois.definicoes_nota,
     atualizado_em = depois.atualizado_em, atualizado_por = depois.atualizado_por
   WHERE id = 1;
   INSERT INTO public.garantia_config_historico (alterado_por, motivo, antes, depois)

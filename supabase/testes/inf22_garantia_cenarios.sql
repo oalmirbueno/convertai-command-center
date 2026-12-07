@@ -19,10 +19,11 @@ INSERT INTO public.profiles(id, modo_aprovacao_do_cliente) VALUES
 INSERT INTO public.billing(client_id, amount, status) VALUES ('00000000-0000-0000-0000-0000000000a1', 1497, 'paid');
 
 -- 1. Nasce desligada e com os padrões da PROPOSTA.
-SELECT public.t_ok(1, 'config nasce com trava DESLIGADA e padrões da proposta',
+SELECT public.t_ok(1, 'config nasce com trava DESLIGADA e as definições aprovadas em 04/12 17:07',
   trava_ligada = false AND inicio_dias_uteis = 3 AND relatorio_hora_limite = '18:00' AND relatorio_exige_conteudo
   AND criativo_intervalo_dias = 15 AND ok_escopo_minimo = 'campanha' AND NOT reativar_exige_ok_novo
-  AND NOT dispensada_isenta_anuncio AND definicoes_aprovadas_em IS NULL, to_jsonb(c)::text)
+  AND NOT dispensada_isenta_anuncio AND NOT relatorio_feriado_adia
+  AND definicoes_aprovadas_em = '2026-12-04 17:07-03'::timestamptz AND definicoes_nota = 'aprovado pelo Almir via Jori', to_jsonb(c)::text)
 FROM public.garantia_config c;
 
 -- 2. Dias úteis: sexta 30/10 + 3 dias úteis pula o fim de semana e Finados (02/11) => 05/11.
@@ -31,9 +32,9 @@ SELECT public.t_ok(2, 'dias úteis pulam fim de semana e feriado',
   AND public.garantia_somar_dias_uteis('2026-11-19', 1) = '2026-11-23',
   public.garantia_somar_dias_uteis('2026-10-30', 3)::text);
 
--- 3. Prazo do relatório: segunda feriado vai para terça, 18:00 SP.
-SELECT public.t_ok(3, 'prazo do relatório: segunda feriado => terça 18:00 SP',
-  public.garantia_prazo_relatorio('2026-11-02') = '2026-11-03 18:00-03'::timestamptz
+-- 3. Prazo do relatório: segunda 18:00 SP, mesmo quando a segunda é feriado (definição aprovada).
+SELECT public.t_ok(3, 'prazo do relatório: segunda 18:00 SP, inclusive segunda feriado',
+  public.garantia_prazo_relatorio('2026-11-02') = '2026-11-02 18:00-03'::timestamptz
   AND public.garantia_prazo_relatorio('2026-11-09') = '2026-11-09 18:00-03'::timestamptz,
   public.garantia_prazo_relatorio('2026-11-02')::text);
 
@@ -265,5 +266,11 @@ DO $$ BEGIN
   EXCEPTION WHEN unique_violation THEN PERFORM public.t_ok(44, 'chave de decisão da trava reusada para outro cliente é recusada', true); END;
 END $$;
 RESET ROLE;
+
+-- 45. Reativar o que NUNCA teve OK continua pedindo OK (só o que já foi aprovado dispensa OK novo).
+SELECT set_config('request.jwt.claim.role', 'service_role', false);
+SELECT public.t_ok(45, 'reativar anúncio que nunca teve OK => teria bloqueado',
+  (r->>'teria_bloqueado')::boolean AND (r->>'permitido')::boolean AND r->>'motivo' = 'sem_ok_do_cliente', r::text)
+FROM (SELECT public.ads_trava_verificar('00000000-0000-0000-0000-0000000000a1','reativar','rotina','anuncio','C2','S2','A2','teste:tv:45') r) x;
 
 SELECT n, teste, ok, detalhe FROM public.t_res ORDER BY n;

@@ -26,7 +26,7 @@ $$;
 -- a própria segunda, ou o próximo dia útil se ela for feriado, na hora limite (SP).
 CREATE OR REPLACE FUNCTION public.garantia_prazo_relatorio(p_segunda date)
 RETURNS timestamptz LANGUAGE sql STABLE SET search_path = public AS $$
-  SELECT ((CASE WHEN public.garantia_dia_util(p_segunda) THEN p_segunda
+  SELECT ((CASE WHEN NOT c.relatorio_feriado_adia OR public.garantia_dia_util(p_segunda) THEN p_segunda
                 ELSE public.garantia_somar_dias_uteis(p_segunda, 1) END)
           + c.relatorio_hora_limite)::timestamp AT TIME ZONE 'America/Sao_Paulo'
   FROM public.garantia_config c WHERE c.id = 1
@@ -157,7 +157,7 @@ BEGIN
   item := 'aprovacao_anuncio'; situacao := s_apr;    credito_teria_pct := CASE WHEN s_apr = 'falhou' THEN cfg.sombra_pct_sem_aprovacao ELSE 0 END; detalhe := d_apr; RETURN NEXT;
   item := 'total';             situacao := 'sombra'; credito_teria_pct := pct_total;
   detalhe := jsonb_build_object('mes', mes_ini, 'itens_falhos', falhas, 'teto_itens_pct', cfg.sombra_teto_itens_pct,
-    'modo', 'sombra', 'cobrado', false, 'definicoes_aprovadas_em', cfg.definicoes_aprovadas_em);
+    'modo', 'sombra', 'cobrado', false, 'definicoes_aprovadas_em', cfg.definicoes_aprovadas_em, 'definicoes_nota', cfg.definicoes_nota);
   RETURN NEXT;
 END $$;
 
