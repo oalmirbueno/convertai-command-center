@@ -37,7 +37,9 @@ async function comPrazo(promessa, ms) {
 
 async function pelaCloudflare(env, url, tela) {
   if (!env || !env.BROWSER) return null;
-  const { default: puppeteer } = await import("@cloudflare/puppeteer");
+  // Nome em variável: o bundler do Wrangler não tenta resolver o pacote, que só existe se o binding for ligado.
+  const pacote = "@cloudflare/puppeteer";
+  const { default: puppeteer } = await import(/* @vite-ignore */ pacote);
   const browser = await puppeteer.launch(env.BROWSER);
   try {
     const page = await browser.newPage();
