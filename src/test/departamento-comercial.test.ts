@@ -349,10 +349,10 @@ describe("Comercial é área própria, não item de Gestão", () => {
     // Eram tres (CRM, Metas, Marketing); a Agenda virou a quarta quando o
     // calendario ganhou tela propria. O que o teste protege e a regra, nao
     // a quantidade: NENHUMA entrada do grupo pode ficar sem a trava.
-    const grupo = layout.slice(
-      layout.indexOf('label: "Comercial"'),
-      layout.indexOf('label: "Freela"'),
-    );
+    // O corte é o próximo grupo, não um nome fixo: Funis de venda ficou
+    // entre o Comercial e o Freela e não entra nesta conta.
+    const inicio = layout.indexOf('label: "Comercial"');
+    const grupo = layout.slice(inicio, layout.indexOf('label: "', inicio + 1));
     const entradas = grupo.split("{ title:").length - 1;
     expect(entradas).toBeGreaterThanOrEqual(4);
     expect(grupo.split("soGestao: true").length - 1).toBe(entradas);
