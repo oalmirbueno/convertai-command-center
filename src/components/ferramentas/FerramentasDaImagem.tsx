@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2, Maximize2, Scissors, Sparkles } from "lucide-react";
+import { AlertTriangle, Download, Layers, Loader2, Maximize2, Scissors, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { textoDoErro, usd } from "@/lib/mesa/api";
 import {
   ampliarImagem,
+  type CamadaDaImagem,
   type ChaveDaOpcao,
+  ESTIMATIVA_DAS_CAMADAS_USD,
   ehSemChave,
   type EstadoDoAndamento,
   estimarFerramentas,
   type EstimativaDasFerramentas,
   type OpcaoDaFerramenta,
   type ResultadoDaFerramenta,
+  separarEmCamadas,
   textoDoAndamento,
   tirarFundoPro,
 } from "./ferramentasApi";
@@ -36,6 +39,10 @@ export interface FerramentasDaImagemProps {
   mostrarCriativo?: boolean;
   /** Esconde o botão de tirar fundo (ex.: foto que já é recorte). */
   semTirarFundo?: boolean;
+  /** Esconde "Separar em camadas" (Nano Banana 3). */
+  semCamadas?: boolean;
+  /** Chamado com as camadas prontas (já no acervo). */
+  aoSepararCamadas?: (camadas: CamadaDaImagem[]) => void;
   /** Chamado com a derivada pronta (nova ou a que já existia). */
   aoConcluir?: (resultado: ResultadoDaFerramenta, opcao: ChaveDaOpcao) => void;
   className?: string;
@@ -59,7 +66,7 @@ export function rotuloDoBotao(o: OpcaoDaFerramenta, armado: boolean): string {
   return o.estimativaUsd !== null ? `${base} · ${usd(o.estimativaUsd)}` : base;
 }
 
-export function FerramentasDaImagem({ clientId, imagemId, mostrarCriativo = false, semTirarFundo = false, aoConcluir, className = "" }: FerramentasDaImagemProps) {
+export function FerramentasDaImagem({ clientId, imagemId, mostrarCriativo = false, semTirarFundo = false, semCamadas = false, aoSepararCamadas, aoConcluir, className = "" }: FerramentasDaImagemProps) {
   const [estimativa, setEstimativa] = useState<EstimativaDasFerramentas | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [semChave, setSemChave] = useState<string | null>(null);
@@ -69,6 +76,10 @@ export function FerramentasDaImagem({ clientId, imagemId, mostrarCriativo = fals
   const [andamento, setAndamento] = useState<EstadoDoAndamento | null>(null);
   const [segundos, setSegundos] = useState(0);
   const vivo = useRef(true);
+  // Separar em camadas (Nano Banana 3, pelo OpenRouter): não depende da chave da fal.ai.
+  const [camadasArmado, setCamadasArmado] = useState(false);
+  const [separando, setSeparando] = useState(false);
+  const [camadas, setCamadas] = useState<CamadaDaImagem[]>([]);
 
   useEffect(() => {
     vivo.current = true;
@@ -99,14 +110,40 @@ export function FerramentasDaImagem({ clientId, imagemId, mostrarCriativo = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, imagemId]);
 
+  useEffect(() => setCamadas([]), [imagemId]);
+
+  const separar = async () => {
+    if (separando || rodando) return;
+    if (!camadasArmado) {
+      setCamadasArmado(true);
+      window.setTimeout(() => setCamadasArmado(false), 6000);
+      return;
+    }
+    setCamadasArmado(false);
+    setSeparando(true);
+    try {
+      const r = await separarEmCamadas(clientId, imagemId);
+      if (!vivo.current) return;
+      setCamadas(r.camadas);
+      toast.success(`${r.camadas.length} camada${r.camadas.length === 1 ? "" : "s"} no acervo`, {
+        description: [`Custo ${usd(r.custoUsd)}. A original não muda.`, r.avisos[r.avisos.length - 1] || ""].filter(Boolean).join(" "),
+      });
+      if (aoSepararCamadas) aoSepararCamadas(r.camadas);
+    } catch (e) {
+      toast.error("Não foi possível separar em camadas", { description: textoDoErro(e) });
+    } finally {
+      if (vivo.current) setSeparando(false);
+    }
+  };
+
   // Relógio do andamento (o servidor segura a conexão enquanto o provedor trabalha).
   useEffect(() => {
-    if (!rodando) return;
+    if (!rodando && !separando) return;
     setSegundos(0);
     const inicio = Date.now();
     const id = window.setInterval(() => setSegundos(Math.round((Date.now() - inicio) / 1000)), 1000);
     return () => window.clearInterval(id);
-  }, [rodando]);
+  }, [rodando, separando]);
 
   const clicar = async (o: OpcaoDaFerramenta) => {
     if (rodando || o.impedimento || semChave) return;
@@ -194,7 +231,44 @@ export function FerramentasDaImagem({ clientId, imagemId, mostrarCriativo = fals
             </Button>
           );
         })}
+        {semCamadas ? null : (
+          <Button
+            type="button"
+            size="sm"
+            variant={camadasArmado ? "default" : "outline"}
+            disabled={separando || rodando !== null}
+            aria-busy={separando}
+            title="Nano Banana 3: fundo refeito atrás dos objetos e cada objeto ou texto como PNG transparente. Tudo vai para o acervo; a original não muda."
+            onClick={() => void separar()}
+          >
+            {separando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Layers className="mr-1 h-3.5 w-3.5" />}
+            {separando ? `Separando · ${segundos}s` : camadasArmado ? `Confirmar ~${usd(ESTIMATIVA_DAS_CAMADAS_USD)}` : `Separar em camadas · ~${usd(ESTIMATIVA_DAS_CAMADAS_USD)}`}
+          </Button>
+        )}
       </div>
+      {separando ? <p className="text-[12px] text-muted-foreground">Costuma levar de 20 a 60 s. Deixe esta tela aberta até terminar.</p> : null}
+      {camadas.length ? (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" data-camadas-da-imagem="">
+          {camadas.map((c) => (
+            <figure key={c.imagemId || c.ordem} className="flex flex-col gap-1">
+              <div
+                className="aspect-square overflow-hidden rounded-md border border-border"
+                style={{ backgroundImage: "repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%)", backgroundSize: "16px 16px" }}
+              >
+                {c.url ? <img src={c.url} alt={c.nome} className="h-full w-full object-contain" loading="lazy" /> : null}
+              </div>
+              <figcaption className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                <span>{c.papel === "fundo" ? "Fundo" : `Camada ${c.ordem}`}</span>
+                {c.url ? (
+                  <a href={c.url} download target="_blank" rel="noreferrer" aria-label={`Baixar ${c.papel === "fundo" ? "fundo" : `camada ${c.ordem}`}`} className="hover:text-foreground">
+                    <Download className="h-3 w-3" />
+                  </a>
+                ) : null}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : null}
       {rodando ? (
         <p className="text-[12px] text-muted-foreground">
           {rodando === "remover_fundo" ? "Costuma levar de 5 a 20 s." : "Costuma levar de 10 a 90 s. Deixe esta tela aberta até terminar."}

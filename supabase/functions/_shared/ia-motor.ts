@@ -281,6 +281,12 @@ export type SaidaImagem = {
   referenciasEnviadas?: number;
   /** Referências cortadas pelo limite, resolução ajustada e afins. */
   avisos?: string[];
+  /**
+   * Imagens além da primeira na mesma resposta (chat do OpenRouter): o Nano
+   * Banana 3 devolve fundo + camadas transparentes quando pedem para separar.
+   * O custo do provedor já cobre todas.
+   */
+  extras?: Array<{ bytes: Uint8Array; mime: string }>;
 };
 
 export type EntradaEstimativa = {
@@ -1388,6 +1394,7 @@ type RespostaProvedorImagem = {
   resolucao?: Resolucao | null;
   referenciasEnviadas?: number;
   avisos?: string[];
+  extras?: Array<{ bytes: Uint8Array; mime: string }>;
 };
 
 /** A arte sai direto no formato do feed; 2:3 fica de reserva. */
@@ -1626,11 +1633,14 @@ async function imagemOpenRouter(m: ModeloIa, chave: string, e: EntradaImagem): P
     choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }> } }>;
     usage?: UsoOpenRouter;
   };
-  const url = data.choices?.[0]?.message?.images?.[0]?.image_url?.url ?? "";
-  const achado = url.match(/^data:([^;]+);base64,(.+)$/);
+  const todas = (data.choices?.[0]?.message?.images ?? [])
+    .map((i) => (i.image_url?.url ?? "").match(/^data:([^;]+);base64,(.+)$/))
+    .filter((a): a is RegExpMatchArray => !!a);
+  const achado = todas[0];
   if (!achado) throw new IaMotorErro("resposta_vazia", "O gerador nao devolveu imagem.", { provedor: "openrouter" });
   const u = data.usage ?? {};
   return {
+    ...(todas.length > 1 ? { extras: todas.slice(1).map((a) => ({ bytes: deBase64(a[2]), mime: a[1] })) } : {}),
     bytes: deBase64(achado[2]),
     mime: achado[1],
     tamanho: e.tamanho || TAMANHO_2X3,
@@ -1717,6 +1727,7 @@ export async function chamarImagem(e: EntradaImagem): Promise<SaidaImagem> {
   if (r.resolucao !== undefined) saida.resolucao = r.resolucao;
   if (r.referenciasEnviadas !== undefined) saida.referenciasEnviadas = r.referenciasEnviadas;
   if (r.avisos?.length) saida.avisos = r.avisos;
+  if (r.extras?.length) saida.extras = r.extras;
   return saida;
 }
 

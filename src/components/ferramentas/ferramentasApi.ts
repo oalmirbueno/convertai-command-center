@@ -225,3 +225,45 @@ export function textoDoAndamento(e: EstadoDoAndamento | null, segundos: number):
   if (e.etapa === "limpando_borda") return `Pronto e no acervo. Limpando a borda, sem custo${s}`;
   return `Processando${s}`;
 }
+
+/** Camada devolvida por "Separar em camadas" (Nano Banana 3): já é uma derivada no acervo. */
+export interface CamadaDaImagem {
+  ordem: number;
+  papel: "fundo" | "camada";
+  imagemId: string;
+  nome: string;
+  url: string | null;
+}
+
+export interface ResultadoDasCamadas {
+  camadas: CamadaDaImagem[];
+  grupo: string;
+  custoUsd: number;
+  saldoUsd: number | null;
+  avisos: string[];
+}
+
+/** Estimativa mostrada no botão (medida em 08/12: ~US$ 0,14 numa foto 1K; 2K sai um pouco mais). */
+export const ESTIMATIVA_DAS_CAMADAS_USD = 0.2;
+
+/**
+ * Separar em camadas (08/12): o Nano Banana 3 devolve o fundo refeito e cada
+ * objeto ou texto como PNG transparente; tudo entra no acervo como derivada.
+ */
+export async function separarEmCamadas(clientId: string, imagemId: string, resolucao: "1K" | "2K" | "4K" = "2K"): Promise<ResultadoDasCamadas> {
+  const d = await chamarFuncao("mesa-foto", { acao: "camadas_separar", client_id: clientId, imagem_id: imagemId, resolucao });
+  const lista = Array.isArray(d?.camadas) ? d.camadas : [];
+  return {
+    camadas: lista.map((c: any) => ({
+      ordem: Number(c?.ordem) || 0,
+      papel: c?.papel === "fundo" ? "fundo" : "camada",
+      imagemId: String(c?.imagem?.id ?? ""),
+      nome: String(c?.imagem?.nome ?? ""),
+      url: typeof c?.url === "string" ? c.url : null,
+    })),
+    grupo: String(d?.grupo ?? ""),
+    custoUsd: num(d?.custo_usd) ?? 0,
+    saldoUsd: num(d?.saldo_usd),
+    avisos: Array.isArray(d?.avisos) ? d.avisos.filter((a: unknown) => typeof a === "string") : [],
+  };
+}
