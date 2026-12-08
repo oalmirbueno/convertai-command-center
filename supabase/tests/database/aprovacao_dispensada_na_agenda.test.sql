@@ -125,6 +125,74 @@ FROM (VALUES
   ('98000000-0000-0000-0000-0000000000e2'::uuid, '98000000-0000-0000-0000-0000000000b2'::uuid, '98000000-0000-0000-0000-00000000000e'::uuid, 'sem-plano-p.png')
 ) AS fixture(id, projeto, cliente, nome);
 
+-- Fixture de carrossel D: raiz e quatro lâminas. As hashes são dados
+-- sintéticos desta transação; o fluxo de revisão/liberação abaixo deve tornar
+-- os cinco arquivos imutáveis sem registrar decisão do cliente.
+-- O guard do filho consulta can_read_file(parent), então o ator precisa ter
+-- acesso ao cliente no momento em que as lâminas são inseridas.
+SELECT pg_temp.act_as('98000000-0000-0000-0000-000000000003');
+INSERT INTO public.files (
+  id, project_id, client_id, uploaded_by, file_name, file_url, file_type,
+  mime_type, extension, folder, status, storage_bucket, storage_path,
+  visibility, agency_approval_status, approval_status, locked_at, version, sha256
+) VALUES (
+  '98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-0000000000b1', '98000000-0000-0000-0000-00000000000d',
+  '98000000-0000-0000-0000-000000000003', 'carrossel-d.png',
+  'files://98000000-0000-0000-0000-00000000000d/98000000-0000-0000-0000-0000000000d6/1/carrossel-d.png',
+  'image/png', 'image/png', 'png', 'entregas', 'ready', 'files',
+  '98000000-0000-0000-0000-00000000000d/98000000-0000-0000-0000-0000000000d6/1/carrossel-d.png',
+  'internal', 'not_requested', 'none', NULL, 1, repeat('d', 64)
+);
+INSERT INTO public.files (
+  id, project_id, client_id, uploaded_by, parent_file_id, file_name, file_url,
+  file_type, mime_type, extension, folder, status, storage_bucket, storage_path,
+  visibility, agency_approval_status, approval_status, locked_at, version, sha256
+)
+SELECT fixture.id, '98000000-0000-0000-0000-0000000000b1', '98000000-0000-0000-0000-00000000000d',
+  '98000000-0000-0000-0000-000000000003', '98000000-0000-0000-0000-0000000000d6',
+  fixture.file_name,
+  'files://98000000-0000-0000-0000-00000000000d/' || fixture.id || '/1/' || fixture.file_name,
+  'image/png', 'image/png', 'png', 'entregas', 'ready', 'files',
+  '98000000-0000-0000-0000-00000000000d/' || fixture.id || '/1/' || fixture.file_name,
+  'internal', 'not_requested', 'none', NULL, 1, repeat('e', 64)
+FROM (VALUES
+  ('98000000-0000-0000-0000-000000000d61'::uuid, 'carrossel-d-1.png'),
+  ('98000000-0000-0000-0000-000000000d62'::uuid, 'carrossel-d-2.png'),
+  ('98000000-0000-0000-0000-000000000d63'::uuid, 'carrossel-d-3.png'),
+  ('98000000-0000-0000-0000-000000000d64'::uuid, 'carrossel-d-4.png')
+) AS fixture(id, file_name);
+RESET ROLE;
+INSERT INTO public.files (
+  id, project_id, client_id, uploaded_by, file_name, file_url, file_type,
+  mime_type, extension, folder, status, storage_bucket, storage_path,
+  visibility, agency_approval_status, approval_status, locked_at, version, sha256
+) VALUES (
+  '98000000-0000-0000-0000-0000000000e6', '98000000-0000-0000-0000-0000000000b2', '98000000-0000-0000-0000-00000000000e',
+  '98000000-0000-0000-0000-000000000003', 'carrossel-p.png',
+  'files://98000000-0000-0000-0000-00000000000e/98000000-0000-0000-0000-0000000000e6/1/carrossel-p.png',
+  'image/png', 'image/png', 'png', 'entregas', 'ready', 'files',
+  '98000000-0000-0000-0000-00000000000e/98000000-0000-0000-0000-0000000000e6/1/carrossel-p.png',
+  'internal', 'not_requested', 'none', NULL, 1, repeat('a', 64)
+);
+INSERT INTO public.files (
+  id, project_id, client_id, uploaded_by, parent_file_id, file_name, file_url,
+  file_type, mime_type, extension, folder, status, storage_bucket, storage_path,
+  visibility, agency_approval_status, approval_status, locked_at, version, sha256
+)
+SELECT fixture.id, '98000000-0000-0000-0000-0000000000b2', '98000000-0000-0000-0000-00000000000e',
+  '98000000-0000-0000-0000-000000000003', '98000000-0000-0000-0000-0000000000e6',
+  fixture.file_name,
+  'files://98000000-0000-0000-0000-00000000000e/' || fixture.id || '/1/' || fixture.file_name,
+  'image/png', 'image/png', 'png', 'entregas', 'ready', 'files',
+  '98000000-0000-0000-0000-00000000000e/' || fixture.id || '/1/' || fixture.file_name,
+  'internal', 'not_requested', 'none', NULL, 1, repeat('b', 64)
+FROM (VALUES
+  ('98000000-0000-0000-0000-000000000e61'::uuid, 'carrossel-p-1.png'),
+  ('98000000-0000-0000-0000-000000000e62'::uuid, 'carrossel-p-2.png'),
+  ('98000000-0000-0000-0000-000000000e63'::uuid, 'carrossel-p-3.png'),
+  ('98000000-0000-0000-0000-000000000e64'::uuid, 'carrossel-p-4.png')
+) AS fixture(id, file_name);
+
 -- Os dois vídeos (reel de arquivo único) que ficam no estado interno.
 INSERT INTO public.files (
   id, project_id, client_id, uploaded_by, file_name, file_url, file_type, mime_type, extension, folder, status,
@@ -148,7 +216,8 @@ SELECT lives_ok($sql$
   SELECT public.request_file_agency_review(f) FROM unnest(ARRAY[
     '98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-0000000000d2', '98000000-0000-0000-0000-0000000000d3',
     '98000000-0000-0000-0000-0000000000d4', '98000000-0000-0000-0000-0000000000e1', '98000000-0000-0000-0000-0000000000e2',
-    '98000000-0000-0000-0000-0000000000d5', '98000000-0000-0000-0000-0000000000e3'
+    '98000000-0000-0000-0000-0000000000d5', '98000000-0000-0000-0000-0000000000e3',
+    '98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-0000000000e6'
   ]::uuid[]) AS f
 $sql$, 'designer pede a revisão da agência das oito peças');
 
@@ -158,14 +227,16 @@ SELECT lives_ok($sql$
   FROM unnest(ARRAY[
     '98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-0000000000d2', '98000000-0000-0000-0000-0000000000d3',
     '98000000-0000-0000-0000-0000000000e1', '98000000-0000-0000-0000-0000000000e2',
-    '98000000-0000-0000-0000-0000000000d5', '98000000-0000-0000-0000-0000000000e3'
+    '98000000-0000-0000-0000-0000000000d5', '98000000-0000-0000-0000-0000000000e3',
+    '98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-0000000000e6'
   ]::uuid[]) AS f
 $sql$, 'admin aprova na agência (fDi fica na agência; fDv e fPv ficam internas)');
 SELECT lives_ok($sql$
   SELECT public.release_file_to_client(f, 'approval')
   FROM unnest(ARRAY[
     '98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-0000000000d2', '98000000-0000-0000-0000-0000000000d3',
-    '98000000-0000-0000-0000-0000000000e1', '98000000-0000-0000-0000-0000000000e2'
+    '98000000-0000-0000-0000-0000000000e1', '98000000-0000-0000-0000-0000000000e2',
+    '98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-0000000000e6'
   ]::uuid[]) AS f
 $sql$, 'admin libera ao cliente para aprovação');
 
@@ -190,6 +261,34 @@ SELECT is(
 SELECT is(public.editorial_file_client_approval_waived('98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), true, 'dispensada: fD vale');
 SELECT is(public.editorial_file_is_publishable_media('98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), true, 'dispensada: fD é mídia publicável');
 SELECT is(public.editorial_file_client_approval_waived('98000000-0000-0000-0000-0000000000e1', '98000000-0000-0000-0000-00000000000e', '98000000-0000-0000-0000-0000000000b2'), false, 'portal: fP não vale');
+SELECT is(public.editorial_file_client_approval_waived('98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), true, 'carrossel D: a raiz aprovada pela agência usa a dispensa exata');
+SELECT is(public.editorial_file_is_publishable_media('98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), true, 'carrossel D: raiz e quatro lâminas passam sem approval_status approved');
+SELECT is((SELECT count(*) FROM public.files c
+  WHERE c.parent_file_id = '98000000-0000-0000-0000-0000000000d6'
+    AND c.agency_approval_status = 'approved' AND c.approval_status = 'none'
+    AND c.visibility = 'approval' AND c.requires_approval IS TRUE
+    AND c.client_decided_at IS NULL AND c.client_decided_by IS NULL
+    AND c.locked_at IS NULL AND c.sha256 IS NOT NULL AND c.version IS NOT NULL
+    AND NOT public.file_is_editable(c.id)), 4::bigint,
+  'carrossel D: as quatro lâminas estão congeladas e sem decisão da cliente');
+SELECT is(public.editorial_file_is_publishable_media('98000000-0000-0000-0000-0000000000e6', '98000000-0000-0000-0000-00000000000e', '98000000-0000-0000-0000-0000000000b2'), false, 'carrossel P: modo portal continua recusado');
+UPDATE public.files SET agency_approval_status = 'pending'
+ WHERE id = '98000000-0000-0000-0000-000000000d64';
+SELECT is(public.editorial_file_is_publishable_media('98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), false, 'carrossel D: lâmina não aprovada pela agência recusa');
+UPDATE public.files SET agency_approval_status = 'approved', sha256 = NULL
+ WHERE id = '98000000-0000-0000-0000-000000000d64';
+SELECT is(public.editorial_file_is_publishable_media('98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), false, 'carrossel D: lâmina sem hash recusa');
+UPDATE public.files SET sha256 = repeat('e', 64)
+ WHERE id = '98000000-0000-0000-0000-000000000d64';
+UPDATE public.files SET visibility = 'internal', approval_status = 'none',
+  agency_approval_status = 'not_requested', requires_approval = false
+ WHERE id = '98000000-0000-0000-0000-0000000000d6';
+SELECT is(public.file_is_editable('98000000-0000-0000-0000-0000000000d6'), true, 'carrossel D: controle de raiz editável');
+SELECT is(public.editorial_file_is_publishable_media('98000000-0000-0000-0000-0000000000d6', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b1'), false, 'carrossel D: raiz editável fecha a dispensa');
+UPDATE public.files SET visibility = 'approval', approval_status = 'pending',
+  agency_approval_status = 'approved', requires_approval = true, locked_at = NULL
+ WHERE id = '98000000-0000-0000-0000-0000000000d6';
+SELECT is(public.file_is_editable('98000000-0000-0000-0000-0000000000d6'), false, 'carrossel D: raiz volta ao estado imutável para o teste end-to-end');
 SELECT is(public.editorial_file_is_publishable('98000000-0000-0000-0000-0000000000e1', '98000000-0000-0000-0000-00000000000e', '98000000-0000-0000-0000-0000000000b2'), false, 'portal: fP não é publicável (política atual)');
 SELECT is(public.editorial_file_client_approval_waived('98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-00000000000e', '98000000-0000-0000-0000-0000000000b2'), false, 'arquivo de outro cliente/projeto não vale');
 SELECT is(public.editorial_file_client_approval_waived('98000000-0000-0000-0000-0000000000d1', '98000000-0000-0000-0000-00000000000d', '98000000-0000-0000-0000-0000000000b2'), false, 'arquivo de outro projeto não vale');
@@ -284,6 +383,43 @@ SELECT is(
     WHERE file_id = '98000000-0000-0000-0000-0000000000d1' AND event_type LIKE 'client_%'),
   0, 'sem evento de decisão do cliente'
 );
+
+-- Mesmo caminho completo em um carrossel: grava o evento de dispensa, agenda,
+-- mantém o gate do cliente pendente e não cria evento de decisão de cliente.
+SELECT lives_ok($sql$
+  SELECT public.save_editorial_post(jsonb_build_object(
+    'client_id', '98000000-0000-0000-0000-00000000000d',
+    'project_id', '98000000-0000-0000-0000-0000000000b1',
+    'primary_file_id', '98000000-0000-0000-0000-0000000000d6',
+    'idempotency_key', '98000000-0000-0000-0000-000000000401',
+    'mutation_id', '98000000-0000-0000-0000-000000000501',
+    'title', 'carrossel-d.png', 'content_type', 'carousel', 'production_status', 'ready',
+    'publications', jsonb_build_array(jsonb_build_object(
+      'external_account_id', '98000000-0000-0000-0000-0000000000c1',
+      'idempotency_key', '98000000-0000-0000-0000-000000000601'
+    ))
+  ), NULL)
+$sql$, 'dispensada: grava o post do carrossel com as cinco lâminas congeladas');
+RESET ROLE;
+SELECT pg_temp.guardar_post('D_carousel', '98000000-0000-0000-0000-0000000000d6');
+SELECT lives_ok($sql$
+  SELECT public.transition_editorial_publication(
+    pg_temp.id_de('D_carousel_pub'), 'schedule',
+    (SELECT version FROM public.editorial_publications WHERE id = pg_temp.id_de('D_carousel_pub')),
+    now() + interval '4 days', 'America/Sao_Paulo')
+$sql$, 'dispensada: agenda o carrossel sem aprovação do cliente');
+RESET ROLE;
+SELECT is((SELECT status FROM public.editorial_publications WHERE id = pg_temp.id_de('D_carousel_pub')), 'scheduled', 'carrossel dispensado fica agendado');
+SELECT is((SELECT count(*)::int FROM public.editorial_events
+  WHERE publication_id = pg_temp.id_de('D_carousel_pub')
+    AND event_type = 'client_approval_waived' AND to_status = 'scheduled'),
+  1, 'carrossel: evento da dispensa gravado no agendamento');
+SELECT is((SELECT approval_status FROM public.files WHERE id = '98000000-0000-0000-0000-0000000000d6'), 'pending', 'carrossel: gate da cliente continua pendente');
+SELECT is((SELECT count(*)::int FROM public.file_approval_events
+  WHERE file_id IN ('98000000-0000-0000-0000-0000000000d6',
+    '98000000-0000-0000-0000-000000000d61', '98000000-0000-0000-0000-000000000d62',
+    '98000000-0000-0000-0000-000000000d63', '98000000-0000-0000-0000-000000000d64')
+    AND event_type LIKE 'client_%'), 0, 'carrossel: nenhuma aprovação ou decisão da cliente foi forjada');
 
 -- Selo obsoleto recusa o reagendamento; restaurado, volta a aceitar.
 UPDATE public.editorial_post_internal SET approval_fingerprint = repeat('0', 64) WHERE post_id = pg_temp.id_de('D');
