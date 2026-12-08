@@ -5,7 +5,7 @@ import { tamanhoDa } from "../layout";
 import { miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
 import { usePertoDaTela } from "../ganchos-de-captura";
 import PaginaAoVivo from "./PaginaAoVivo";
-import { lerNota, SECAO, secaoDaNota } from "../notas";
+import { lerNota, linhaLegivel, SECAO, secaoDaNota } from "../notas";
 import ImagemNitida from "./ImagemNitida";
 import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import type { EtapaDoMapa } from "../tipos";
@@ -203,7 +203,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           </span>
         ) : null}
         <div className="absolute left-1/2 top-full mt-2.5 w-[200px] -translate-x-1/2 text-center">
-          <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{e.titulo}</p>
+          <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
           {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#4A5057]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#6B7178]">{e.legenda}</p> : null}
           <div className="mt-0.5 flex justify-center"><SinalVivo e={e} /></div>
         </div>
@@ -218,7 +218,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
         <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel }}>
           <div className="min-h-[56px] flex-1 overflow-hidden border-b border-[#EEF0F2]">{areaDaMiniatura()}</div>
           <div className="flex shrink-0 flex-col justify-center px-4 py-2">
-            <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{e.titulo}</p>
+            <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
             <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || def.rotulo}</p>
             <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
           </div>
@@ -235,7 +235,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           <div className="min-h-0 flex-1 overflow-hidden">{areaDaMiniatura()}</div>
           <div className="flex items-center gap-2 px-3 py-1.5">
             <Icone className="h-4 w-4 shrink-0" style={{ color: def.cor }} aria-hidden="true" />
-            <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{e.titulo}</p>
+            <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
             <SinalVivo e={e} curto />
           </div>
         </div>
@@ -255,7 +255,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{e.titulo}</p>
+          <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
           <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || e.ferramenta || def.rotulo}</p>
           <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
         </div>
