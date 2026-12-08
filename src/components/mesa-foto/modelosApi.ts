@@ -160,6 +160,11 @@ export const MOTORES_DA_RODADA: MotorDaRodada[] = [
   { chave: "grok-imagine-2", rotulo: "Grok Imagine 2.0", procura: ["grok-imagine-image-2"], resolucao: "2K", padrao: false },
   { chave: "krea-2-large", rotulo: "Krea 2 Large", procura: ["krea-2-large"], resolucao: "1K", padrao: false },
   { chave: "nano-banana-2", rotulo: "Nano Banana 2", procura: ["gemini-3.1-flash-image", "nano-banana-2"], resolucao: "1K", padrao: false },
+  // 08/12/2026: lançados no OpenRouter (Nano Banana 3 no mesmo dia); fora da rodada padrão até serem testados.
+  { chave: "nano-banana-3", rotulo: "Nano Banana 3", procura: ["gemini-nano-banana-3"], resolucao: "2K", padrao: false },
+  { chave: "nano-banana-2.1", rotulo: "Nano Banana 2.1", procura: ["gemini-nano-banana-2.1"], resolucao: "2K", padrao: false },
+  { chave: "flux-3.1", rotulo: "FLUX 3.1", procura: ["flux-3-1-image"], resolucao: "2K", padrao: false },
+  { chave: "seedream-5.5", rotulo: "Seedream 5.5", procura: ["seedream-5-5"], resolucao: null, padrao: false },
 ];
 
 /**
