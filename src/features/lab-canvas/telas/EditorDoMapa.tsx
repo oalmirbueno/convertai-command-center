@@ -15,6 +15,7 @@ import { ProvedorDeMiniaturas } from "../miniaturas";
 import { ContextoAoVivo, chipsAoVivo, useAoVivo, type AoVivo } from "../ao-vivo";
 import type { DonoDoMapa, EtapaDoMapa, MapaDoLab, NivelDoMapa, TipoDeEtapa, TomDaSeta } from "../tipos";
 import QuadroDoMapa from "./QuadroDoMapa";
+import { organizarNivel } from "../notas";
 import PainelDaEtapa from "./PainelDaEtapa";
 import PainelLateral from "./PainelLateral";
 import { useLinksDoCliente } from "@/lib/linksDoCliente";
@@ -369,6 +370,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           onApagarSeta={(id) => mudarNivel((n) => ({ ...n, setas: n.setas.filter((s) => s.id !== id) }))}
           onMudarEtapas={(ids, patch) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (ids.includes(e.id) ? { ...e, ...patch } : e)) }))}
           onDuplicar={duplicar}
+          onOrganizar={() => mudarNivel(organizarNivel)}
           onAgrupar={(ids) => mudarNivel((n) => {
             const fora = (n.grupos || []).map((g) => ({ ...g, ids: g.ids.filter((i) => !ids.includes(i)) })).filter((g) => g.ids.length > 0);
             return { ...n, grupos: [...fora, { id: novoId("grupo"), titulo: "Grupo", ids: [...ids] }] };

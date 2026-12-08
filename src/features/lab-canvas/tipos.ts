@@ -69,6 +69,9 @@ export interface EtapaDoMapa {
   /** Ícone escolhido (chave de ICONES_LIVRES em catalogo.ts). */
   icone?: string | null;
   tamanho?: TamanhoDaEtapa;
+  /** INF-27: largura e altura escolhidas na alça do canto (px do mundo). Sem elas vale o tamanho do tipo. */
+  largura?: number;
+  altura?: number;
   /** Nota / caixa de texto livre (tipo "nota"). */
   texto?: string;
   variante?: "nota" | "texto";

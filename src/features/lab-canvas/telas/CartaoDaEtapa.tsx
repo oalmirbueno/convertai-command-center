@@ -1,9 +1,11 @@
-import { useRef } from "react";
-import { ChevronRight, ImagePlus, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, MousePointerClick, Plus } from "lucide-react";
 import { ETAPAS, visualDa } from "../catalogo";
 import { tamanhoDa } from "../layout";
 import { miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
-import { useCaptura, usePertoDaTela } from "../ganchos-de-captura";
+import { usePertoDaTela } from "../ganchos-de-captura";
+import PaginaAoVivo from "./PaginaAoVivo";
+import { lerNota, linhaLegivel, SECAO, secaoDaNota } from "../notas";
 import ImagemNitida from "./ImagemNitida";
 import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import type { EtapaDoMapa } from "../tipos";
@@ -29,24 +31,44 @@ function Preco({ e }: { e: EtapaDoMapa }) {
   );
 }
 
-function FotoDaPagina({ url, sugerida }: { url: string; sugerida: boolean }) {
+/**
+ * Página ao vivo no cartão (INF-27): o iframe da página de verdade, nítido em qualquer zoom.
+ * Parado, uma película deixa arrastar o cartão; "Navegar" solta a página para rolar e clicar
+ * (sair com o mouse do cartão volta a película). Site que recusa quadro: aviso com "Abrir em nova aba".
+ */
+function PaginaNoCartao({ url, sugerida }: { url: string; sugerida: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const perto = usePertoDaTela(ref);
-  const { src, estado } = useCaptura(url, perto);
+  const [medida, setMedida] = useState({ w: 0, h: 0 });
+  const [navegando, setNavegando] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const medir = () => setMedida({ w: el.clientWidth, h: el.clientHeight });
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
   return (
-    <div ref={ref} className="relative h-full w-full bg-[#F3F5F6]" data-miniatura="pagina" data-miniatura-estado={estado}>
-      {src ? <img src={src} alt={`Foto de ${host}`} className="h-full w-full object-cover object-top" draggable={false} /> : null}
-      {estado === "carregando" ? <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#F3F5F6] to-[#E7EAEE]" aria-hidden="true" /> : null}
-      {estado === "falhou" ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-[13px] text-[#6B7178]">
-          <ImagePlus className="h-6 w-6" aria-hidden="true" />
-          Sem foto da página
-        </div>
+    <div ref={ref} className="relative h-full w-full bg-[#F7F8F9]" data-miniatura="pagina" data-sem-roda={navegando ? "" : undefined} onPointerLeave={() => setNavegando(false)}>
+      {medida.w > 0 && medida.h > 0 ? <PaginaAoVivo url={url} largura={medida.w} altura={medida.h} ativo={perto} interativo={navegando} compacto /> : null}
+      {!navegando ? (
+        <button
+          type="button"
+          className="absolute right-2 top-2 z-[2] inline-flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white px-2 py-0.5 text-[12px] font-semibold text-[#111] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
+          onPointerDown={(ev) => ev.stopPropagation()}
+          onClick={(ev) => { ev.stopPropagation(); setNavegando(true); }}
+          title="Rolar e clicar na página aqui mesmo"
+          data-navegar=""
+        >
+          <MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" /> Navegar
+        </button>
       ) : null}
-      <span className="absolute bottom-2 left-2 max-w-[80%] truncate rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#2B2F33] shadow-sm" title={sugerida ? "Site sugerido do dono (escolha o link na etapa)" : url} data-sugerido={sugerida ? "" : undefined}>
-        {/* Leva C: menos texto no cartão; o "sugerido" vira traço claro e o título explica. */}
-        {host}
+      <span className={`pointer-events-none absolute bottom-2 left-2 z-[2] max-w-[80%] truncate rounded-full px-2 py-0.5 text-[12px] font-medium shadow-sm ${navegando ? "bg-[#00A500] text-white" : "bg-white/95 text-[#111]"}`} title={sugerida ? "Site sugerido do dono (escolha o link na etapa)" : url} data-sugerido={sugerida ? "" : undefined}>
+        {navegando ? "Navegando · saia do cartão para arrastar" : host}
       </span>
     </div>
   );
@@ -116,7 +138,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   const anel = selecionada ? `0 0 0 3px ${VERDE}, 0 14px 30px -14px rgba(17,17,17,.35)` : "0 1px 2px rgba(17,17,17,.06), 0 12px 26px -16px rgba(17,17,17,.24)";
 
   const areaDaMiniatura = (altura?: string) => {
-    if (mini.tipo === "pagina") return <FotoDaPagina url={mini.url} sugerida={mini.sugerida} />;
+    if (mini.tipo === "pagina") return <PaginaNoCartao url={mini.url} sugerida={mini.sugerida} />;
     if (mini.tipo === "criativo") return <ImagemNitida src={mini.imagem} lado={t.w} fundo={def.fundo} dados={{ "data-miniatura": "criativo" }} />;
     if (mini.tipo === "whatsapp") return <MiniConversa destino={mini.destino} texto={mini.texto} />;
     void altura;
@@ -125,13 +147,44 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
 
   if (e.tipo === "nota") {
     const ehTexto = e.variante === "texto";
+    if (ehTexto) {
+      return (
+        <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="texto">
+          <div className="h-full w-full overflow-y-auto rounded-[14px] border border-dashed border-transparent px-3.5 py-3 hover:border-[#C9CED4]" style={{ boxShadow: selecionada ? `0 0 0 2px ${VERDE}` : undefined }} data-rola-dentro="">
+            <p className="whitespace-pre-wrap text-[18px] font-semibold leading-snug text-[#111]">{e.texto || e.titulo}</p>
+          </div>
+        </div>
+      );
+    }
+    // INF-27: cor pela seção, título em negrito, conteúdo em lista e rolagem dentro da nota.
+    const sec = SECAO[secaoDaNota(e)];
+    const n = lerNota(e);
+    const escura = !e.cor && sec.tinta === "#FFFFFF";
+    const fundo = e.cor ? v.fundo : sec.fundo;
+    const sub = escura ? "text-[#C9CED4]" : "text-[#4A5057]";
     return (
-      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante={ehTexto ? "texto" : "nota"}>
-        <div
-          className={`h-full w-full overflow-hidden rounded-[14px] px-3.5 py-3 ${ehTexto ? "border border-dashed border-transparent hover:border-[#C9CED4]" : "border border-[#F0E3A6]"}`}
-          style={{ background: ehTexto ? "transparent" : e.cor ? v.fundo : "#FFF7CC", boxShadow: ehTexto ? (selecionada ? `0 0 0 2px ${VERDE}` : undefined) : anel }}
-        >
-          <p className={`whitespace-pre-wrap break-words leading-snug text-[#2B2F33] ${ehTexto ? "text-[18px] font-semibold" : "text-[14px]"}`}>{e.texto || e.titulo}</p>
+      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="nota" data-secao={sec.chave}>
+        <div className="flex h-full w-full flex-col overflow-hidden rounded-[14px] border" style={{ background: fundo, borderColor: e.cor ? v.cor : sec.borda, boxShadow: anel }}>
+          <span className="h-1 w-full shrink-0" style={{ background: e.cor ? v.cor : sec.cor === "#111111" && escura ? VERDE : sec.cor }} aria-hidden="true" />
+          <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-2.5 [scrollbar-width:thin]" data-rola-dentro="" data-conteudo-da-nota="">
+            <p className={`text-[15px] font-bold leading-snug ${escura ? "text-white" : "text-[#111]"}`} data-titulo-da-nota="">{n.titulo}</p>
+            {n.blocos.map((b, i) => (
+              <div key={i} className="mt-1.5">
+                {b.subtitulo ? <p className={`text-[13px] font-bold leading-snug ${escura ? "text-white" : "text-[#111]"}`}>{b.subtitulo}</p> : null}
+                {b.itens.length ? (
+                  <ul className="mt-0.5 space-y-0.5">
+                    {b.itens.map((it, k) => (
+                      <li key={k} className={`flex gap-1.5 text-[13px] leading-snug ${escura ? "text-[#F1F3F5]" : "text-[#2B2F33]"}`}>
+                        <span className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${escura ? "bg-[#00A500]" : ""}`} style={escura ? undefined : { background: sec.cor }} aria-hidden="true" />
+                        <span className="min-w-0">{it}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
+            {!n.blocos.length && !e.texto ? <p className={`mt-1 text-[13px] ${sub}`}>Duplo clique para escrever.</p> : null}
+          </div>
         </div>
       </div>
     );
@@ -142,7 +195,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     return (
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="canal">
         <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-[3px] border-white" style={{ background: def.fundo, boxShadow: anel }}>
-          {temImagem ? <ImagemNitida src={(mini as { imagem: string }).imagem} lado={t.w} fundo={def.fundo} redonda dados={{ "data-miniatura": "criativo" }} /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
+          {mini.tipo === "pagina" ? <span className="block h-full w-full overflow-hidden rounded-full"><PaginaNoCartao url={mini.url} sugerida={mini.sugerida} /></span> : temImagem ? <ImagemNitida src={(mini as { imagem: string }).imagem} lado={t.w} fundo={def.fundo} redonda dados={{ "data-miniatura": "criativo" }} /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
         </div>
         {temImagem ? (
           <span className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white shadow-sm" style={{ background: def.fundo }}>
@@ -150,8 +203,8 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           </span>
         ) : null}
         <div className="absolute left-1/2 top-full mt-2.5 w-[200px] -translate-x-1/2 text-center">
-          <p className="truncate text-[16px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
-          {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#6B7178]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#6B7178]">{e.legenda}</p> : null}
+          <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
+          {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#4A5057]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#6B7178]">{e.legenda}</p> : null}
           <div className="mt-0.5 flex justify-center"><SinalVivo e={e} /></div>
         </div>
       </div>
@@ -163,10 +216,10 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="pagina">
         <Preco e={e} />
         <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel }}>
-          <div className="shrink-0 overflow-hidden border-b border-[#EEF0F2]" style={{ height: Math.round(t.h * 0.57) }}>{areaDaMiniatura()}</div>
-          <div className="flex min-h-0 flex-1 flex-col justify-center px-4 py-2">
-            <p className="truncate text-[17px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
-            <p className="truncate text-[14px] text-[#6B7178]">{e.legenda || def.rotulo}</p>
+          <div className="min-h-[56px] flex-1 overflow-hidden border-b border-[#EEF0F2]">{areaDaMiniatura()}</div>
+          <div className="flex shrink-0 flex-col justify-center px-4 py-2">
+            <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
+            <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || def.rotulo}</p>
             <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
           </div>
         </div>
@@ -182,7 +235,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           <div className="min-h-0 flex-1 overflow-hidden">{areaDaMiniatura()}</div>
           <div className="flex items-center gap-2 px-3 py-1.5">
             <Icone className="h-4 w-4 shrink-0" style={{ color: def.cor }} aria-hidden="true" />
-            <p className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
+            <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
             <SinalVivo e={e} curto />
           </div>
         </div>
@@ -191,9 +244,9 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   }
 
   return (
-    <div className="relative" style={{ width: t.w, height: t.h }} data-forma="bloco">
+    <div className="relative" style={{ width: t.w, minHeight: t.h }} data-forma="bloco">
       <Preco e={e} />
-      <div className="flex h-full items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4" style={{ boxShadow: anel }}>
+      <div className="flex items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4 py-3" style={{ boxShadow: anel, minHeight: t.h }}>
         {e.imagem ? (
           <span className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl"><ImagemNitida src={e.imagem} lado={56} fundo={def.fundo} /></span>
         ) : (
@@ -202,8 +255,8 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[17px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
-          <p className="truncate text-[14px] text-[#6B7178]">{e.legenda || e.ferramenta || def.rotulo}</p>
+          <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
+          <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || e.ferramenta || def.rotulo}</p>
           <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
         </div>
       </div>

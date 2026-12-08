@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
+import { LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, pontaDaSeta, posicaoDa, posicaoDaVista } from "../layout";
+import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista } from "../layout";
+import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
 import type { EtapaDoMapa, GrupoDoMapa, NivelDoMapa, SetaDoMapa } from "../tipos";
 import CartaoDaEtapa from "./CartaoDaEtapa";
 import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
 
 /**
- * Canvas cinza-claro com grade de pontos, ocupando a área toda (v4, t145u).
+ * Canvas branco, sem grade de pontos (INF-27), com uma coluna clara por seção (Status, Canal, Esteira,
+ * Dor/Promessa/Copy, ICPs, Landing, Criativos, KPIs, Travas, Depende do Almir, Próximo passo).
+ * - Alça no canto de baixo à direita: muda largura e altura do cartão ou da nota (salvo no canvas).
+ * - "Organizar" arruma tudo em colunas alinhadas; a barra da seleção alinha e distribui.
  * - Distribui o funil pela tela inteira (a grade estica até preencher largura e altura; zoom 75–100%).
  * - Clique abre o conteúdo direto (uso). Shift/Ctrl/⌘ ou o lápis do cartão só seleciona (barra de personalizar).
  * - Alças nos 4 lados: arraste até outra etapa para criar a conexão (sem duplicar e sem ligar nela mesma).
@@ -33,12 +37,15 @@ interface Props {
   onDesagrupar?: (ids: string[]) => void;
   onApagar?: (ids: string[]) => void;
   onMudarGrupo?: (id: string, patch: Partial<GrupoDoMapa>) => void;
+  /** INF-27: arrumar o nível em colunas por seção. */
+  onOrganizar?: () => void;
   /** Chave que, quando muda, volta ao "caber na tela" (troca de nível). */
   chaveDoAjuste: string;
 }
 
 type Visao = { s: number; x: number; y: number };
 type Arrasto = { ids: string[]; dx: number; dy: number; moveu: boolean };
+type Redimensionando = { id: string; x0: number; y0: number; w: number; h: number };
 type Ligando = { de: string; x0: number; y0: number; x: number; y: number; alvo: string | null };
 const RESERVA_EMBAIXO = 16;
 const LADOS = [
@@ -63,6 +70,7 @@ export default function QuadroDoMapa(p: Props) {
   const [setaAtiva, setSetaAtiva] = useState<string | null>(null);
   const [ligando, setLigando] = useState<Ligando | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
+  const [redim, setRedim] = useState<Redimensionando | null>(null);
 
   // O funil distribuído na área útil: as etapas da grade esticam até ocupar a tela inteira.
   const util = useMemo(() => ({ w: tam.w, h: Math.max(120, tam.h - RESERVA_EMBAIXO) }), [tam.w, tam.h]);
@@ -88,7 +96,9 @@ export default function QuadroDoMapa(p: Props) {
     const el = area.current;
     if (!el || !el.clientWidth) return;
     const a = { w: el.clientWidth, h: Math.max(120, el.clientHeight - RESERVA_EMBAIXO) };
-    const c = caixaDoNivel(n);
+    const c0 = caixaDoNivel(n);
+    // Folga em cima para o nome das colunas de seção (INF-27).
+    const c = { x: c0.x - 8, y: c0.y - 40, w: c0.w + 16, h: c0.h + 48 };
     const s = escalaParaCaber(a, { w: c.w + 24, h: c.h });
     setVisao({ s, ...posicaoDaVista(a, c, s) });
   }, []);
@@ -117,11 +127,15 @@ export default function QuadroDoMapa(p: Props) {
 
   const deslocada = useCallback(
     (e: EtapaDoMapa): EtapaDoMapa => {
+      if (redim && redim.id === e.id) {
+        const m = medidaDaAlca(e, redim.w, redim.h);
+        return { ...e, ...m, x: redim.x0 + m.largura / 2, y: redim.y0 + m.altura / 2 };
+      }
       if (!arrasto || !arrasto.moveu || !arrasto.ids.includes(e.id)) return e;
       const c = centroDa(e);
       return { ...e, x: c.cx + arrasto.dx, y: c.cy + arrasto.dy };
     },
-    [arrasto],
+    [arrasto, redim],
   );
 
   const mundo = useCallback((cx: number, cy: number) => {
@@ -137,6 +151,13 @@ export default function QuadroDoMapa(p: Props) {
     if (!el) return;
     const roda = (ev: WheelEvent) => {
       if ((ev.target as HTMLElement).closest("[data-sem-roda]")) return;
+      // Nota com texto maior que ela: a roda rola o texto, não o canvas (sem Ctrl, que é zoom).
+      const rola = (ev.target as HTMLElement).closest("[data-rola-dentro]") as HTMLElement | null;
+      if (rola && !ev.ctrlKey && !ev.metaKey && rola.scrollHeight > rola.clientHeight + 1) {
+        const desce = ev.deltaY > 0;
+        const podeRolar = desce ? rola.scrollTop + rola.clientHeight < rola.scrollHeight - 1 : rola.scrollTop > 0;
+        if (podeRolar) return;
+      }
       ev.preventDefault();
       const { visao: v } = refs.current;
       const r = el.getBoundingClientRect();
@@ -286,6 +307,51 @@ export default function QuadroDoMapa(p: Props) {
     window.addEventListener("pointercancel", soltar);
   };
 
+  // INF-27: alça do canto muda largura e altura (encaixa na grade; canto de cima à esquerda fica parado).
+  const comecarTamanho = (ev: React.PointerEvent, id: string) => {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    const et = refs.current.nivel.etapas.find((q) => q.id === id);
+    if (!et) return;
+    const q = posicaoDa(et);
+    const x0 = ev.clientX, y0 = ev.clientY;
+    let ultimo: Redimensionando = { id, x0: q.x, y0: q.y, w: q.w, h: q.h };
+    setRedim(ultimo);
+    const mover = (e: PointerEvent) => {
+      const s = refs.current.visao.s;
+      ultimo = { id, x0: q.x, y0: q.y, w: q.w + (e.clientX - x0) / s, h: q.h + (e.clientY - y0) / s };
+      setRedim(ultimo);
+    };
+    const soltar = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", soltar);
+      setRedim(null);
+      if (e.type === "pointercancel") return;
+      const m = medidaDaAlca(et, ultimo.w, ultimo.h);
+      if (m.largura === q.w && m.altura === q.h) return;
+      refs.current.p.onMudarEtapas?.([id], { ...m, x: Math.round(q.x + m.largura / 2), y: Math.round(q.y + m.altura / 2) });
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", soltar);
+  };
+
+  const alinhar = (modo: ModoDeAlinhar) => {
+    const sel = refs.current.marcadas.map((id) => refs.current.nivel.etapas.find((q) => q.id === id)).filter(Boolean) as EtapaDoMapa[];
+    const novas = alinharEtapas(sel, modo);
+    if (Object.keys(novas).length) onMover(congelar(novas));
+  };
+
+  const organizar = () => {
+    if (!p.onOrganizar) return;
+    p.onOrganizar();
+    mexeu.current = false;
+    setMarcadas([]);
+    window.setTimeout(() => ajustar(), 60);
+  };
+
   const comecarFundo = (ev: React.PointerEvent) => {
     if (ev.button !== 0) return;
     const x0 = ev.clientX, y0 = ev.clientY, v0 = refs.current.visao;
@@ -348,14 +414,24 @@ export default function QuadroDoMapa(p: Props) {
   return (
     <div
       ref={area}
-      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none bg-[#F4F5F7]"
-      style={{ backgroundImage: "radial-gradient(#D3D8DE 1.1px, transparent 1.1px)", backgroundSize: `${GRADE_VISUAL * visao.s}px ${GRADE_VISUAL * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : undefined }}
+      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none bg-white"
+      style={{ cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : redim ? "nwse-resize" : undefined }}
       onPointerDown={comecarFundo}
       data-quadro-do-mapa=""
       data-escala={visao.s.toFixed(3)}
       aria-label={`Canvas: ${nivel.titulo}`}
     >
       <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${visao.x}px, ${visao.y}px) scale(${visao.s})`, width: 0, height: 0 }}>
+        {/* INF-27: uma coluna clara por seção, atrás dos cartões (segue as etapas quando elas mudam). */}
+        {caixasDasSecoes(nivel.etapas.map(deslocada)).map((c) => (
+          <div key={c.secao.chave} className="pointer-events-none absolute rounded-[24px] border border-[#EEF0F2] bg-[#F7F8F9]" style={{ left: c.x, top: c.y, width: c.w, height: c.h }} data-secao-do-canvas={c.secao.chave}>
+            <span className="absolute left-4 top-3.5 flex items-center gap-2 text-[14px] font-semibold text-[#111]">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.secao.cor === "#8F969D" ? "#8F969D" : c.secao.cor }} aria-hidden="true" />
+              {c.secao.rotulo}
+              <span className="text-[12px] font-medium text-[#6B7178]">{c.total}</span>
+            </span>
+          </div>
+        ))}
         {grupos.map((g) => {
           const membros = g.ids.map((id) => porId[id]).filter(Boolean).map((e) => posicaoDa(deslocada(e)));
           if (!membros.length) return null;
@@ -447,7 +523,7 @@ export default function QuadroDoMapa(p: Props) {
                   onPronto={(v) => { setRenomeando(null); if (v !== null) p.onMudarEtapas?.([e.id], nota ? { texto: v } : { titulo: v.trim() || e.titulo }); }}
                 />
               ) : null}
-              {!movendo && !ligando ? (
+              {!movendo && !ligando && (!redim || redim.id === e.id) ? (
                 <>
                   {LADOS.map((l) => (
                     <span
@@ -471,6 +547,15 @@ export default function QuadroDoMapa(p: Props) {
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
+                  <span
+                    className={`absolute -bottom-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-md border border-[#C9CED4] bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 ${marcadas.includes(e.id) || redim?.id === e.id ? "opacity-100" : ""}`}
+                    onPointerDown={(ev) => comecarTamanho(ev, e.id)}
+                    title="Arraste para mudar largura e altura"
+                    aria-label={`Mudar o tamanho de ${e.titulo}`}
+                    data-alca-de-tamanho={e.id}
+                  >
+                    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-[#4A5057]" aria-hidden="true"><path d="M9 3 L3 9 M9 6.5 L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+                  </span>
                 </>
               ) : null}
             </div>
@@ -506,6 +591,7 @@ export default function QuadroDoMapa(p: Props) {
             onMudar={(patch) => p.onMudarEtapas?.(marcadas, patch)}
             onDuplicar={() => p.onDuplicar?.(marcadas)}
             onAgrupar={() => p.onAgrupar?.(marcadas)}
+            onAlinhar={alinhar}
             onDesagrupar={() => p.onDesagrupar?.(marcadas)}
             onApagar={() => { p.onApagar?.(marcadas); setMarcadas([]); }}
             onAbrir={() => { const id = marcadas[0]; setMarcadas([]); onClicar(id); }}
@@ -538,6 +624,11 @@ export default function QuadroDoMapa(p: Props) {
         <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
           <Maximize className="h-4 w-4" aria-hidden="true" /> Caber na tela
         </button>
+        {p.onOrganizar ? (
+          <button type="button" className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#111] hover:bg-[#F1F3F5]" onClick={organizar} title="Organizar automaticamente em colunas por seção" data-organizar="">
+            <LayoutGrid className="h-4 w-4 text-[#00A500]" aria-hidden="true" /> Organizar
+          </button>
+        ) : null}
         <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
           <Minus className="h-4 w-4" />
         </button>
@@ -575,8 +666,6 @@ function CampoDeNome({ valor, multilinha, onPronto }: { valor: string; multilinh
     ? <textarea {...props} className="absolute inset-0 z-20 resize-none rounded-[14px] border-2 border-[#00A500] bg-white p-3 text-[14px] text-[#111] outline-none" />
     : <input {...props} maxLength={120} className="absolute left-1/2 top-1/2 z-20 h-10 w-[min(260px,100%)] min-w-[200px] -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#00A500] bg-white px-3 text-[15px] font-semibold text-[#111] shadow-lg outline-none" />;
 }
-
-const GRADE_VISUAL = 24;
 
 const soValor = (t: string) => t.replace(/^\s*\+/, "").trim().toLowerCase();
 /** O preço aparece uma vez só: se a seta que chega já traz esse valor, o cartão não repete a etiqueta. */

@@ -7,6 +7,7 @@ import { pastelDe, tom } from "./visual";
 import { MiniaturaDoMapa } from "@/features/lab-canvas/MiniaturaDoMapa";
 import { LogoDoMapa, logoDoMapa } from "@/features/lab-canvas/LogoDoMapa";
 import type { DonoDoMapa, NivelDoMapa } from "@/features/lab-canvas/tipos";
+import { contarNosDoMapa, nomeCurtoDoFunil, rotuloDeNos } from "@/features/lab-canvas/nome-do-funil";
 
 /** Cor das miniaturas sem o canvas (a lista só traz a contagem de nós): a cor da marca. */
 const COR_SEM_CANVAS = "hsl(var(--primary))";
@@ -97,6 +98,9 @@ export function CartaoDeProjeto({ projeto, clientes, onAbrir, acoes, mapa, canva
   const cliente = nomeDoCliente(clientes, projeto.client_id, projeto.cliente_nome || "Livre");
   const quando = dataCurta(projeto.updated_at);
   const cor = pastelDe(projeto.client_id || projeto.id);
+  // INF-27: nome curto só na tela (o nome salvo não muda) e nós contados no mapa do canvas novo.
+  const nome = mapa ? nomeCurtoDoFunil(projeto.nome, mapa.dono) : projeto.nome;
+  const nos = rotuloDeNos(mapa ? contarNosDoMapa(mapa.raiz) : projeto.total_nos);
   return (
     <div className={juntar(superficie.painel, "group min-w-0 p-2.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transform-none")} data-cartao-de-projeto={projeto.id}>
       <button type="button" onClick={onAbrir} title={`Abrir ${projeto.nome} no canvas`} className="block w-full min-w-0 rounded-[18px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-abrir-projeto="">
@@ -118,14 +122,14 @@ export function CartaoDeProjeto({ projeto, clientes, onAbrir, acoes, mapa, canva
         </span>
         <span className="mt-3 flex min-w-0 items-center gap-2.5 px-1.5">
           {mapa ? <LogoDoMapa logo={logoDoMapa(mapa.dono, projeto.nome)} /> : null}
-          <span className="block min-w-0 truncate text-[15px] font-semibold leading-5 text-foreground">{projeto.nome}</span>
+          <span className="line-clamp-2 block min-w-0 text-[15px] font-semibold leading-5 text-foreground" title={projeto.nome} data-nome-do-cartao="">{nome}</span>
         </span>
       </button>
       {/* Passada estrutural: uma linha só, em cinza (cliente · quando · nós), sem etiqueta na capa nem pílula de data. */}
       <div className="mt-0.5 flex min-w-0 items-center pb-0.5 pl-1.5">
-        <span className={juntar(texto.auxiliar, "min-w-0 flex-1 truncate tabular-nums")} title={`${cliente}${quando ? ` · ${quando}` : ""} · ${projeto.total_nos} nó(s)`}>
+        <span className={juntar(texto.auxiliar, "min-w-0 flex-1 truncate tabular-nums")} title={`${cliente}${quando ? ` · ${quando}` : ""} · ${nos}`} data-contagem-de-nos="">
           {cliente}
-          {quando ? ` · ${quando}` : ""} · {projeto.total_nos} nó(s)
+          {quando ? ` · ${quando}` : ""} · {nos}
         </span>
         {acoes && acoes.length ? <MenuMais rotulo={`Ações do projeto ${projeto.nome}`} itens={acoes} /> : null}
       </div>

@@ -1,0 +1,381 @@
+{
+ "nome": "Rascunho · Aplicativos",
+ "mapa": {
+  "dono": {
+   "tipo": "aceleriq",
+   "produtoId": "aplicativos"
+  },
+  "nome": "Rascunho · Aplicativos",
+  "raiz": {
+   "id": "raiz",
+   "setas": [
+    {
+     "de": "oferta_1",
+     "id": "oferta_1__oferta_2",
+     "tom": "neutro",
+     "para": "oferta_2"
+    },
+    {
+     "de": "oferta_2",
+     "id": "oferta_2__upsell_1",
+     "tom": "verde",
+     "para": "upsell_1",
+     "rotulo": "aceitou"
+    },
+    {
+     "de": "oferta_2",
+     "id": "oferta_2__upsell_2",
+     "tom": "verde",
+     "para": "upsell_2",
+     "rotulo": "aceitou"
+    },
+    {
+     "de": "oferta_2",
+     "id": "oferta_2__downsell_1",
+     "tom": "vermelho",
+     "para": "downsell_1",
+     "rotulo": "recusou"
+    },
+    {
+     "de": "landing_1",
+     "id": "landing_1__oferta_1",
+     "tom": "neutro",
+     "para": "oferta_1"
+    },
+    {
+     "de": "nota_5",
+     "id": "nota_5__nota_2",
+     "tom": "neutro",
+     "para": "nota_2"
+    }
+   ],
+   "etapas": [
+    {
+     "x": 592,
+     "y": 256,
+     "id": "oferta_1",
+     "cor": null,
+     "tipo": "pagina_vendas",
+     "icone": null,
+     "linha": 0,
+     "preco": "ver produto Sistemas web",
+     "coluna": 2,
+     "estado": null,
+     "imagem": null,
+     "titulo": "Entrada: Sistema web ou demo",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [
+      {
+       "fonte": "sem fonte",
+       "valor": null,
+       "rotulo": "Pessoas"
+      }
+     ]
+    },
+    {
+     "x": 880,
+     "y": 320,
+     "id": "oferta_2",
+     "cor": null,
+     "copy": {
+      "em": "2026-12-08T20:30:00.000Z",
+      "cta": "Quero conversar",
+      "origem": "manual",
+      "bullets": [
+       "Marca própria",
+       "Escopo fechado",
+       "Publicação nas lojas"
+      ],
+      "headline": "O app do seu negócio, com a sua marca.",
+      "whatsapp": "Oi, [nome]. Já pensou em ter a [empresa] no celular do cliente?"
+     },
+     "tipo": "pagina_vendas",
+     "icone": null,
+     "linha": 0,
+     "preco": "Decisão do Almir pendente",
+     "coluna": 3,
+     "estado": null,
+     "imagem": null,
+     "titulo": "Principal: App sob medida",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [
+      {
+       "fonte": "sem fonte",
+       "valor": null,
+       "rotulo": "Pessoas"
+      }
+     ]
+    },
+    {
+     "x": 1184,
+     "y": 48,
+     "id": "upsell_1",
+     "cor": null,
+     "tipo": "upsell",
+     "icone": null,
+     "linha": 0,
+     "preco": "Decisão do Almir pendente",
+     "coluna": 4,
+     "estado": null,
+     "imagem": null,
+     "titulo": "Manutenção e publicação nas lojas (Apple e Google)",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [
+      {
+       "fonte": "sem fonte",
+       "valor": null,
+       "rotulo": "Pessoas"
+      }
+     ]
+    },
+    {
+     "x": 1152,
+     "y": 560,
+     "id": "upsell_2",
+     "cor": null,
+     "tipo": "upsell",
+     "icone": null,
+     "linha": 1,
+     "preco": "Decisão do Almir pendente",
+     "coluna": 4,
+     "estado": null,
+     "imagem": null,
+     "titulo": "Expediente (atendimento)",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [
+      {
+       "fonte": "sem fonte",
+       "valor": null,
+       "rotulo": "Pessoas"
+      }
+     ]
+    },
+    {
+     "x": 1424,
+     "y": 288,
+     "id": "downsell_1",
+     "cor": null,
+     "url": "https://aceleriq.com/links",
+     "tipo": "downsell",
+     "icone": null,
+     "linha": 0,
+     "preco": "Decisão do Almir pendente",
+     "coluna": 5,
+     "estado": null,
+     "imagem": null,
+     "titulo": "PWA do sistema web",
+     "exemplo": false,
+     "escolhas": {
+      "link_origem": "perfil"
+     },
+     "metricas": [
+      {
+       "fonte": "sem fonte",
+       "valor": null,
+       "rotulo": "Pessoas"
+      }
+     ]
+    },
+    {
+     "x": 304,
+     "y": 192,
+     "id": "landing_1",
+     "cor": null,
+     "url": "https://aceleriq.com/sistemas",
+     "tipo": "landing",
+     "icone": null,
+     "linha": 0,
+     "preco": null,
+     "coluna": 1,
+     "estado": null,
+     "imagem": null,
+     "titulo": "Landing: parcial",
+     "exemplo": false,
+     "legenda": "aceleriq.com/sistemas",
+     "escolhas": {
+      "arquivo": "/workspace/aceleriq-base-2027/rebranding/10-lps-v2/sistemas/index.html",
+      "link_do_arquivo": "aceleriq.com/sistemas"
+     },
+     "metricas": [
+      {
+       "fonte": "sem fonte",
+       "valor": null,
+       "rotulo": "Pessoas"
+      }
+     ]
+    },
+    {
+     "x": 1680,
+     "y": 64,
+     "id": "nota_1",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 0,
+     "preco": null,
+     "texto": "STATUS DE VENDA: nao_vendavel\nSem projeto de cliente. O site lista \"app por proposta\"; o preço é só referência do Almir.",
+     "coluna": 6,
+     "estado": null,
+     "imagem": null,
+     "titulo": "STATUS DE VENDA",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 1728,
+     "y": 272,
+     "id": "nota_2",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 1,
+     "preco": null,
+     "texto": "DOR: Carteirinha em papel, rota e checklist no WhatsApp, cliente que some entre visitas (hipóteses de nível C).\n\nPROMESSA: O app do seu negócio, com a sua marca.\n\nÂNGULO DE COPY: Segundo passo natural de um sistema web que já roda no cliente.",
+     "coluna": 6,
+     "estado": null,
+     "imagem": null,
+     "titulo": "DOR",
+     "exemplo": false,
+     "tamanho": "grande",
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 1680,
+     "y": 624,
+     "id": "nota_3",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 2,
+     "preco": null,
+     "texto": "ICPs:\n- Associações e CDLs (carteirinha e clube de vantagens): Carteirinha em papel. | Ângulo: Carteirinha e vantagens no celular do associado.\n- Imobiliárias (app do corretor e do imóvel): Lead de portal e visita sem um app da marca. | Ângulo: Imóvel e visita no app da imobiliária.\n- Tratadores de piscina (app de rota): Rota e checklist. | Ângulo: Rota e checklist no celular do técnico.",
+     "coluna": 6,
+     "estado": null,
+     "imagem": null,
+     "titulo": "ICPs",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 1952,
+     "y": 80,
+     "id": "nota_4",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 0,
+     "preco": null,
+     "texto": "CANAL DE VENDA: upsell_de_sistema_web\n- Upsell de sistema web\n- Portfólio",
+     "coluna": 7,
+     "estado": null,
+     "imagem": null,
+     "titulo": "CANAL DE VENDA",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 1696,
+     "y": 448,
+     "id": "nota_5",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 1,
+     "preco": null,
+     "texto": "KPIs:\n- Apps vendidos: meta sem dado; base real 0 projeto de cliente ()\n- Sistemas web com pedido de app: meta sem dado; base real sem dado ()",
+     "coluna": 7,
+     "estado": null,
+     "imagem": null,
+     "titulo": "KPIs",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 1952,
+     "y": 592,
+     "id": "nota_6",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 2,
+     "preco": null,
+     "texto": "PRÓXIMO PASSO: Almir decide se app é avulso ou só segundo passo; até lá, tratar como upsell dentro do funil de Sistemas web.\nQuem toca: Mira",
+     "coluna": 7,
+     "estado": null,
+     "imagem": null,
+     "titulo": "PRÓXIMO PASSO",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 2240,
+     "y": 64,
+     "id": "nota_7",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 0,
+     "preco": null,
+     "texto": "TRAVAS:\n- Sem preço oficial: só a referência \"a partir de R$ 12.000\" (Decisão do Almir pendente).\n- Vender app avulso ou só como segundo passo de um sistema web (Decisão do Almir pendente).\n- Sem LP própria (usa a de sistemas), sem caso e sem peça social.\n- Já Limpo é app próprio, com sócia, e não conta como projeto de cliente.",
+     "coluna": 8,
+     "estado": null,
+     "imagem": null,
+     "titulo": "TRAVAS",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    },
+    {
+     "x": 2032,
+     "y": 416,
+     "id": "nota_8",
+     "cor": null,
+     "tipo": "nota",
+     "icone": null,
+     "linha": 1,
+     "preco": null,
+     "texto": "DEPENDE DO ALMIR (Decisão do Almir pendente):\n- Vender app avulso ou só como segundo passo de sistema?",
+     "coluna": 8,
+     "estado": null,
+     "imagem": null,
+     "titulo": "DEPENDE DO ALMIR (Decisão do Almir pendente)",
+     "exemplo": false,
+     "escolhas": {},
+     "metricas": [],
+     "variante": "nota"
+    }
+   ],
+   "filhos": {},
+   "titulo": "Funil receptivo (WhatsApp)"
+  },
+  "modelo": "receptivo",
+  "oferta": {
+   "preco": "a partir de R$ 12.000",
+   "produto": "App sob medida",
+   "entregas": [],
+   "objetivo": "Pedidos de orçamento de app."
+  },
+  "formato": "lab-canvas-v1",
+  "respostas": {
+   "origem": "funis-completos.json (Embala, 08/12) sobre o seed ofertas-icps",
+   "slug_painel": "apps"
+  }
+ }
+}

@@ -14,6 +14,7 @@ import { duplicarProjeto } from "@/lib/laboratorio/duplicar";
 import EditorDoProjeto from "./EditorDoProjeto";
 import AbridorDoProjeto from "@/features/lab-canvas/telas/AbridorDoProjeto";
 import { CartaoDeProjeto } from "./CartaoDeProjeto";
+import { contarNosDoMapa } from "@/features/lab-canvas/nome-do-funil";
 import JanelaDeExcluirProjeto from "./JanelaDeExcluirProjeto";
 import { nomeDoCliente, type ClienteDoLab } from "./Seletores";
 import { ZonaVazia } from "./visual";
@@ -160,7 +161,7 @@ export default function AbaProjetos({
         <dl className="order-3 mt-3 flex w-full min-w-0 items-end sm:order-none sm:mt-0 sm:w-auto sm:flex-1" data-numeros-dos-projetos="">
           {[
             { rotulo: "Ativos", valor: ativos.length },
-            { rotulo: "Nós", valor: ativos.reduce((soma, p) => soma + (p.total_nos || 0), 0) },
+            { rotulo: "Nós", valor: ativos.reduce((soma, p) => { const r = resumos.data?.get(p.id)?.raiz; return soma + (r ? contarNosDoMapa(r) : p.total_nos || 0); }, 0) },
             { rotulo: "Clientes", valor: Object.keys(ativos.reduce((m: Record<string, true>, p) => (p.client_id ? { ...m, [p.client_id]: true } : m), {})).length },
           ].map((n) => (
             <div key={n.rotulo} className="mr-8 min-w-0 last:mr-0">
