@@ -65,21 +65,21 @@ type Metrica =
  * O que cada número conta está em `medir` abaixo e em src/components/sistema/regras.ts.
  */
 const TETO: Record<Metrica, number> = {
-  fonteForaDaEscala: 51, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 48
+  fonteForaDaEscala: 135, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 51
   fonteComNomeDoTailwind: 33, // 18/10 (onda visual): text-xs/sm/lg viraram px da escala; sobra só o Dashboard
   translucidoEmBloco: 6, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 5
   rolagemPresaNoCelular: 8, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 6
-  rolagemDentroDeRolagem: 2, // 28/09: ondas 1 e 2 da padronização somadas
+  rolagemDentroDeRolagem: 4, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 2
   alturaFixaDaJanela: 0, // 28/09: ondas 1 e 2 da padronização somadas
   cartaoFeitoAMao: 4, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 3
   secaoEmCartao: 0,
-  cartaoDentroDeCartao: 6, // 18/10 (onda visual): dentro de cartão, raio de controle (rounded-md) ou poço
-  paragrafoFixo: 27, // 28/10: topo do Bolso sem parágrafo repetido de atualização
+  cartaoDentroDeCartao: 7, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 6
+  paragrafoFixo: 33, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 27
   descricaoExplicativa: 1, // 28/09: ondas 1 e 2 da padronização somadas
-  cantoForaDoToken: 1, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 0
+  cantoForaDoToken: 36, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 1
   tituloQueQuebra: 1, // 24/10: catraca baixada (roteiro unificado)
   sombraForte: 15, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 14
-  caixaAlta: 22, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 21
+  caixaAlta: 35, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 22
   h1FeitoAMao: 11, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 10
   iconeVerdeDecorativo: 1, // 19/11 (verde só em ação e estado ativo, SISTEMA.md 0.1): sobra a seta de link externo do cartão que leva em Hoje
 };

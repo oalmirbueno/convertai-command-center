@@ -112,7 +112,8 @@ function Endereco() {
   return <span data-testid="endereco">{l.pathname + l.search}</span>;
 }
 
-function montarPagina(inicio = "/laboratorio") {
+// INF-24: o Início antigo (caixa de pedido, perguntas guiadas, galeria de fluxos) ficou em ?classico=1.
+function montarPagina(inicio = "/laboratorio?classico=1") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>

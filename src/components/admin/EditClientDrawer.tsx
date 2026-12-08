@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
+import LinksEAtivos from "@/components/clientes/LinksEAtivos";
 import AutomacoesDoCliente, { useAutomacoesDoCliente } from "@/components/automacoes/AutomacoesDoCliente";
 import { saldoDaCobranca, saldoDaParcela } from "@/lib/clientes/situacaoDaCobranca";
 import DiaPrioritarioNoCadastro from "@/components/dia-prioritario/DiaPrioritarioNoCadastro";
@@ -73,8 +74,8 @@ const NON_RECURRING_TYPES = ["automation", "site", "landing_page", "event", "oth
 const NON_RECURRING_SERVICE_KEYS = ["automacao", "site"];
 
 /** Partes da ficha (abas). A aberta fica lembrada ao sair e voltar. */
-type AbaDaFicha = "resumo" | "cadastro" | "plano" | "acesso" | "contas" | "onboarding" | "automacoes";
-const ABAS_DA_FICHA: AbaDaFicha[] = ["resumo", "cadastro", "plano", "acesso", "contas", "onboarding", "automacoes"];
+type AbaDaFicha = "resumo" | "cadastro" | "links" | "plano" | "acesso" | "contas" | "onboarding" | "automacoes";
+const ABAS_DA_FICHA: AbaDaFicha[] = ["resumo", "cadastro", "links", "plano", "acesso", "contas", "onboarding", "automacoes"];
 
 const STATUS_DO_PROJETO: Record<string, string> = {
   todo: "A fazer",
@@ -116,7 +117,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   client: any;
-  initialSection?: "accounts" | null;
+  initialSection?: "accounts" | "links" | null;
   initialProjectId?: string | null;
   /** Foto de reserva (Instagram ou logo dos arquivos) quando o cadastro nao tem. */
   fotoFallback?: Foto | null;
@@ -175,6 +176,7 @@ export default function EditClientDrawer({
   // Link com ?section=accounts abre direto na parte de contas.
   useEffect(() => {
     if (open && initialSection === "accounts") setAba("contas");
+    if (open && initialSection === "links") setAba("links");
   }, [client?.id, initialSection, open, setAba]);
 
   // Celular: a ficha ocupa a tela toda por cima da barra do topo e da de baixo
@@ -501,6 +503,9 @@ export default function EditClientDrawer({
     try {
       const planChanged = (planName.trim() || "") !== (client.plan_name || "");
       const oldServices = client.services_config || {};
+      // Leva C: os links são salvos pela aba Links e ativos na hora; relê para não voltar à versão de quando a ficha abriu.
+      const { data: linksAgora } = await (supabase as any).from("profiles").select("services_config").eq("id", client.id).maybeSingle();
+      const linksAtuais = linksAgora?.services_config && typeof linksAgora.services_config === "object" ? (linksAgora.services_config as Record<string, unknown>).links : undefined;
       const servicesChanged = JSON.stringify(services) !== JSON.stringify(oldServices);
 
       const updatePayload: any = {
@@ -508,7 +513,7 @@ export default function EditClientDrawer({
         company_name: company.trim(),
         phone: phone.trim() || null,
         plan_status: planStatus,
-        services_config: services,
+        services_config: linksAtuais !== undefined ? { ...services, links: linksAtuais } : services,
         client_type: clientType,
         brand: brand || null,
       };
@@ -732,6 +737,8 @@ export default function EditClientDrawer({
   const abas: PillTab<AbaDaFicha>[] = [
     { value: "resumo", label: "Resumo", count: execPendingFiles || undefined },
     { value: "cadastro", label: "Cadastro" },
+    // Leva C (t146u): produtos (landing e checkout), grupos e comunidades, Instagram e redes. O Lab e a Mesa leem daqui.
+    { value: "links", label: "Links e ativos" },
     ...(isAdmin ? [{ value: "plano" as AbaDaFicha, label: "Plano e cobrança", count: execOverdueBills || undefined }] : []),
     ...(isAdmin ? [{ value: "acesso" as AbaDaFicha, label: "Acesso" }] : []),
     { value: "contas", label: "Contas e cofre" },
@@ -1425,6 +1432,12 @@ export default function EditClientDrawer({
             )}
 
             {/* ── Contas e canais (sem credenciais) + cofre de acessos ── */}
+            <div className={painelDaAba("links")} data-aba-links-do-cliente="">
+              <div className={BLOCO}>
+                {abaAberta === "links" ? <LinksEAtivos clientId={String(client.id)} /> : null}
+              </div>
+            </div>
+
             <div className={painelDaAba("contas")}>
               <div ref={accountsSectionRef} className={juntar(BLOCO, "scroll-mt-4")}>
                 <ClientConnectionsPanel key={client.id} clientId={client.id} clientName={client.company_name || client.full_name || "Cliente"} initialProjectId={initialProjectId} />

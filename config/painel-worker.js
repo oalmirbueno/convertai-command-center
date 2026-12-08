@@ -7,8 +7,15 @@
  * O navegador guardava esse HTML no lugar do .js e a tela travava ("reading 'default'") até limpar o
  * cache. Agora o pedaço que falta é 404 sem cache, e a próxima tentativa pega o arquivo certo.
  */
+import { capturaDePagina } from "./captura-de-pagina.js";
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    // Miniaturas das páginas do Laboratório em canvas (INF-24 v3): só leitura de página pública, com cache.
+    if (new URL(request.url).pathname === "/api/lab/captura") {
+      if (request.method !== "GET") return new Response("Método não permitido.", { status: 405 });
+      return capturaDePagina(request, env, ctx);
+    }
     const resposta = await env.ASSETS.fetch(request);
     if ((resposta.headers.get("content-type") || "").includes("text/html")) {
       return new Response("Arquivo não encontrado.", {

@@ -1,0 +1,586 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { COR_DA_SETA, ETAPAS } from "../catalogo";
+import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, pontaDaSeta, posicaoDa, posicaoDaVista } from "../layout";
+import type { EtapaDoMapa, GrupoDoMapa, NivelDoMapa, SetaDoMapa } from "../tipos";
+import CartaoDaEtapa from "./CartaoDaEtapa";
+import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
+
+/**
+ * Canvas cinza-claro com grade de pontos, ocupando a área toda (v4, t145u).
+ * - Distribui o funil pela tela inteira (a grade estica até preencher largura e altura; zoom 75–100%).
+ * - Clique abre o conteúdo direto (uso). Shift/Ctrl/⌘ ou o lápis do cartão só seleciona (barra de personalizar).
+ * - Alças nos 4 lados: arraste até outra etapa para criar a conexão (sem duplicar e sem ligar nela mesma).
+ * - Clique na seta seleciona: rótulo, valor, estilo e apagar (Delete também apaga).
+ * - Arrastar cartão move em tempo real e encaixa na grade de 16 px; arrastar o fundo move o canvas.
+ * - Duplo clique entra no canvas de dentro; numa nota/texto, edita o texto.
+ */
+
+interface Props {
+  nivel: NivelDoMapa;
+  selecionada: string | null;
+  onClicar: (id: string) => void;
+  onAbrirCanvas: (id: string) => void;
+  onFundo: () => void;
+  onMover: (novas: Record<string, { x: number; y: number }>) => void;
+  onLigar?: (de: string, para: string) => void;
+  onMudarSeta?: (id: string, patch: Partial<SetaDoMapa>) => void;
+  onApagarSeta?: (id: string) => void;
+  onMudarEtapas?: (ids: string[], patch: Partial<EtapaDoMapa>) => void;
+  onDuplicar?: (ids: string[]) => void;
+  onAgrupar?: (ids: string[]) => void;
+  onDesagrupar?: (ids: string[]) => void;
+  onApagar?: (ids: string[]) => void;
+  onMudarGrupo?: (id: string, patch: Partial<GrupoDoMapa>) => void;
+  /** Chave que, quando muda, volta ao "caber na tela" (troca de nível). */
+  chaveDoAjuste: string;
+}
+
+type Visao = { s: number; x: number; y: number };
+type Arrasto = { ids: string[]; dx: number; dy: number; moveu: boolean };
+type Ligando = { de: string; x0: number; y0: number; x: number; y: number; alvo: string | null };
+const RESERVA_EMBAIXO = 16;
+const LADOS = [
+  { lado: "cima", cls: "left-1/2 top-0 -translate-x-1/2 -translate-y-1/2" },
+  { lado: "direita", cls: "right-0 top-1/2 translate-x-1/2 -translate-y-1/2" },
+  { lado: "baixo", cls: "bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2" },
+  { lado: "esquerda", cls: "left-0 top-1/2 -translate-x-1/2 -translate-y-1/2" },
+] as const;
+
+const digitando = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+};
+
+export default function QuadroDoMapa(p: Props) {
+  const { nivel: nivelSalvo, selecionada, onClicar, onAbrirCanvas, onFundo, onMover, chaveDoAjuste } = p;
+  const area = useRef<HTMLDivElement>(null);
+  const [tam, setTam] = useState({ w: 0, h: 0 });
+  const [visao, setVisao] = useState<Visao>({ s: 1, x: 0, y: 0 });
+  const [arrasto, setArrasto] = useState<Arrasto | null>(null);
+  const [marcadas, setMarcadas] = useState<string[]>([]);
+  const [setaAtiva, setSetaAtiva] = useState<string | null>(null);
+  const [ligando, setLigando] = useState<Ligando | null>(null);
+  const [renomeando, setRenomeando] = useState<string | null>(null);
+
+  // O funil distribuído na área útil: as etapas da grade esticam até ocupar a tela inteira.
+  const util = useMemo(() => ({ w: tam.w, h: Math.max(120, tam.h - RESERVA_EMBAIXO) }), [tam.w, tam.h]);
+  const nivel = useMemo(() => distribuir(nivelSalvo, util).nivel, [nivelSalvo, util]);
+
+  const refs = useRef({ visao, arrasto, nivel, nivelSalvo, marcadas, setaAtiva, p });
+  refs.current = { visao, arrasto, nivel, nivelSalvo, marcadas, setaAtiva, p };
+  const espera = useRef<number | null>(null);
+  const jaAjustou = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const medir = () => setTam({ w: el.clientWidth, h: el.clientHeight });
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const ajustar = useCallback(() => {
+    const n = refs.current.nivel;
+    const el = area.current;
+    if (!el || !el.clientWidth) return;
+    const a = { w: el.clientWidth, h: Math.max(120, el.clientHeight - RESERVA_EMBAIXO) };
+    const c = caixaDoNivel(n);
+    const s = escalaParaCaber(a, { w: c.w + 24, h: c.h });
+    setVisao({ s, ...posicaoDaVista(a, c, s) });
+  }, []);
+
+  useEffect(() => {
+    if (!tam.w) return;
+    if (!jaAjustou.current) { jaAjustou.current = true; ajustar(); }
+  }, [tam.w, ajustar]);
+  const mexeu = useRef(false);
+  useEffect(() => { if (jaAjustou.current && !mexeu.current) ajustar(); }, [tam.w, tam.h, ajustar]);
+  useEffect(() => { if (jaAjustou.current) ajustar(); mexeu.current = false; setMarcadas([]); setSetaAtiva(null); setRenomeando(null); }, [chaveDoAjuste, ajustar]);
+  const quantas = nivel.etapas.length;
+  const antes = useRef(quantas);
+  useEffect(() => { if (quantas > antes.current && !mexeu.current) ajustar(); antes.current = quantas; }, [quantas, ajustar]);
+  // Seleção que aponta para etapa apagada some.
+  useEffect(() => {
+    setMarcadas((m) => { const f = m.filter((id) => nivel.etapas.some((e) => e.id === id)); return f.length === m.length ? m : f; });
+    if (setaAtiva && !nivel.setas.some((s) => s.id === setaAtiva)) setSetaAtiva(null);
+  }, [nivel, setaAtiva]);
+
+  const porId = useMemo(() => {
+    const m: Record<string, EtapaDoMapa> = {};
+    for (const e of nivel.etapas) m[e.id] = e;
+    return m;
+  }, [nivel]);
+
+  const deslocada = useCallback(
+    (e: EtapaDoMapa): EtapaDoMapa => {
+      if (!arrasto || !arrasto.moveu || !arrasto.ids.includes(e.id)) return e;
+      const c = centroDa(e);
+      return { ...e, x: c.cx + arrasto.dx, y: c.cy + arrasto.dy };
+    },
+    [arrasto],
+  );
+
+  const mundo = useCallback((cx: number, cy: number) => {
+    const el = area.current!;
+    const r = el.getBoundingClientRect();
+    const v = refs.current.visao;
+    return { x: (cx - r.left - v.x) / v.s, y: (cy - r.top - v.y) / v.s };
+  }, []);
+
+  // Roda: listener nativo e não passivo, para a página de trás nunca rolar.
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const roda = (ev: WheelEvent) => {
+      if ((ev.target as HTMLElement).closest("[data-sem-roda]")) return;
+      ev.preventDefault();
+      const { visao: v } = refs.current;
+      const r = el.getBoundingClientRect();
+      const px = ev.clientX - r.left, py = ev.clientY - r.top;
+      const fina = ev.deltaMode === 0 && Math.abs(ev.deltaY) < 40;
+      if (!ev.ctrlKey && !ev.metaKey && (ev.shiftKey || fina || ev.deltaX !== 0)) {
+        mexeu.current = true;
+        setVisao({ ...v, x: v.x - (ev.shiftKey && !ev.deltaX ? ev.deltaY : ev.deltaX), y: v.y - (ev.shiftKey ? 0 : ev.deltaY) });
+        return;
+      }
+      const fator = Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0016));
+      mexeu.current = true;
+      const s = Math.min(2.5, Math.max(0.2, v.s * fator));
+      setVisao({ s, x: px - (px - v.x) * (s / v.s), y: py - (py - v.y) * (s / v.s) });
+    };
+    el.addEventListener("wheel", roda, { passive: false });
+    return () => el.removeEventListener("wheel", roda);
+  }, []);
+
+  // Teclado do canvas: Delete apaga a seta ou a seleção, F2 renomeia, Ctrl+D duplica, Esc limpa.
+  useEffect(() => {
+    const tecla = (ev: KeyboardEvent) => {
+      if (digitando(ev.target) || document.querySelector("[data-painel-da-etapa]")) return;
+      const { marcadas: m, setaAtiva: sa, p: pr } = refs.current;
+      if (ev.key === "Delete" || ev.key === "Backspace") {
+        if (sa) { ev.preventDefault(); pr.onApagarSeta?.(sa); setSetaAtiva(null); }
+        else if (m.length) { ev.preventDefault(); pr.onApagar?.(m); setMarcadas([]); }
+      } else if (ev.key === "Escape") { setMarcadas([]); setSetaAtiva(null); setRenomeando(null); }
+      else if (ev.key === "F2" && m.length === 1) { ev.preventDefault(); setRenomeando(m[0]); }
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d" && m.length) { ev.preventDefault(); pr.onDuplicar?.(m); }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
+
+  const zoomNoCentro = (f: number) => {
+    const v = refs.current.visao;
+    const px = tam.w / 2, py = (tam.h - RESERVA_EMBAIXO) / 2;
+    mexeu.current = true;
+    const s = Math.min(2.5, Math.max(0.2, v.s * f));
+    setVisao({ s, x: px - (px - v.x) * (s / v.s), y: py - (py - v.y) * (s / v.s) });
+  };
+
+  /** Posições para gravar: as arrastadas e, no primeiro arrasto, todas as que ainda estavam na grade. */
+  const congelar = (moveis: Record<string, { x: number; y: number }>) => {
+    const novas: Record<string, { x: number; y: number }> = {};
+    const { nivel: n, nivelSalvo: salvo } = refs.current;
+    for (const e of n.etapas) {
+      const original = salvo.etapas.find((q) => q.id === e.id);
+      if (original && (typeof original.x !== "number" || typeof original.y !== "number")) {
+        const c = centroDa(e);
+        novas[e.id] = { x: encaixar(c.cx), y: encaixar(c.cy) };
+      }
+    }
+    return { ...novas, ...moveis };
+  };
+
+  const comecarArrasto = (ev: React.PointerEvent, id: string, idsDoGrupo?: string[]) => {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    setSetaAtiva(null);
+    const multi = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    const m = refs.current.marcadas;
+    if (multi && !idsDoGrupo) {
+      setMarcadas((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]));
+      return;
+    }
+    const ids = idsDoGrupo || (m.includes(id) ? m : [id]);
+    if (!idsDoGrupo && !m.includes(id)) setMarcadas([]);
+    const x0 = ev.clientX, y0 = ev.clientY;
+    let moveu = false;
+    const mover = (e: PointerEvent) => {
+      const s = refs.current.visao.s;
+      const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
+      if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 4) moveu = true;
+      if (moveu) setArrasto({ ids, dx, dy, moveu });
+    };
+    const soltar = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", soltar);
+      const s = refs.current.visao.s;
+      if (moveu && e.type !== "pointercancel") {
+        const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
+        const moveis: Record<string, { x: number; y: number }> = {};
+        for (const i of ids) {
+          const et = refs.current.nivel.etapas.find((q) => q.id === i);
+          if (!et) continue;
+          const c = centroDa(et);
+          moveis[i] = { x: encaixar(c.cx + dx), y: encaixar(c.cy + dy) };
+        }
+        onMover(congelar(moveis));
+      } else if (!moveu && !idsDoGrupo) {
+        const et = refs.current.nivel.etapas.find((q) => q.id === id);
+        if (et && et.tipo === "nota") { setMarcadas([id]); }
+        else {
+          const filho = !!et && (!!(refs.current.nivel.filhos && refs.current.nivel.filhos[id]) || !!ETAPAS[et.tipo].abreFilho);
+          if (filho) {
+            if (espera.current) window.clearTimeout(espera.current);
+            espera.current = window.setTimeout(() => { espera.current = null; onClicar(id); }, 240);
+          } else onClicar(id);
+        }
+      }
+      setArrasto(null);
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", soltar);
+  };
+
+  // Conexão manual: da alça até outra etapa.
+  const comecarLigacao = (ev: React.PointerEvent, de: string) => {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    const et = refs.current.nivel.etapas.find((q) => q.id === de);
+    if (!et) return;
+    const c = centroDa(et);
+    const pt = mundo(ev.clientX, ev.clientY);
+    setLigando({ de, x0: c.cx, y0: c.cy, x: pt.x, y: pt.y, alvo: null });
+    const alvoEm = (cx: number, cy: number) => {
+      const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
+      const no = el ? (el.closest("[data-etapa]") as HTMLElement | null) : null;
+      const id = no ? no.getAttribute("data-etapa") : null;
+      return id && id !== de ? id : null;
+    };
+    const mover = (e: PointerEvent) => {
+      const q = mundo(e.clientX, e.clientY);
+      setLigando((l) => (l ? { ...l, x: q.x, y: q.y, alvo: alvoEm(e.clientX, e.clientY) } : l));
+    };
+    const soltar = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", soltar);
+      setLigando(null);
+      if (e.type === "pointercancel") return;
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const no = el ? (el.closest("[data-etapa]") as HTMLElement | null) : null;
+      const para = no ? no.getAttribute("data-etapa") : null;
+      if (!para) return;
+      if (para === de) { toast.message("Uma etapa não liga nela mesma."); return; }
+      if (refs.current.nivelSalvo.setas.some((s) => s.de === de && s.para === para)) { toast.message("Essa conexão já existe."); return; }
+      refs.current.p.onLigar?.(de, para);
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", soltar);
+  };
+
+  const comecarFundo = (ev: React.PointerEvent) => {
+    if (ev.button !== 0) return;
+    const x0 = ev.clientX, y0 = ev.clientY, v0 = refs.current.visao;
+    let moveu = false;
+    const mover = (e: PointerEvent) => {
+      if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 3) moveu = true;
+      if (moveu) { mexeu.current = true; setVisao({ ...v0, x: v0.x + e.clientX - x0, y: v0.y + e.clientY - y0 }); }
+    };
+    const soltar = () => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      if (!moveu) { setMarcadas([]); setSetaAtiva(null); setRenomeando(null); onFundo(); }
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+  };
+
+  useEffect(() => () => { if (espera.current) window.clearTimeout(espera.current); }, []);
+
+  const coresUsadas = Object.entries(COR_DA_SETA);
+  const emArrasto = !!(arrasto && arrasto.moveu);
+  const tela = (x: number, y: number) => ({ x: visao.x + x * visao.s, y: visao.y + y * visao.s });
+
+  // Geometria das setas (usada no SVG e para posicionar o editor).
+  const geometria = (s: SetaDoMapa) => {
+    const a = porId[s.de], b = porId[s.para];
+    if (!a || !b) return null;
+    const pt = pontaDaSeta(deslocada(a), deslocada(b));
+    const k = 0.45;
+    const c1 = pt.de.lado === "h" ? { x: pt.de.x + (pt.para.x - pt.de.x) * k, y: pt.de.y } : { x: pt.de.x, y: pt.de.y + (pt.para.y - pt.de.y) * k };
+    const c2 = pt.para.lado === "h" ? { x: pt.para.x - (pt.para.x - pt.de.x) * k, y: pt.para.y } : { x: pt.para.x, y: pt.para.y - (pt.para.y - pt.de.y) * k };
+    const d = `M${pt.de.x},${pt.de.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${pt.para.x},${pt.para.y}`;
+    const mx = 0.125 * pt.de.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * pt.para.x;
+    const my = 0.125 * pt.de.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * pt.para.y;
+    return { d, mx, my };
+  };
+
+  const selecionadas = marcadas.map((id) => porId[id]).filter(Boolean) as EtapaDoMapa[];
+  const grupos = nivel.grupos || [];
+  const agrupadas = selecionadas.length > 0 && grupos.some((g) => selecionadas.every((e) => g.ids.includes(e.id)));
+  const caixaDaSelecao = (() => {
+    if (!selecionadas.length || emArrasto || ligando) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity;
+    for (const e of selecionadas) { const q = posicaoDa(e); x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x + q.w); }
+    const t = tela((x0 + x1) / 2, y0);
+    return { x: Math.max(250, Math.min(tam.w - 250, t.x)), y: Math.max(56, t.y - 14) };
+  })();
+  // Mini-mapa só aparece quando parte do funil está fora da vista (ou se a pessoa ligar).
+  const foraDaVista = (() => {
+    if (!tam.w || !nivel.etapas.length) return false;
+    const c = caixaDoNivel(nivel);
+    const x0 = visao.x + c.x * visao.s, y0 = visao.y + c.y * visao.s;
+    return x0 < -4 || y0 < -4 || x0 + c.w * visao.s > tam.w + 4 || y0 + c.h * visao.s > tam.h + 4;
+  })();
+  const [miniLigado, setMiniLigado] = useState<boolean | null>(null);
+  const mostrarMini = miniLigado === null ? foraDaVista : miniLigado;
+  const setaSel = setaAtiva ? nivel.setas.find((s) => s.id === setaAtiva) : null;
+  const geoSel = setaSel ? geometria(setaSel) : null;
+
+  return (
+    <div
+      ref={area}
+      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none bg-[#F4F5F7]"
+      style={{ backgroundImage: "radial-gradient(#D3D8DE 1.1px, transparent 1.1px)", backgroundSize: `${GRADE_VISUAL * visao.s}px ${GRADE_VISUAL * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : undefined }}
+      onPointerDown={comecarFundo}
+      data-quadro-do-mapa=""
+      data-escala={visao.s.toFixed(3)}
+      aria-label={`Canvas: ${nivel.titulo}`}
+    >
+      <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${visao.x}px, ${visao.y}px) scale(${visao.s})`, width: 0, height: 0 }}>
+        {grupos.map((g) => {
+          const membros = g.ids.map((id) => porId[id]).filter(Boolean).map((e) => posicaoDa(deslocada(e)));
+          if (!membros.length) return null;
+          const x0 = Math.min(...membros.map((q) => q.x)) - 24, y0 = Math.min(...membros.map((q) => q.y)) - 44;
+          const x1 = Math.max(...membros.map((q) => q.x + q.w)) + 24, y1 = Math.max(...membros.map((q) => q.y + q.h)) + 40;
+          const cor = g.cor || "#8F969D";
+          return (
+            <div key={g.id} className="absolute rounded-[28px] border-2 border-dashed" style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0, borderColor: `${cor}66`, background: `${cor}0D` }} data-grupo={g.id}>
+              <input
+                className="absolute left-4 top-2 h-7 w-[60%] cursor-grab rounded-lg bg-transparent px-1.5 text-[14px] font-semibold text-[#3D4247] outline-none focus:cursor-text focus:bg-white"
+                value={g.titulo}
+                onChange={(ev) => p.onMudarGrupo?.(g.id, { titulo: ev.target.value })}
+                onPointerDown={(ev) => { if (document.activeElement !== ev.currentTarget) { ev.preventDefault(); comecarArrasto(ev, g.ids[0], g.ids); } else ev.stopPropagation(); }}
+                onDoubleClick={(ev) => (ev.currentTarget as HTMLInputElement).focus()}
+                aria-label="Nome do grupo (arraste para mover o grupo; duplo clique renomeia)"
+                data-titulo-do-grupo=""
+              />
+            </div>
+          );
+        })}
+        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} aria-hidden="true">
+          <defs>
+            {coresUsadas.map(([tom, cor]) => (
+              <marker key={tom} id={`ponta-${tom}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill={cor} />
+              </marker>
+            ))}
+          </defs>
+          {nivel.setas.map((s) => {
+            const g = geometria(s);
+            if (!g) return null;
+            const tom = s.tom || "neutro";
+            const cor = COR_DA_SETA[tom];
+            const ativa = setaAtiva === s.id;
+            const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
+            return (
+              <g key={s.id} data-seta={s.id} data-seta-ativa={ativa ? "" : undefined}>
+                <path d={g.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: "stroke", cursor: "pointer" }} onPointerDown={escolher} data-toque-da-seta="" />
+                {ativa ? <path d={g.d} fill="none" stroke="#00A500" strokeOpacity={0.22} strokeWidth={9} strokeLinecap="round" /> : null}
+                <path d={g.d} fill="none" stroke={cor} strokeWidth={tom === "neutro" ? 1.9 : 2.3} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
+              </g>
+            );
+          })}
+          {ligando ? (() => {
+            const alvo = ligando.alvo ? porId[ligando.alvo] : null;
+            const fim = alvo ? centroDa(alvo) : { cx: ligando.x, cy: ligando.y };
+            return <path d={`M${ligando.x0},${ligando.y0} L${fim.cx},${fim.cy}`} stroke="#00A500" strokeWidth={2.4} strokeDasharray="7 6" fill="none" markerEnd="url(#ponta-verde)" data-ligacao-em-curso="" />;
+          })() : null}
+        </svg>
+        {nivel.etapas.map((e0) => {
+          const e = deslocada(e0);
+          const pos = posicaoDa(e);
+          const temFilho = !!(nivel.filhos && nivel.filhos[e.id]) || !!ETAPAS[e.tipo].abreFilho;
+          const movendo = emArrasto && arrasto!.ids.includes(e.id);
+          const destaque = selecionada === e.id || marcadas.includes(e.id) || (!!ligando && ligando.alvo === e.id);
+          const nota = e.tipo === "nota";
+          return (
+            <div
+              key={e.id}
+              className={`group absolute ${movendo ? "cursor-grabbing" : "cursor-pointer"}`}
+              style={{ left: 0, top: 0, transform: `translate3d(${pos.x}px, ${pos.y}px, 0)${movendo ? " scale(1.015)" : ""}`, zIndex: movendo ? 20 : marcadas.includes(e.id) ? 3 : 1, willChange: movendo ? "transform" : undefined, transition: movendo ? "none" : "transform 160ms ease-out", filter: movendo ? "drop-shadow(0 14px 18px rgba(17,17,17,.18))" : undefined }}
+              onPointerDown={(ev) => comecarArrasto(ev, e.id)}
+              onContextMenu={(ev) => { ev.preventDefault(); setSetaAtiva(null); setMarcadas((m) => (m.includes(e.id) ? m : [e.id])); }}
+              onDoubleClick={() => {
+                if (nota) { setRenomeando(e.id); return; }
+                if (!temFilho) return;
+                if (espera.current) { window.clearTimeout(espera.current); espera.current = null; }
+                onAbrirCanvas(e.id);
+              }}
+              role="button"
+              tabIndex={0}
+              aria-label={`${e.titulo}${temFilho ? " (duplo clique abre o canvas interno)" : ""}`}
+              onKeyDown={(k) => {
+                if (digitando(k.target)) return;
+                if (k.key === "Enter") onClicar(e.id);
+                if (k.key === " ") { k.preventDefault(); onClicar(e.id); }
+                if (k.key === "ArrowRight" && temFilho && k.shiftKey) onAbrirCanvas(e.id);
+              }}
+              data-etapa={e.id}
+              data-tipo={e.tipo}
+              data-x={Math.round(pos.cx)}
+              data-y={Math.round(pos.cy)}
+            >
+              <CartaoDaEtapa e={e} selecionada={destaque} temFilho={temFilho} semPreco={precoJaNaSeta(e0, nivel)} />
+              {renomeando === e.id ? (
+                <CampoDeNome
+                  valor={nota ? e.texto || e.titulo : e.titulo}
+                  multilinha={nota}
+                  onPronto={(v) => { setRenomeando(null); if (v !== null) p.onMudarEtapas?.([e.id], nota ? { texto: v } : { titulo: v.trim() || e.titulo }); }}
+                />
+              ) : null}
+              {!movendo && !ligando ? (
+                <>
+                  {LADOS.map((l) => (
+                    <span
+                      key={l.lado}
+                      className={`absolute ${l.cls} z-10 flex h-6 w-6 cursor-crosshair items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 ${marcadas.includes(e.id) ? "opacity-100" : ""}`}
+                      onPointerDown={(ev) => comecarLigacao(ev, e.id)}
+                      title="Arraste até outra etapa para conectar"
+                      data-alca={l.lado}
+                    >
+                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-[#00A500] shadow-[0_0_0_1px_rgba(0,122,0,.35)]" />
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    className="absolute -right-2.5 -top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#E4E7EA] bg-white text-[#3D4247] opacity-0 shadow-sm transition-opacity hover:bg-[#F1F3F5] group-hover:opacity-100 focus:opacity-100"
+                    onPointerDown={(ev) => ev.stopPropagation()}
+                    onClick={(ev) => { ev.stopPropagation(); setSetaAtiva(null); setMarcadas([e.id]); }}
+                    aria-label={`Personalizar ${e.titulo}`}
+                    title="Personalizar (sem abrir)"
+                    data-personalizar={e.id}
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </>
+              ) : null}
+            </div>
+          );
+        })}
+        {/* Rótulos e valores das setas por cima dos cartões: nunca ficam escondidos atrás de um cartão. */}
+        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} style={{ zIndex: 5 }} aria-hidden="true">
+          {nivel.setas.map((s) => {
+            const g = geometria(s);
+            if (!g) return null;
+            const tom = s.tom || "neutro";
+            const cor = COR_DA_SETA[tom];
+            const ativa = setaAtiva === s.id;
+            const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
+            const largura = texto ? Math.max(40, texto.length * 6.4 + 18) : 0;
+            const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
+            return texto ? (
+              <g key={s.id} transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta={s.id} style={{ pointerEvents: "all", cursor: "pointer" }} onPointerDown={escolher}>
+                <rect width={largura} height={20} rx={10} fill="#fff" stroke={ativa ? "#00A500" : tom === "neutro" ? "#DDE1E5" : cor} strokeWidth={ativa ? 1.5 : 1} />
+                <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill={tom === "neutro" ? "#4A5057" : cor} style={{ fontFamily: "inherit" }}>{texto}</text>
+              </g>
+            ) : null;
+          })}
+        </svg>
+      </div>
+
+      {caixaDaSelecao ? (
+        <div className="absolute z-30" style={{ left: caixaDaSelecao.x, top: caixaDaSelecao.y, transform: "translate(-50%, -100%)" }} data-sem-roda="">
+          <BarraDeSelecao
+            etapas={selecionadas}
+            agrupadas={agrupadas}
+            onRenomear={() => setRenomeando(selecionadas[0].id)}
+            onMudar={(patch) => p.onMudarEtapas?.(marcadas, patch)}
+            onDuplicar={() => p.onDuplicar?.(marcadas)}
+            onAgrupar={() => p.onAgrupar?.(marcadas)}
+            onDesagrupar={() => p.onDesagrupar?.(marcadas)}
+            onApagar={() => { p.onApagar?.(marcadas); setMarcadas([]); }}
+            onAbrir={() => { const id = marcadas[0]; setMarcadas([]); onClicar(id); }}
+            onFechar={() => setMarcadas([])}
+          />
+        </div>
+      ) : null}
+
+      {setaSel && geoSel && !emArrasto ? (() => {
+        const t = tela(geoSel.mx, geoSel.my);
+        const x = Math.max(160, Math.min(tam.w - 160, t.x));
+        const acima = t.y > 300;
+        return (
+          <div className="absolute z-30" style={{ left: x, top: acima ? t.y - 18 : t.y + 18, transform: `translate(-50%, ${acima ? "-100%" : "0"})` }} data-sem-roda="">
+            <EditorDeSeta
+              seta={setaSel}
+              de={(porId[setaSel.de] || { titulo: "?" }).titulo}
+              para={(porId[setaSel.para] || { titulo: "?" }).titulo}
+              onMudar={(patch) => p.onMudarSeta?.(setaSel.id, patch)}
+              onApagar={() => { p.onApagarSeta?.(setaSel.id); setSetaAtiva(null); }}
+              onFechar={() => setSetaAtiva(null)}
+            />
+          </div>
+        );
+      })() : null}
+
+      {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}
+
+      <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
+        <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
+          <Maximize className="h-4 w-4" aria-hidden="true" /> Caber na tela
+        </button>
+        <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
+          <Minus className="h-4 w-4" />
+        </button>
+        <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F1F3F5] ${mostrarMini ? "text-[#007A00]" : "text-[#111]"}`} onClick={() => setMiniLigado(!mostrarMini)} aria-pressed={mostrarMini} aria-label={mostrarMini ? "Esconder o mini-mapa" : "Mostrar o mini-mapa"} title="Mini-mapa" data-alternar-minimapa="">
+          <MapIcon className="h-4 w-4" />
+        </button>
+        <span className="w-12 text-center text-[12px] tabular-nums text-[#4A5057]">{Math.round(visao.s * 100)}%</span>
+        <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1.2)} aria-label="Aumentar zoom">
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CampoDeNome({ valor, multilinha, onPronto }: { valor: string; multilinha: boolean; onPronto: (v: string | null) => void }) {
+  const [v, setV] = useState(valor);
+  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  const props = {
+    ref,
+    value: v,
+    onChange: (ev: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => setV(ev.target.value),
+    onPointerDown: (ev: React.PointerEvent) => ev.stopPropagation(),
+    onBlur: () => onPronto(v),
+    onKeyDown: (ev: React.KeyboardEvent) => {
+      ev.stopPropagation();
+      if (ev.key === "Escape") onPronto(null);
+      if (ev.key === "Enter" && (!multilinha || ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); onPronto(v); }
+    },
+    "data-campo-de-nome": "",
+    "aria-label": multilinha ? "Texto da nota" : "Nome da etapa",
+  };
+  return multilinha
+    ? <textarea {...props} className="absolute inset-0 z-20 resize-none rounded-[14px] border-2 border-[#00A500] bg-white p-3 text-[14px] text-[#111] outline-none" />
+    : <input {...props} maxLength={120} className="absolute left-1/2 top-1/2 z-20 h-10 w-[min(260px,100%)] min-w-[200px] -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#00A500] bg-white px-3 text-[15px] font-semibold text-[#111] shadow-lg outline-none" />;
+}
+
+const GRADE_VISUAL = 24;
+
+const soValor = (t: string) => t.replace(/^\s*\+/, "").trim().toLowerCase();
+/** O preço aparece uma vez só: se a seta que chega já traz esse valor, o cartão não repete a etiqueta. */
+function precoJaNaSeta(e: EtapaDoMapa, nivel: NivelDoMapa): boolean {
+  if (!e.preco) return false;
+  return nivel.setas.some((s) => s.para === e.id && ((s.rotulo && soValor(s.rotulo) === soValor(e.preco as string)) || (s.valor && soValor(s.valor) === soValor(e.preco as string))));
+}

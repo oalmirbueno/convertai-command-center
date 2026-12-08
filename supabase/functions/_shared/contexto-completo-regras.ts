@@ -157,6 +157,12 @@ export type PacoteDaMarca = {
    * pela regra da herança). Vai em todo bloco, mesmo com `partes`.
    */
   diretrizes?: DiretrizesDaMarca | null;
+  /**
+   * Leva C (t146u): os links do cadastro do cliente (profiles.services_config.links
+   * + redes da Mesa Instagram), já em texto (links-do-cliente.ts linksParaPrompt).
+   * Vai junto da parte "contexto". Só na marca principal ou sem marcas.
+   */
+  links?: string | null;
   /** Partes que não foram lidas (falha de banco). Vão para o log e para a linha "Usando". */
   avisos: string[];
   lido_em: string;
@@ -414,7 +420,9 @@ export function secaoDoPacote(p: PacoteDaMarca, parte: ParteDoContexto): string 
     }
     case "contexto": {
       const linhas = linhasDoContexto(p.contexto || {});
-      return linhas.length ? `CONTEXTO DA MARCA (negócio, público, oferta, diferenciais e tom)\n${linhas.join("\n")}` : "";
+      const ctx = linhas.length ? `CONTEXTO DA MARCA (negócio, público, oferta, diferenciais e tom)\n${linhas.join("\n")}` : "";
+      const links = p.links && p.links.trim() ? `LINKS E ATIVOS DO CLIENTE (do cadastro; use exatamente estes links, nunca invente um)\n${p.links.trim()}` : "";
+      return [ctx, links].filter(Boolean).join("\n\n");
     }
     case "estrategia": {
       const e = p.estrategia;
@@ -553,6 +561,7 @@ export function itensUsados(p: PacoteDaMarca, partes?: ParteDoContexto[]): ItemU
   } else if (quer("marca")) {
     itens.push({ parte: "marca", rotulo: `marca ${nome} (contexto ainda vazio)` });
   }
+  if (quer("contexto") && p.links && p.links.trim()) itens.push({ parte: "contexto", rotulo: "links do cadastro" });
   // Frente CI: as diretrizes entram em todo bloco; a linha diz quantas.
   if (temDiretrizes(p.diretrizes)) {
     const d = p.diretrizes as DiretrizesDaMarca;
