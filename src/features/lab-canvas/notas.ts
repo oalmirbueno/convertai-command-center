@@ -71,7 +71,7 @@ export function secaoDaNota(e: Pick<EtapaDoMapa, "titulo" | "texto">): ChaveDaSe
   return "outras";
 }
 
-const TIPOS_DE_LANDING = new Set(["landing", "pagina_captura", "home", "vsl", "quiz", "webinar", "aplicacao"]);
+export const TIPOS_DE_LANDING = new Set(["landing", "pagina_captura", "home", "vsl", "quiz", "webinar", "aplicacao"]);
 
 export function secaoDa(e: EtapaDoMapa): ChaveDaSecao {
   if (e.tipo === "nota") return secaoDaNota(e);
