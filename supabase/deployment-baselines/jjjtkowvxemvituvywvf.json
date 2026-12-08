@@ -2551,6 +2551,14 @@
       "local_sha256": "0d32d7ba55b9bc043d37373bda069942c8bb5dc138f7d3179aaf47d5c6a2f8f3",
       "statements_sha256": "ca5d12cc9bd8aa9babace5c95fdaea50884da23fca697af58aa82cb6100f82c7",
       "hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208124643",
+      "name": "approval_waiver_carousel",
+      "path": "supabase/migrations/20261208124643_approval_waiver_carousel.sql",
+      "local_sha256": "194e4d5dc5deeec2dfbf8bc290070872c2d8bafd889555240c046e00eaf116c5",
+      "statements_sha256": "b0f312ec688b87ff9775b982ab5b902612b2c00c00d8b0c5fa9c7219cda90b9d",
+      "hash_mode": "supabase_cli_split"
     }
   ]
 }
