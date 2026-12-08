@@ -2278,6 +2278,17 @@ Deno.test('2.53.0: aceleriq_cancelar_publicacao no catálogo, editorial:write, s
   assertEquals(TOOLS.length, 247);
 });
 
+// ─── INF-26: mapas do canvas sem arquivados por padrão ───
+
+Deno.test('INF-26: aceleriq_lab_canvas_mapas aceita incluir_arquivados (boolean) e a lista filtra status ativo por padrão', async () => {
+  const t = TOOL_MAP.get('aceleriq_lab_canvas_mapas')!;
+  const props = (t.inputSchema as { properties: Record<string, { type?: string }> }).properties;
+  assertEquals(props.incluir_arquivados.type, 'boolean');
+  const codigo = await Deno.readTextFile(new URL('./modulos/lab-canvas.ts', import.meta.url));
+  assert(codigo.includes("if (i.incluir_arquivados !== true) q = q.eq('status', 'ativo');"));
+  assert(codigo.includes('incluir_arquivados: z.boolean().optional()'));
+});
+
 // ─── MCP 2.57.0 (INF-24 v4): canvas do Laboratório ───
 
 Deno.test('2.57.0: canvas do Laboratório no catálogo, leitura só leitura, escrita com aceleriq:write, schema fechado, guia e ponte', async () => {
