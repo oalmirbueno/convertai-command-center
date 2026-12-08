@@ -56,9 +56,9 @@ export default function SeletorDoAtivo({ etapa: e, clienteId, onMudar }: Props) 
   const perdida = !!escolha && !vivo;
 
   return (
-    <div className="rounded-2xl border border-[#E4E7EA] bg-white p-3" data-seletor-do-ativo={tipo.tipo}>
+    <div className="rounded-xl bg-[#F6F7F8] p-3" data-seletor-do-ativo={tipo.tipo}>
       <div className="mb-2 flex items-center justify-between">
-        <span className="flex items-center text-[12px] font-semibold uppercase tracking-[0.06em] text-[#5B6168]"><Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />{titulo}</span>
+        <span className="flex items-center text-[13px] font-semibold text-[#2B2F33]"><Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />{titulo}</span>
         <a href={cadastro} className="text-[12px] font-semibold text-[#007A00] hover:underline" data-cadastrar-na-base="">{opcoes.length ? "Editar na base" : "Cadastrar na base"}</a>
       </div>
       {!clienteId ? (

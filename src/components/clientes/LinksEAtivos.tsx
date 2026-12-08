@@ -30,7 +30,9 @@ import {
 
 type Aberto = { tipo: "produto" | "grupo" | "rede"; id: string } | null;
 
-const linha = "flex min-w-0 items-center rounded-xl border border-border bg-card px-3 py-2";
+// Linha de lista do sistema (sem caixa): mais leve que um cartão por link.
+const linha = "flex min-w-0 items-center rounded-lg px-2 py-2 transition-colors hover:bg-muted/40";
+const editor = "rounded-md bg-muted/60 p-3";
 const hostDe = (l: string | null) => {
   if (!l) return "";
   try { const u = new URL(l); return `${u.hostname.replace(/^www\./, "")}${u.pathname !== "/" ? u.pathname : ""}`; } catch { return l; }
@@ -77,7 +79,7 @@ function Grupo({ icone, titulo, quantos, onAdicionar, children, vazio, dado }: {
           </button>
         ) : null}
       </div>
-      <div className="space-y-1.5">{quantos ? children : <p className={juntar(texto.auxiliar, "rounded-xl border border-dashed border-border px-3 py-2.5")}>{vazio}</p>}</div>
+      <div className="-mx-2 min-w-0 divide-y divide-border/50">{quantos ? children : <p className={juntar(texto.auxiliar, "mx-2 rounded-lg border border-dashed border-border px-3 py-2.5")}>{vazio}</p>}</div>
     </section>
   );
 }
@@ -111,7 +113,7 @@ function EditorDeProduto({ inicial, onSalvar, onCancelar, salvando }: { inicial:
   const eL = problemaDoLink(landing), eC = problemaDoLink(checkout);
   const ok = !!nome.trim() && !eL && !eC;
   return (
-    <div className="rounded-xl border border-ring/40 bg-card p-3" data-editor-de-link="produto">
+    <div className={editor} data-editor-de-link="produto">
       <div className="grid grid-cols-12 gap-2">
         <Campo rotulo="Produto" valor={nome} onValor={setNome} placeholder="Ex.: Mentoria Pulso" largura="col-span-12 sm:col-span-8" />
         <Campo rotulo="Preço (opcional)" valor={preco} onValor={setPreco} placeholder="R$ 497" largura="col-span-12 sm:col-span-4" />
@@ -130,7 +132,7 @@ function EditorDeGrupo({ inicial, onSalvar, onCancelar, salvando }: { inicial: G
   const erro = link.trim() ? problemaDoLink(link) : "Cole o link de convite.";
   const mudarLink = (v: string) => { setLink(v); const u = urlValida(v); if (u && tipo === "comunidade") setTipo(tipoDoGrupoPeloLink(u)); };
   return (
-    <div className="rounded-xl border border-ring/40 bg-card p-3" data-editor-de-link="grupo">
+    <div className={editor} data-editor-de-link="grupo">
       <div className="grid grid-cols-12 gap-2">
         <label className="col-span-12 block min-w-0 sm:col-span-4">
           <span className={texto.rotulo}>Tipo</span>
@@ -152,7 +154,7 @@ function EditorDeRede({ inicial, onSalvar, onCancelar, salvando }: { inicial: Re
   const r = linkDaRede(rede, entrada);
   const erro = entrada.trim() && !r ? "Use @usuario ou o link completo." : null;
   return (
-    <div className="rounded-xl border border-ring/40 bg-card p-3" data-editor-de-link="rede">
+    <div className={editor} data-editor-de-link="rede">
       <div className="grid grid-cols-12 gap-2">
         <label className="col-span-12 block min-w-0 sm:col-span-4">
           <span className={texto.rotulo}>Rede</span>
