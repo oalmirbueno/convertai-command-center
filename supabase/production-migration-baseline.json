@@ -3523,8 +3523,16 @@
       "remote_hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261208134643",
-      "path": "supabase/migrations/20261208134643_alcada_automatica.sql",
+      "version": "20261208144407",
+      "path": "supabase/migrations/20261208144407_crm_admin_vendas_dos_clientes.sql",
+      "local_sha256": "ce01c70154d5d3833e45748e12242cbc4b4a7a96d5a81e8aab79ff7796d0e593",
+      "remote_name": "crm_admin_vendas_dos_clientes",
+      "remote_statements_sha256": "a3ad872a55c54116dcb35da2c3a934cd1c4a1d4cd6c15e21feac559fb475894c",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208154407",
+      "path": "supabase/migrations/20261208154407_alcada_automatica.sql",
       "local_sha256": "84bc33d7e620a7adb0013825326785a30602f5881e05428dd0b5b5387622cea9",
       "remote_name": "alcada_automatica",
       "remote_statements_sha256": "a5d4043f0144bdc821a94804cc65c54b67d44668537a4c768621d3d53db63eaf",

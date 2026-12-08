@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 441;
-const CLI_SPLIT = 436;
+const FORWARD = 442;
+const CLI_SPLIT = 437;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -85,7 +85,8 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261204205025", // Intermediador: continuar a conversa e conteúdo integral
   "20261207144136", // CRM pelo plano: cliente ativo não é pausado, só avisado
   "20261208124643", // Carrossel com dispensa explícita de aprovação
-  "20261208134643", // Alçada automática (#117)
+  "20261208144407", // Admin acompanha as vendas do CRM de cada cliente
+  "20261208154407", // Alçada automática (#117)
 ];
 
 function temporaryRoot() {
