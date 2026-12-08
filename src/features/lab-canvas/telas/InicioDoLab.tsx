@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { textoDoErro } from "@/lib/mesa/api";
 import { ArrowUp, ArrowUpRight, Brush, Building2, Clapperboard, Globe, Images, ListChecks, Palette, Presentation, Rocket, Route, ShoppingBag, Sparkles, Store, TrendingUp, Workflow, type LucideIcon } from "lucide-react";
-import { chaveDosProjetos, listarProjetos } from "@/lib/laboratorio/api";
+import { chaveDosProjetos, chaveDosProjetosArquivados, desarquivarProjeto, ehProjetoDeSistema, listarProjetos, listarProjetosArquivados } from "@/lib/laboratorio/api";
 import { usd } from "@/lib/mesa/api";
 import { useSemRolagemDaPagina } from "@/lib/laboratorio/semRolagemDaPagina";
 import { useCreditosDoLab } from "@/components/laboratorio/CreditosDoLab";
@@ -89,7 +91,22 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
   const alto = useAlturaQueSobra(bloco);
   const [pedido, setPedido] = useState("");
   const [intake, setIntake] = useState<{ pedido: string; modelo: string | null } | null>(null);
+  const [verArquivados, setVerArquivados] = useState(false);
+  const cliente = useQueryClient();
   const projetos = useQuery({ queryKey: chaveDosProjetos, queryFn: listarProjetos, staleTime: 30_000 });
+  const arquivados = useQuery({ queryKey: chaveDosProjetosArquivados, queryFn: listarProjetosArquivados, staleTime: 30_000, enabled: verArquivados });
+  // Arquivados ficam de fora por padrão (e nunca entram os projetos de sistema, como os grupos).
+  const recentes = (projetos.data || []).filter((p) => p.status === "ativo" && !ehProjetoDeSistema(p.nome));
+  const desarquivar = async (id: string) => {
+    try {
+      await desarquivarProjeto(id);
+      toast.success("Projeto desarquivado");
+      void cliente.invalidateQueries({ queryKey: chaveDosProjetos });
+      void cliente.invalidateQueries({ queryKey: chaveDosProjetosArquivados });
+    } catch (e) {
+      toast.error("Não deu para desarquivar", { description: textoDoErro(e) });
+    }
+  };
   const creditos = useCreditosDoLab();
 
   return (
@@ -133,9 +150,26 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
           <p className="text-[26px] font-semibold tabular-nums text-[#00A500]">{creditos.data && creditos.data.disponivel ? usd(creditos.data.saldo_usd) : "—"}</p>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 items-center gap-3 rounded-[22px] border border-[#E9ECEF] px-4 py-2 min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:gap-2 min-[1400px]:py-3">
-          <p className="shrink-0 text-[15px] font-semibold">Projetos recentes</p>
-          <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto min-[1400px]:max-h-[112px] min-[1400px]:flex-col min-[1400px]:gap-1.5 min-[1400px]:overflow-y-auto min-[1400px]:overflow-x-hidden">
-            {(projetos.data || []).slice(0, 8).map((p) => (
+          <div className="flex shrink-0 items-center justify-between gap-2">
+            <p className="text-[15px] font-semibold">{verArquivados ? "Arquivados" : "Projetos recentes"}</p>
+            <button type="button" aria-pressed={verArquivados} onClick={() => setVerArquivados((v) => !v)} className={`inline-flex h-7 items-center rounded-full border px-3 text-[12px] font-medium ${verArquivados ? "border-[#111] bg-[#111] text-white" : "border-[#E4E7EA] bg-white text-[#3D4247] hover:border-[#111]"}`} data-filtro-arquivados="">
+              Arquivados
+            </button>
+          </div>
+          <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto min-[1400px]:max-h-[112px] min-[1400px]:flex-col min-[1400px]:gap-1.5 min-[1400px]:overflow-y-auto min-[1400px]:overflow-x-hidden" data-lista-de-recentes={verArquivados ? "arquivados" : "ativos"}>
+            {verArquivados
+              ? (arquivados.data || []).map((p) => (
+                <li key={p.id} className="min-w-0 max-w-[280px] shrink-0 min-[1400px]:max-w-none">
+                  <div className="flex w-full items-center gap-2.5 rounded-[16px] bg-[#F6F7F8] px-3 py-1.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-medium text-[#6B7178]">{p.nome}</span>
+                      <span className="block truncate text-[12px] text-[#8A9097]">{p.cliente_nome || "Livre"} · arquivado</span>
+                    </span>
+                    <button type="button" onClick={() => void desarquivar(p.id)} className="shrink-0 rounded-full border border-[#E4E7EA] bg-white px-3 py-1 text-[12px] font-medium hover:border-[#111]" data-desarquivar={p.id}>Desarquivar</button>
+                  </div>
+                </li>
+              ))
+              : recentes.slice(0, 8).map((p) => (
               <li key={p.id} className="min-w-0 max-w-[280px] shrink-0 min-[1400px]:max-w-none">
                 <button type="button" onClick={() => onAbrirProjeto(p.id)} className="flex w-full items-center gap-2.5 rounded-2xl bg-[#F6F7F8] px-3 py-1.5 text-left hover:bg-[#EEF0F2]">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white"><Workflow className="h-[18px] w-[18px] text-[#007A00]" aria-hidden="true" /></span>
@@ -146,7 +180,8 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
                 </button>
               </li>
             ))}
-            {projetos.data && !projetos.data.length ? <li className="text-[14px] text-[#9AA0A6]">Nenhum projeto ainda.</li> : null}
+            {verArquivados && arquivados.data && !arquivados.data.length ? <li className="text-[14px] text-[#9AA0A6]">Nenhum projeto arquivado.</li> : null}
+            {!verArquivados && projetos.data && !recentes.length ? <li className="text-[14px] text-[#9AA0A6]">Nenhum projeto ainda.</li> : null}
           </ul>
         </div>
       </aside>

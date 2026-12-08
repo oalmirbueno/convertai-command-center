@@ -148,11 +148,11 @@ beforeEach(() => {
 });
 
 describe("Laboratório: página e abas", () => {
-  it("tem as cinco abas em ícone e cada uma abre a sua área", async () => {
+  it("tem as seis abas em ícone e cada uma abre a sua área", async () => {
     montarPagina();
     const nav = screen.getByRole("navigation", { name: "Abas do Laboratório" });
     const abas = Array.prototype.slice.call(nav.querySelectorAll("button[data-etapa]")) as HTMLButtonElement[];
-    expect(abas.map((b) => b.getAttribute("data-etapa"))).toEqual(["inicio", "projetos", "estudio", "logos", "arquivos"]);
+    expect(abas.map((b) => b.getAttribute("data-etapa"))).toEqual(["inicio", "projetos", "funis", "estudio", "logos", "arquivos"]);
     expect(await screen.findByLabelText("Pedido para o Laboratório")).toBeInTheDocument();
 
     fireEvent.click(nav.querySelector('[data-etapa="logos"]') as HTMLElement);

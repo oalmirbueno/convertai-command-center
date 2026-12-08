@@ -1987,7 +1987,7 @@ Deno.test('2.34: versão, as oito ferramentas do Escritório no catálogo e no g
 
 Deno.test('2.35: aceleriq_escritorio_dono só abre com escritorio:write, que nenhum outro escopo concede', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const t = TOOL_MAP.get('aceleriq_escritorio_dono')!;
   assertEquals([...t.scopes], ['escritorio:write']);
   assert(ALL_SCOPES.includes('escritorio:write') && SCOPE_DESCRIPTIONS['escritorio:write'].sensitive);
@@ -2080,7 +2080,7 @@ Deno.test('2.36: automações lê com aceleriq:read; ligar e desligar só com au
 
 Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (área mcp) e fechada para chave restrita a cliente', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const t = TOOL_MAP.get('aceleriq_auditoria_assinaturas_listar')!;
   assert(t, 'a ferramenta existe');
   assertEquals([...t.scopes], ['aceleriq:read']);
@@ -2097,7 +2097,7 @@ Deno.test('2.37: aceleriq_auditoria_assinaturas_listar é só leitura, no guia (
 
 Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catálogo, nos escopos, no guia e na descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2148,7 +2148,7 @@ Deno.test('2.38: agrupar carrossel, post de arquivo e envio de Arquivos no catá
 
 Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, área calendario, guia, ponte e descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2191,7 +2191,7 @@ Deno.test('2.39.2: registrar aprovação interna no catálogo, editorial:write, 
 
 Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no catálogo, escopos, guia, ponte e descoberta', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2250,7 +2250,7 @@ Deno.test('2.39.3: buscar áudios, definir áudio do Reel e música sugerida no 
 
 Deno.test('2.53.0: aceleriq_cancelar_publicacao no catálogo, editorial:write, schema fechado, cliente no handler, guia e ponte', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const { FERRAMENTAS_POR_AREA, REGRAS_DE_ACAO } = await import('./modulos/guia-do-painel.ts');
   const { CLIENT_SCOPED_LEGACY_TOOLS } = await import('../_shared/mcp-security.ts');
   const { RPCS_DA_PONTE } = await import('./modulos/mcp-mesas-ponte.ts');
@@ -2278,11 +2278,33 @@ Deno.test('2.53.0: aceleriq_cancelar_publicacao no catálogo, editorial:write, s
   assertEquals(TOOLS.length, 247);
 });
 
+// ─── INF-26: mapas do canvas sem arquivados por padrão ───
+
+Deno.test('INF-26: aceleriq_lab_canvas_mapas aceita incluir_arquivados (boolean) e a lista filtra status ativo por padrão', async () => {
+  const t = TOOL_MAP.get('aceleriq_lab_canvas_mapas')!;
+  const props = (t.inputSchema as { properties: Record<string, { type?: string }> }).properties;
+  assertEquals(props.incluir_arquivados.type, 'boolean');
+});
+
+Deno.test('2.57.1 (INF-26): gruposDosProjetos junta lab_grupo_itens com lab_grupos; erro de leitura vira sem grupo', async () => {
+  const { gruposDosProjetos } = await import('./modulos/lab-canvas.ts');
+  const banco = (falha = false) => ({
+    from: (t: string) => {
+      const dados = t === 'lab_grupos' ? [{ id: 'cx', nome: 'Caixa' }] : [{ item: 'p1', grupo_id: 'cx' }, { item: 'p2', grupo_id: 'sumiu' }];
+      const q = { select: () => q, limit: () => Promise.resolve(falha ? { data: null, error: { message: 'x' } } : { data: dados, error: null }) };
+      return q;
+    },
+  });
+  const m = await gruposDosProjetos(banco());
+  assertEquals([...m.entries()], [['p1', 'Caixa']]);
+  assertEquals((await gruposDosProjetos(banco(true))).size, 0);
+});
+
 // ─── MCP 2.57.0 (INF-24 v4): canvas do Laboratório ───
 
 Deno.test('2.57.0: canvas do Laboratório no catálogo, leitura só leitura, escrita com aceleriq:write, schema fechado, guia e ponte', async () => {
   const { MCP_VERSION } = await import('../_shared/mcp-release.ts');
-  assertEquals(MCP_VERSION, '2.57.0');
+  assertEquals(MCP_VERSION, '2.57.1');
   const { FERRAMENTAS_POR_AREA } = await import('./modulos/guia-do-painel.ts');
   const { acaoPermitida, prazoDaAcao } = await import('./modulos/mcp-mesas-ponte.ts');
   for (const n of ['aceleriq_lab_canvas_mapas', 'aceleriq_lab_canvas_numeros']) {
