@@ -4,6 +4,7 @@ import { ETAPAS } from "../catalogo";
 import { tamanhoDa } from "../layout";
 import { miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
 import { useCaptura, usePertoDaTela } from "../ganchos-de-captura";
+import ImagemNitida from "./ImagemNitida";
 import type { EtapaDoMapa } from "../tipos";
 
 /**
@@ -96,7 +97,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
 
   const areaDaMiniatura = (altura?: string) => {
     if (mini.tipo === "pagina") return <FotoDaPagina url={mini.url} sugerida={mini.sugerida} />;
-    if (mini.tipo === "criativo") return <img src={mini.imagem} alt="" className="h-full w-full object-cover" loading="lazy" draggable={false} referrerPolicy="no-referrer" data-miniatura="criativo" />;
+    if (mini.tipo === "criativo") return <ImagemNitida src={mini.imagem} lado={t.w} fundo={def.fundo} dados={{ "data-miniatura": "criativo" }} />;
     if (mini.tipo === "whatsapp") return <MiniConversa destino={mini.destino} texto={mini.texto} />;
     void altura;
     return <Vazia acao={mini.acao} cor={def.cor} fundo={def.fundo} Icone={Icone} />;
@@ -107,7 +108,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     return (
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="canal">
         <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-[3px] border-white" style={{ background: def.fundo, boxShadow: anel }}>
-          {temImagem ? <img src={(mini as { imagem: string }).imagem} alt="" className="h-full w-full object-cover" loading="lazy" draggable={false} referrerPolicy="no-referrer" data-miniatura="criativo" /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
+          {temImagem ? <ImagemNitida src={(mini as { imagem: string }).imagem} lado={t.w} fundo={def.fundo} redonda dados={{ "data-miniatura": "criativo" }} /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
         </div>
         {temImagem ? (
           <span className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white shadow-sm" style={{ background: def.fundo }}>
@@ -158,7 +159,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
       <Preco e={e} />
       <div className="flex h-full items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4" style={{ boxShadow: anel }}>
         {e.imagem ? (
-          <img src={e.imagem} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+          <span className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl"><ImagemNitida src={e.imagem} lado={56} fundo={def.fundo} /></span>
         ) : (
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: def.fundo }}>
             <Icone className="h-7 w-7" style={{ color: def.cor }} aria-hidden="true" />

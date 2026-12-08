@@ -46,8 +46,17 @@ export async function lerCampanhas(alvo: AlvoDasFontes): Promise<CampanhaLida[]>
   return lista(data).map((c) => ({ id: String(c.id), campaignId: String(c.campaign_id), nome: str(c.name) || `Campanha ${c.campaign_id}`, estado: str(c.effective_status) || str(c.status), objetivo: str(c.objective) }));
 }
 
+/**
+ * A maior imagem que o criativo tem (t145u: miniaturas borradas). O thumbnail_url da Meta vem com
+ * 64 px; a imagem cheia está em creative.image_url, no link_data.picture ou no video_data.image_url
+ * (mesma ordem de extrairCopyDoRaw, mesa-ads/calculos.ts). O thumbnail fica por último.
+ */
+export function imagemGrande(a: Record<string, unknown>): string | null {
+  return str(a.image_url) || str(a.img_criativo) || str(a.img_link) || str(a.img_video) || str(a.thumbnail_url);
+}
+
 export async function lerCriativos(alvo: AlvoDasFontes, campanhaId?: string | null): Promise<CriativoLido[]> {
-  let q = filtrar(db.from("ads_creatives").select("ad_id, ad_name, adset_name, campaign_id, thumbnail_url, image_url, video_id, effective_status, titulo"), alvo);
+  let q = filtrar(db.from("ads_creatives").select("ad_id, ad_name, adset_name, campaign_id, thumbnail_url, image_url, video_id, effective_status, titulo, img_criativo:raw->creative->>image_url, img_link:raw->creative->object_story_spec->link_data->>picture, img_video:raw->creative->object_story_spec->video_data->>image_url"), alvo);
   if (!q) return [];
   if (campanhaId) q = q.eq("campaign_id", campanhaId);
   const { data, error } = await q.order("updated_at", { ascending: false }).limit(60);
@@ -57,7 +66,7 @@ export async function lerCriativos(alvo: AlvoDasFontes, campanhaId?: string | nu
     nome: str(a.ad_name) || str(a.titulo) || `Anúncio ${a.ad_id}`,
     conjunto: str(a.adset_name),
     campanhaId: str(a.campaign_id),
-    miniatura: str(a.thumbnail_url) || str(a.image_url),
+    miniatura: imagemGrande(a),
     video: !!a.video_id,
     estado: str(a.effective_status),
   }));
