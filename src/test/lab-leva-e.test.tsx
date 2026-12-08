@@ -46,3 +46,11 @@ describe("leva E: miniatura e logo", () => {
     expect(monograma("GATUM Café")).toMatch(/^[A-Z]{1,2}$/);
   });
 });
+
+describe("leva E: logo do Já Limpo (aprovada 08/12 18h02)", () => {
+  it("o produto ja-limpo usa o símbolo próprio", () => {
+    const l = logoDoMapa({ tipo: "aceleriq", produtoId: "ja-limpo", nome: "Já Limpo" } as never, "Rascunho · Já Limpo");
+    expect(l.tipo).toBe("produto");
+    expect(l.src).toMatch(/ja-limpo/);
+  });
+});
