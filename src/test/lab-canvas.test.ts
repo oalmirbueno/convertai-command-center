@@ -3,7 +3,6 @@ import { ETAPAS } from "@/features/lab-canvas/catalogo";
 import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "@/features/lab-canvas/dono";
 import { escalaParaCaber, limitesDo, celulaLivre, centroDa, encaixar, posicaoDa, caixaDoNivel, GRADE } from "@/features/lab-canvas/layout";
 import { normalizarLink, aceitaQuadro, capturaDaPagina } from "@/features/lab-canvas/telas/PreviaDoSite";
-import { ehCanvasDeMapa, canvasDoMapa, mapaDoCanvas } from "@/features/lab-canvas/persistencia";
 import { canvasDoMapa, ehCanvasDeMapa, mapaDoCanvas, nivelNoCaminho, trocarNivel } from "@/features/lab-canvas/persistencia";
 import { MODELOS, aplicarCanais, modeloPorId } from "@/features/lab-canvas/templates";
 import { normalizarCanvas } from "@/lib/laboratorio/nos";

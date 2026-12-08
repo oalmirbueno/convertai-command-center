@@ -45,4 +45,3 @@ export function miniaturaDa(e: EtapaDoMapa, dados: DadosDasMiniaturas): Miniatur
   }
   return { tipo: "vazia", acao: null };
 }
-
