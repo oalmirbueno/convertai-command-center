@@ -543,7 +543,7 @@ describe("Lista de projetos: busca, filtro e ações", () => {
     expect(cartao.querySelector("[data-miniatura]")).not.toBeNull();
     expect(cartao.textContent).toContain("Café especial");
     expect(cartao.textContent).toContain("Acerbi");
-    expect(cartao.textContent).toContain("7 nó(s)");
+    expect(cartao.textContent).toContain("7 nós");
 
     fireEvent.change(screen.getByLabelText("Buscar projetos"), { target: { value: "funil" } });
     await waitFor(() => expect(ids()).toEqual(["p2"]));

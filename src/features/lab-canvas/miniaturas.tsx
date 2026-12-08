@@ -33,6 +33,9 @@ export function miniaturaDa(e: EtapaDoMapa, dados: DadosDasMiniaturas): Miniatur
   if (WHATS.has(e.tipo)) return { tipo: "whatsapp", destino: (e.escolhas && e.escolhas.whatsapp) || null, texto: (e.escolhas && e.escolhas.chat) || null };
   if (e.imagem) return { tipo: "criativo", imagem: e.imagem };
   if (CANAIS_DE_CRIATIVO.has(e.tipo)) {
+    // INF-27: anúncio com link (prévia do anúncio, biblioteca, página de destino) abre ao vivo.
+    const doAnuncio = normalizarLink(e.url);
+    if (doAnuncio) return { tipo: "pagina", url: doAnuncio, sugerida: false };
     return dados.criativos[0] ? { tipo: "criativo", imagem: dados.criativos[0] } : { tipo: "vazia", acao: "Escolher criativo" };
   }
   const proprio = normalizarLink(e.url);

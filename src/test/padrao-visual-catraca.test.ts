@@ -65,7 +65,7 @@ type Metrica =
  * O que cada número conta está em `medir` abaixo e em src/components/sistema/regras.ts.
  */
 const TETO: Record<Metrica, number> = {
-  fonteForaDaEscala: 135, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 51
+  fonteForaDaEscala: 132, // 08/12 (Laboratório canvas INF-24, pedido do dono: visual do canvas aprovado nas prints v4–v6, publicação autorizada em t148u); antes 51
   fonteComNomeDoTailwind: 33, // 18/10 (onda visual): text-xs/sm/lg viraram px da escala; sobra só o Dashboard
   translucidoEmBloco: 6, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 5
   rolagemPresaNoCelular: 8, // 13/11 (produto CRM, rodada 2, pedido do dono: painel em cartoes, menu lateral e numeros grandes); antes 6

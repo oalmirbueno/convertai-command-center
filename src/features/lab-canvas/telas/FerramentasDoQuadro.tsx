@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Group, Maximize2, Minimize2, Palette, Pencil, Shapes, Trash2, Ungroup, X } from "lucide-react";
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, Copy, Group, LayoutPanelLeft, Maximize2, Minimize2, Palette, Pencil, Shapes, Trash2, Ungroup, X } from "lucide-react";
+import type { ModoDeAlinhar } from "../notas";
 import { COR_DA_SETA, CORES_LIVRES, ICONES_LIVRES, ETAPAS } from "../catalogo";
 import { caixaDoNivel, posicaoDa } from "../layout";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa, TamanhoDaEtapa, TomDaSeta } from "../tipos";
@@ -20,14 +21,27 @@ interface PropsBarra {
   onMudar: (patch: Partial<EtapaDoMapa>) => void;
   onDuplicar: () => void;
   onAgrupar: () => void;
+  /** INF-27: alinhar e distribuir (2 ou mais; distribuir pede 3). */
+  onAlinhar?: (modo: ModoDeAlinhar) => void;
   onDesagrupar: () => void;
   onApagar: () => void;
   onAbrir: () => void;
   onFechar: () => void;
 }
 
-export function BarraDeSelecao({ etapas, agrupadas, onRenomear, onMudar, onDuplicar, onAgrupar, onDesagrupar, onApagar, onAbrir, onFechar }: PropsBarra) {
-  const [aberto, setAberto] = useState<null | "cor" | "icone">(null);
+const ALINHAR: { modo: ModoDeAlinhar; nome: string; Icone: typeof Copy; minimo: number }[] = [
+  { modo: "esquerda", nome: "Alinhar à esquerda", Icone: AlignStartVertical, minimo: 2 },
+  { modo: "centro", nome: "Centralizar na horizontal", Icone: AlignCenterVertical, minimo: 2 },
+  { modo: "direita", nome: "Alinhar à direita", Icone: AlignEndVertical, minimo: 2 },
+  { modo: "topo", nome: "Alinhar em cima", Icone: AlignStartHorizontal, minimo: 2 },
+  { modo: "meio", nome: "Centralizar na vertical", Icone: AlignCenterHorizontal, minimo: 2 },
+  { modo: "base", nome: "Alinhar embaixo", Icone: AlignEndHorizontal, minimo: 2 },
+  { modo: "distribuir_h", nome: "Distribuir na horizontal", Icone: AlignHorizontalSpaceAround, minimo: 3 },
+  { modo: "distribuir_v", nome: "Distribuir na vertical", Icone: AlignVerticalSpaceAround, minimo: 3 },
+];
+
+export function BarraDeSelecao({ etapas, agrupadas, onRenomear, onMudar, onDuplicar, onAgrupar, onAlinhar, onDesagrupar, onApagar, onAbrir, onFechar }: PropsBarra) {
+  const [aberto, setAberto] = useState<null | "cor" | "icone" | "alinhar">(null);
   const uma = etapas.length === 1 ? etapas[0] : null;
   const tamanho: TamanhoDaEtapa = (uma && uma.tamanho) || "normal";
   const proximo: Record<TamanhoDaEtapa, TamanhoDaEtapa> = { compacto: "normal", normal: "grande", grande: "compacto" };
@@ -37,10 +51,11 @@ export function BarraDeSelecao({ etapas, agrupadas, onRenomear, onMudar, onDupli
       {uma ? <button type="button" className={BOTAO} onClick={onRenomear} title="Renomear (F2)" data-renomear=""><Pencil className="h-4 w-4" aria-hidden="true" />Renomear</button> : null}
       <button type="button" className={BOTAO} onClick={() => setAberto(aberto === "cor" ? null : "cor")} aria-expanded={aberto === "cor"} data-escolher-cor=""><Palette className="h-4 w-4" aria-hidden="true" />Cor</button>
       <button type="button" className={BOTAO} onClick={() => setAberto(aberto === "icone" ? null : "icone")} aria-expanded={aberto === "icone"} data-escolher-icone=""><Shapes className="h-4 w-4" aria-hidden="true" />Ícone</button>
-      <button type="button" className={BOTAO} onClick={() => onMudar({ tamanho: proximo[tamanho] })} title="Tamanho: compacto, normal, grande" data-mudar-tamanho={tamanho}>
+      <button type="button" className={BOTAO} onClick={() => onMudar({ tamanho: proximo[tamanho], largura: undefined, altura: undefined })} title="Tamanho: compacto, normal, grande" data-mudar-tamanho={tamanho}>
         {tamanho === "grande" ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
         {tamanho === "compacto" ? "Compacto" : tamanho === "grande" ? "Grande" : "Normal"}
       </button>
+      {onAlinhar && etapas.length >= 2 ? <button type="button" className={BOTAO} onClick={() => setAberto(aberto === "alinhar" ? null : "alinhar")} aria-expanded={aberto === "alinhar"} title="Alinhar e distribuir" data-abrir-alinhar=""><LayoutPanelLeft className="h-4 w-4" aria-hidden="true" />Alinhar</button> : null}
       <button type="button" className={BOTAO} onClick={onDuplicar} title="Duplicar (Ctrl+D)" data-duplicar=""><Copy className="h-4 w-4" aria-hidden="true" /></button>
       {agrupadas
         ? <button type="button" className={BOTAO} onClick={onDesagrupar} title="Desagrupar" data-desagrupar=""><Ungroup className="h-4 w-4" aria-hidden="true" /></button>
@@ -53,6 +68,15 @@ export function BarraDeSelecao({ etapas, agrupadas, onRenomear, onMudar, onDupli
           <button type="button" onClick={() => { onMudar({ cor: null }); setAberto(null); }} className="h-8 rounded-full border border-[#D9DDE1] bg-white px-2.5 text-[12px] text-[#3D4247]">Padrão</button>
           {CORES_LIVRES.map((c) => (
             <button key={c.cor} type="button" title={c.nome} aria-label={c.nome} onClick={() => { onMudar({ cor: c.cor }); setAberto(null); }} className="h-8 w-8 rounded-full border-2 border-white shadow-sm" style={{ background: `linear-gradient(135deg, ${c.fundo} 50%, ${c.cor} 50%)` }} />
+          ))}
+        </div>
+      ) : null}
+      {aberto === "alinhar" && onAlinhar ? (
+        <div className={`absolute left-1/2 top-full mt-2 flex -translate-x-1/2 gap-1 rounded-xl p-1.5 ${FIRME}`} data-paleta-de-alinhar="">
+          {ALINHAR.map(({ modo, nome, Icone, minimo }) => (
+            <button key={modo} type="button" disabled={etapas.length < minimo} onClick={() => { onAlinhar(modo); setAberto(null); }} className="flex h-9 w-9 items-center justify-center rounded-xl text-[#111] hover:bg-[#EEF0F2] disabled:opacity-30" aria-label={nome} title={etapas.length < minimo ? `${nome} (selecione 3 ou mais)` : nome} data-alinhar={modo}>
+              <Icone className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
           ))}
         </div>
       ) : null}
