@@ -56,7 +56,7 @@ export async function conferirClienteDoPainel(clientId: unknown, ctx: AuthContex
   return clientId;
 }
 
-function exigirCasaInteira(ctx: AuthContext) {
+export function exigirCasaInteira(ctx: AuthContext) {
   if (!ctx.dataScope?.unrestricted) {
     throw new ErroDaFerramenta('fora_do_escopo', 'Esta leitura é da casa inteira e só abre para credencial sem restrição de cliente.', 'Use as leituras por cliente (aceleriq_panorama_do_cliente).');
   }

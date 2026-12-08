@@ -45,6 +45,10 @@ export const ACOES_DA_PONTE = {
   ],
   'mesa-ads': ['briefing_salvar', 'oferta_salvar', 'oferta_do_contexto', 'plano_gerar', 'criativos_produzir', 'pacote_enviar', 'criativos_da_campanha_mesa'],
   'estudio-arte': ['entregar', 'enfileirar'],
+  // MCP 2.57.0 (08/12/2026, INF-24 v4): canvas do Laboratório. Ler e salvar o mapa (a função confere acesso e
+  // versão, como na tela) e a copy pela IA (preencher-ia: estimar sem IA; preencher na carteira de IA do cliente).
+  laboratorio: ['projeto_ler', 'projeto_salvar'],
+  'preencher-ia': ['estimar', 'preencher'],
 } as const;
 
 export type FuncaoDaMesa = keyof typeof ACOES_DA_PONTE;
@@ -63,6 +67,7 @@ export const ACOES_LONGAS_DA_PONTE: ReadonlySet<string> = new Set([
   'agente-calendario:campanha_mercado',
   'agente-calendario:campanha_roteiro_video',
   'agente-calendario:campanha_trilha',
+  'preencher-ia:preencher',
 ]);
 
 /** RPCs do banco que a ponte pode chamar como a pessoa. */
