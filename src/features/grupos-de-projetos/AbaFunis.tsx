@@ -43,8 +43,8 @@ export default function AbaFunis({ clientes, onAbrir }: { clientes: ClienteDoLab
           oferecerSeed
           onAbrirProjeto={onAbrir}
           vazio={
-            <p className="flex items-center gap-2 rounded-2xl border border-dashed border-[#D5D9DD] bg-white px-5 py-6 text-[15px] text-[#6B7178]" data-funis-vazio="">
-              <Route className="h-5 w-5" aria-hidden="true" /> Nenhum funil montado ainda. Crie os grupos e use “Montar funil do seed”, ou peça um funil na Início.
+            <p className="flex items-center gap-2 rounded-[16px] border border-dashed border-[#D5D9DD] bg-white px-5 py-6 text-[15px] text-[#6B7178]" data-funis-vazio="">
+              <Route className="h-5 w-5" aria-hidden="true" /> Nenhum funil ainda. Use “Montar funil do seed” num grupo ou peça um na Início.
             </p>
           }
           renderItem={({ p }, { itensDeMover }) => (

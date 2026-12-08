@@ -85,7 +85,7 @@ export interface ItemDoSeed extends ProdutoDoSeed {
 export function JanelaDoSeed({ grupo, sugeridos, outros, onMontar, onAbrir, onFechar }: { grupo: GrupoDeProjetos | null; sugeridos: ItemDoSeed[]; outros: ItemDoSeed[]; onMontar: (produto: ProdutoDoSeed, grupo: GrupoDeProjetos) => Promise<void>; onAbrir: (projetoId: string) => void; onFechar: () => void }) {
   const [montando, setMontando] = useState<string | null>(null);
   const linha = (p: ItemDoSeed) => (
-    <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-[#E9ECEF] bg-white px-4 py-2.5" data-produto-do-seed={p.id}>
+    <li key={p.id} className="flex items-center gap-3 rounded-[16px] border border-[#E9ECEF] bg-white px-4 py-2.5" data-produto-do-seed={p.id}>
       <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-[#111]">{p.nome}</span>
       {p.projetoId ? (
         <button type="button" className={juntar(botao.secundario, "h-9")} onClick={() => onAbrir(p.projetoId!)} data-abrir-rascunho={p.id}>Abrir rascunho</button>
@@ -108,12 +108,11 @@ export function JanelaDoSeed({ grupo, sugeridos, outros, onMontar, onAbrir, onFe
     </li>
   );
   return (
-    <JanelaCentral aberta={!!grupo} onFechar={onFechar} titulo={grupo ? `Montar funil a partir do seed · ${grupo.nome}` : "Montar funil"} largura="lg" data-janela-do-seed="">
+    <JanelaCentral aberta={!!grupo} onFechar={onFechar} titulo={grupo ? `Montar funil a partir do seed · ${grupo.nome}` : "Montar funil"} descricao="Um mapa rascunho por clique, neste grupo." ajuda="Cria um mapa rascunho do produto, neste grupo, com a oferta e o preço do seed de ofertas como estão. Um por vez; nada é criado sem o seu clique." largura="lg" data-janela-do-seed="">
       <div className="space-y-4">
-        <p className={texto.auxiliar}>Cria um mapa rascunho do produto, neste grupo, com a oferta e o preço do seed de ofertas como estão. Um por vez; nada é criado sem o seu clique.</p>
         {sugeridos.length ? <ul className="space-y-2" data-seed-sugeridos="">{sugeridos.map(linha)}</ul> : <p className={texto.auxiliar} data-seed-vazio="">Nenhum produto do seed está previsto para este grupo.</p>}
         {outros.length ? (
-          <details className="rounded-2xl border border-[#E9ECEF] bg-[#FAFAFB] px-4 py-2" data-seed-outros="">
+          <details className="rounded-[16px] border border-[#E9ECEF] bg-[#FAFAFB] px-4 py-2" data-seed-outros="">
             <summary className="cursor-pointer text-[14px] font-medium text-[#3D4247]">Outros produtos do seed ({outros.length})</summary>
             <ul className="mt-2 space-y-2">{outros.map(linha)}</ul>
           </details>

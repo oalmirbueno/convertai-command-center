@@ -152,7 +152,7 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
         <div className="flex min-h-0 min-w-0 flex-1 items-center gap-3 rounded-[22px] border border-[#E9ECEF] px-4 py-2 min-[1400px]:flex-col min-[1400px]:items-stretch min-[1400px]:gap-2 min-[1400px]:py-3">
           <div className="flex shrink-0 items-center justify-between gap-2">
             <p className="text-[15px] font-semibold">{verArquivados ? "Arquivados" : "Projetos recentes"}</p>
-            <button type="button" aria-pressed={verArquivados} onClick={() => setVerArquivados((v) => !v)} className={`inline-flex h-7 items-center rounded-full border px-3 text-[12.5px] font-medium ${verArquivados ? "border-[#111] bg-[#111] text-white" : "border-[#E4E7EA] bg-white text-[#3D4247] hover:border-[#111]"}`} data-filtro-arquivados="">
+            <button type="button" aria-pressed={verArquivados} onClick={() => setVerArquivados((v) => !v)} className={`inline-flex h-7 items-center rounded-full border px-3 text-[12px] font-medium ${verArquivados ? "border-[#111] bg-[#111] text-white" : "border-[#E4E7EA] bg-white text-[#3D4247] hover:border-[#111]"}`} data-filtro-arquivados="">
               Arquivados
             </button>
           </div>
@@ -160,12 +160,12 @@ export default function InicioDoLab({ clientes, onAbrirProjeto, onClassico }: Pr
             {verArquivados
               ? (arquivados.data || []).map((p) => (
                 <li key={p.id} className="min-w-0 max-w-[280px] shrink-0 min-[1400px]:max-w-none">
-                  <div className="flex w-full items-center gap-2.5 rounded-2xl bg-[#F6F7F8] px-3 py-1.5">
+                  <div className="flex w-full items-center gap-2.5 rounded-[16px] bg-[#F6F7F8] px-3 py-1.5">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14.5px] font-medium text-[#6B7178]">{p.nome}</span>
-                      <span className="block truncate text-[12.5px] text-[#8A9097]">{p.cliente_nome || "Livre"} · arquivado</span>
+                      <span className="block truncate text-[15px] font-medium text-[#6B7178]">{p.nome}</span>
+                      <span className="block truncate text-[12px] text-[#8A9097]">{p.cliente_nome || "Livre"} · arquivado</span>
                     </span>
-                    <button type="button" onClick={() => void desarquivar(p.id)} className="shrink-0 rounded-full border border-[#E4E7EA] bg-white px-3 py-1 text-[12.5px] font-medium hover:border-[#111]" data-desarquivar={p.id}>Desarquivar</button>
+                    <button type="button" onClick={() => void desarquivar(p.id)} className="shrink-0 rounded-full border border-[#E4E7EA] bg-white px-3 py-1 text-[12px] font-medium hover:border-[#111]" data-desarquivar={p.id}>Desarquivar</button>
                   </div>
                 </li>
               ))
