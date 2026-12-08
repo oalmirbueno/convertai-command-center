@@ -87,7 +87,7 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261208124643", // Carrossel com dispensa explícita de aprovação
   "20261208144407", // Admin acompanha as vendas do CRM de cada cliente
   "20261208193628", // Grupos do Laboratório e dos Funis (lab_grupos, INF-26)
-  "20261208222408", // INF-28: produto no lead, vínculo fluxo↔produto e funil_metricas
+  "20261208222631", // INF-28: produto no lead, vínculo fluxo↔produto e funil_metricas
 ];
 
 function temporaryRoot() {
