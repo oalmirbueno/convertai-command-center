@@ -7,7 +7,7 @@ import { ETAPAS } from "../catalogo";
 import { modeloSugerido, ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono";
 import { canvasDoMapa } from "../persistencia";
 import { CANAIS_DO_INTAKE, aplicarCanais, modeloPorId } from "../templates";
-import type { DonoDoMapa, MapaDoLab, OfertaDoMapa, TipoDeEtapa } from "../tipos";
+import type { DonoDoMapa, MapaDoLab, OfertaDoMapa, TipoDeEtapa, TipoDoMapa } from "../tipos";
 import { rotuloDoPreco } from "@/features/funis-vendas/data/preco";
 import GaleriaDeModelos from "./GaleriaDeModelos";
 
@@ -23,6 +23,8 @@ interface Props {
   clientes: { id: string; nome: string }[];
   onCancelar: () => void;
   onPronto: (projetoId: string) => void;
+  /** Leva E: em que aba o mapa vai aparecer (dá para trocar aqui e depois, no editor). */
+  tipoInicial?: TipoDoMapa;
 }
 
 type TipoDeDono = "aceleriq" | "cliente" | "livre";
@@ -42,8 +44,9 @@ function Opcao({ letra, ativo, onClick, children, sub }: { letra: string; ativo:
   );
 }
 
-export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCancelar, onPronto }: Props) {
+export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCancelar, onPronto, tipoInicial = "funil" }: Props) {
   const [passo, setPasso] = useState(0);
+  const [tipoDoMapa, setTipoDoMapa] = useState<TipoDoMapa>(tipoInicial);
   const [tipoDono, setTipoDono] = useState<TipoDeDono | null>(null);
   const [produtoId, setProdutoId] = useState<string | null>(null);
   const [clienteId, setClienteId] = useState<string>("");
@@ -102,7 +105,7 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
       const dono: DonoDoMapa = tipoDono === "aceleriq" ? { tipo: "aceleriq", produtoId } : tipoDono === "cliente" ? { tipo: "cliente", clienteId, nome: (clientes.find((c) => c.id === clienteId) || { nome: "Cliente" }).nome } : { tipo: "livre" };
       const raiz = aplicarCanais(m.montar(oferta), canais);
       const nome = `${m.nome}${oferta && oferta.produto ? ` · ${oferta.produto}` : ""}`.slice(0, 110);
-      const mapa: MapaDoLab = { formato: "lab-canvas-v1", modelo: m.id, nome, dono, oferta: oferta || { objetivo: null, produto: null, preco: null, entregas: [] }, respostas: { contexto: contexto.slice(0, 2000) }, raiz };
+      const mapa: MapaDoLab = { formato: "lab-canvas-v1", tipo: tipoDoMapa, modelo: m.id, nome, dono, oferta: oferta || { objetivo: null, produto: null, preco: null, entregas: [] }, respostas: { contexto: contexto.slice(0, 2000) }, raiz };
       const p = await criarProjeto({ nome, client_id: dono.tipo === "cliente" ? dono.clienteId : null, contexto: contexto.slice(0, 8000), canvas: canvasDoMapa(mapa) });
       onPronto(p.id);
     } catch (e) {
@@ -119,7 +122,16 @@ export default function IntakeTypeform({ pedido, modeloInicial, clientes, onCanc
         <div className="h-1 bg-[#00A500] transition-all" style={{ width: `${((passo + 1) / PASSOS) * 100}%` }} />
       </div>
       <div className="flex items-center justify-between px-4 py-3 sm:px-8">
-        <span className="text-[13px] font-medium text-[#6B7178]">Laboratório · {passo + 1} de {PASSOS}</span>
+        <span className="flex items-center gap-3">
+          <span className="text-[13px] font-medium text-[#6B7178]">Laboratório · {passo + 1} de {PASSOS}</span>
+          <span className="inline-flex rounded-full border border-[#E4E7EA] bg-white p-0.5" role="group" aria-label="Tipo do mapa" data-tipo-do-mapa-intake={tipoDoMapa}>
+            {(["funil", "projeto"] as TipoDoMapa[]).map((t) => (
+              <button key={t} type="button" aria-pressed={tipoDoMapa === t} onClick={() => setTipoDoMapa(t)} className={`h-8 rounded-full px-3 text-[13px] font-medium ${tipoDoMapa === t ? "bg-[#111] text-white" : "text-[#5B6168] hover:bg-[#F1F3F5]"}`} data-escolher-tipo={t}>
+                {t === "funil" ? "Funil" : "Projeto"}
+              </button>
+            ))}
+          </span>
+        </span>
         <button type="button" onClick={onCancelar} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label="Fechar">
           <X className="h-5 w-5" />
         </button>

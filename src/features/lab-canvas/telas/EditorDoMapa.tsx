@@ -301,6 +301,13 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
             </span>
           ))}
         </nav>
+        <span className="inline-flex rounded-full border border-[#E4E7EA] p-0.5" role="group" aria-label="Tipo do mapa (em que aba aparece)" data-tipo-do-mapa={mapa.tipo === "projeto" ? "projeto" : "funil"}>
+          {(["funil", "projeto"] as const).map((t) => (
+            <button key={t} type="button" aria-pressed={(mapa.tipo === "projeto" ? "projeto" : "funil") === t} onClick={() => mudarMapa((m) => ({ ...m, tipo: t }))} className={`h-8 rounded-full px-3 text-[13px] font-medium ${(mapa.tipo === "projeto" ? "projeto" : "funil") === t ? "bg-[#111] text-white" : "text-[#5B6168] hover:bg-[#F1F3F5]"}`} data-trocar-tipo={t}>
+              {t === "funil" ? "Funil" : "Projeto"}
+            </button>
+          ))}
+        </span>
         <label className="flex items-center gap-2 rounded-full border border-[#E4E7EA] py-1 pl-3 pr-1 text-[12.5px] text-[#6B7178]" title="Dono do produto: com a Aceleriq, o canvas se preenche com objetivo, produto, preço e entregas">
           Dono
           <select value={valorDoDono} onChange={(e) => mudarDono(e.target.value)} className="max-w-[220px] rounded-full bg-[#F6F7F8] px-2 py-1.5 text-[13px] font-medium text-[#111] outline-none" aria-label="Dono do produto" data-dono="">

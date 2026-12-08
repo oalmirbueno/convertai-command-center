@@ -4,6 +4,9 @@ import type { ProjetoDoLab } from "@/lib/laboratorio/api";
 import { TIPOS_DE_NO, type CanvasDoLab } from "@/lib/laboratorio/nos";
 import { nomeDoCliente, type ClienteDoLab } from "./Seletores";
 import { pastelDe, tom } from "./visual";
+import { MiniaturaDoMapa } from "@/features/lab-canvas/MiniaturaDoMapa";
+import { LogoDoMapa, logoDoMapa } from "@/features/lab-canvas/LogoDoMapa";
+import type { DonoDoMapa, NivelDoMapa } from "@/features/lab-canvas/tipos";
 
 /** Cor das miniaturas sem o canvas (a lista só traz a contagem de nós): a cor da marca. */
 const COR_SEM_CANVAS = "hsl(var(--primary))";
@@ -90,7 +93,7 @@ export function dataCurta(iso: string, agora: Date = new Date()): string {
  * muda de tamanho ao carregar) com a seta de abrir em círculo; embaixo, o nome e uma linha cinza com
  * cliente, data e nós, e as ações no "…".
  */
-export function CartaoDeProjeto({ projeto, clientes, onAbrir, acoes }: { projeto: ProjetoDoLab; clientes: ClienteDoLab[]; onAbrir: () => void; acoes?: ItemDoMenu[] }) {
+export function CartaoDeProjeto({ projeto, clientes, onAbrir, acoes, mapa, canvasLegado }: { projeto: ProjetoDoLab; clientes: ClienteDoLab[]; onAbrir: () => void; acoes?: ItemDoMenu[]; /** Leva E: o mapa (etapas e setas) para a miniatura real e o dono para a logo. */ mapa?: { raiz: NivelDoMapa; dono: DonoDoMapa } | null; /** Projeto antigo: nós e ligações reais para a prévia. */ canvasLegado?: CanvasDoLab | null }) {
   const cliente = nomeDoCliente(clientes, projeto.client_id, projeto.cliente_nome || "Livre");
   const quando = dataCurta(projeto.updated_at);
   const cor = pastelDe(projeto.client_id || projeto.id);
@@ -98,18 +101,25 @@ export function CartaoDeProjeto({ projeto, clientes, onAbrir, acoes }: { projeto
     <div className={juntar(superficie.painel, "group min-w-0 p-2.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transform-none")} data-cartao-de-projeto={projeto.id}>
       <button type="button" onClick={onAbrir} title={`Abrir ${projeto.nome} no canvas`} className="block w-full min-w-0 rounded-[18px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-abrir-projeto="">
         <span className="relative block h-36 min-w-0 overflow-hidden rounded-[18px]" style={{ backgroundColor: tom(cor, 0.14) }}>
-          {projeto.previa_url ? (
+          {mapa ? (
+            <span className="block h-36 bg-[#F7F8F9] px-2 py-2" data-capa-do-mapa="">
+              <MiniaturaDoMapa raiz={mapa.raiz} className="block h-32 w-full" />
+            </span>
+          ) : projeto.previa_url ? (
             <img src={projeto.previa_url} alt="" className="block h-36 w-full object-cover" loading="lazy" />
           ) : (
             <span className="block px-3 pt-4">
-              <PreviaDoCanvas canvas={projeto.canvas} total={projeto.total_nos} />
+              <PreviaDoCanvas canvas={canvasLegado && canvasLegado.nos.length ? canvasLegado : projeto.canvas} total={projeto.total_nos} />
             </span>
           )}
           <span className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-card text-foreground transition-colors group-hover:bg-foreground group-hover:text-background" aria-hidden="true">
             <ArrowUpRight className="h-4 w-4" />
           </span>
         </span>
-        <span className="mt-3 block truncate px-1.5 text-[15px] font-semibold leading-5 text-foreground">{projeto.nome}</span>
+        <span className="mt-3 flex min-w-0 items-center gap-2.5 px-1.5">
+          {mapa ? <LogoDoMapa logo={logoDoMapa(mapa.dono, projeto.nome)} /> : null}
+          <span className="block min-w-0 truncate text-[15px] font-semibold leading-5 text-foreground">{projeto.nome}</span>
+        </span>
       </button>
       {/* Passada estrutural: uma linha só, em cinza (cliente · quando · nós), sem etiqueta na capa nem pílula de data. */}
       <div className="mt-0.5 flex min-w-0 items-center pb-0.5 pl-1.5">

@@ -143,6 +143,7 @@ export function mapaDoCanvas(canvas: CanvasDoLab | null | undefined): MapaDoLab 
   const of = (bruto.oferta && typeof bruto.oferta === "object" ? bruto.oferta : {}) as Record<string, unknown>;
   return {
     formato: FORMATO,
+    ...(bruto.tipo === "projeto" || bruto.tipo === "funil" ? { tipo: bruto.tipo as "projeto" | "funil" } : {}),
     modelo: texto(bruto.modelo, 60) || "livre",
     nome: texto(bruto.nome, 120) || raiz.titulo,
     dono,
@@ -175,3 +176,6 @@ export function trocarNivel(raiz: NivelDoMapa, caminho: string[], novo: NivelDoM
   if (!filho) return raiz;
   return { ...raiz, filhos: { ...raiz.filhos, [primeiro]: trocarNivel(filho, resto, novo) } };
 }
+
+/** Leva E: tipo do mapa (sem o campo = funil). */
+export const tipoDoMapa = (m: { tipo?: unknown } | null | undefined): "projeto" | "funil" => (m && m.tipo === "projeto" ? "projeto" : "funil");

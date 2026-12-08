@@ -61,3 +61,14 @@ Os 5 do pedido ficam onde foi dito (SiteBolt, sites premium e tráfego em Caixa;
 `src/features/grupos-de-projetos/`: `modelo.ts` (regras puras), `sugeridos.ts` (grupos e mapeamento), `repositorio.ts` (registro em `lab_projetos`), `usarGrupos.ts` (hook, só admin), `ListaAgrupada.tsx` (a lista), `JanelasDosGrupos.tsx` (nome, apagar, seed), `semente.ts` (rascunho do seed), `AbaFunis.tsx`.
 Integração: `AbaProjetos.tsx`, `pages/Laboratorio.tsx` (aba Funis), `InicioDoLab.tsx` (Arquivados), `lib/laboratorio/api.ts` (`listarProjetosArquivados`, `desarquivarProjeto`, `ehProjetoDeSistema`).
 Testes: `src/test/grupos-modelo.test.ts`, `grupos-lista.test.tsx`, `grupos-inicio-arquivados.test.tsx`; MCP: `INF-26` em `supabase/functions/mcp-server/mcp_test.ts`.
+
+## Leva E (INF-26, 08/12): Projetos e Funis por tipo
+
+- **Uma tela, dois filtros.** A aba Funis agora é a mesma `AbaProjetos` com `tipo="funil"`: mesmo cartão, mesma lista agrupada, mesmo canvas e mesmo editor ao abrir. Não existe mais a lista "mista".
+- **Onde mora o tipo (sem DDL):**
+  1. `mapa.tipo` dentro do canvas (`lab-canvas-v1`). É escolhido no "Novo funil / Novo mapa" (alternador Funil/Projeto no topo do intake) e trocado no cabeçalho do editor.
+  2. `lab_projetos.config.tipo` para projetos antigos e arquivados (gravado pelo admin, sem tocar no canvas; o `projeto_config` faz merge e preserva a chave).
+  3. Sem os dois: mapa do Lab canvas = funil; projeto antigo = projeto.
+- **Grupos compartilhados entre as abas.** O mesmo grupo (ex.: Caixa) aparece em Projetos e em Funis, cada aba mostrando só os seus itens. Seção vazia na aba fica escondida (aparece ao arrastar, ao filtrar por ela, e para o admin na aba Funis, onde dá para montar do seed). Escolha feita para não duplicar grupos com o mesmo nome.
+- **Seções com rolagem.** Cada grupo rola por dentro (até 640 px) e recolhe pelo cabeçalho.
+- **Cartão.** Capa com a miniatura SVG real do mapa (`MiniaturaDoMapa`: etapas e setas nas posições do canvas, cores e ícones do catálogo); projetos antigos usam a prévia real dos nós. Logo ao lado do nome (`LogoDoMapa`): Atrai e Aceleriq Clínica têm arte própria; os demais produtos Aceleriq usam a logo da Aceleriq; GATUM e o Modelo usam monograma; mapas de cliente usam a logo do cliente ou monograma.

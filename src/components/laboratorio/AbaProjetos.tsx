@@ -6,6 +6,10 @@ import { CampoDeBusca, Carregando, EstadoDeErro, SeletorCompacto, botao, espaco,
 import { textoDoErro } from "@/lib/mesa/api";
 import { arquivarProjeto, chaveDosProjetos, criarProjeto, ehProjetoDeSistema, listarProjetos, type ProjetoDoLab } from "@/lib/laboratorio/api";
 import ListaAgrupada from "@/features/grupos-de-projetos/ListaAgrupada";
+import { lerResumosDosMapas } from "@/features/grupos-de-projetos/repositorio";
+import IntakeTypeform from "@/features/lab-canvas/telas/IntakeTypeform";
+import type { TipoDoMapa } from "@/features/lab-canvas/tipos";
+import { Route } from "lucide-react";
 import { duplicarProjeto } from "@/lib/laboratorio/duplicar";
 import EditorDoProjeto from "./EditorDoProjeto";
 import AbridorDoProjeto from "@/features/lab-canvas/telas/AbridorDoProjeto";
@@ -70,7 +74,10 @@ export default function AbaProjetos({
   telaCheia,
   onTelaCheia,
   creditos,
+  tipo = "projeto",
 }: {
+  /** Leva E (INF-26): Projetos e Funis são a mesma tela; o tipo decide quais mapas aparecem. */
+  tipo?: TipoDoMapa;
   projetoAberto: string | null;
   onAbrir: (id: string | null) => void;
   clienteId: string | null;
@@ -87,6 +94,10 @@ export default function AbaProjetos({
   const [filtro, setFiltro] = useEstadoDaTela<string>("laboratorio:projetos:filtro", "todos", { validar: (v) => typeof v === "string" });
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [intake, setIntake] = useState(false);
+  const resumos = useQuery({ queryKey: ["laboratorio", "resumos-dos-mapas"], queryFn: lerResumosDosMapas, enabled: !projetoAberto, staleTime: 30_000 });
+  const ehFunil = tipo === "funil";
+  const tipoDe = (p: ProjetoDoLab): TipoDoMapa => resumos.data?.get(p.id)?.tipo ?? (p.total_nos === 1 ? "funil" : "projeto");
 
   // INF-24 (07/12): projeto no formato novo (mapa em canvas branco) abre no EditorDoMapa; o resto, no editor atual.
   if (projetoAberto) return <AbridorDoProjeto projetoId={projetoAberto} clientes={clientes} onVoltar={() => onAbrir(null)} antigo={<EditorDoProjeto projetoId={projetoAberto} clientes={clientes} onVoltar={() => onAbrir(null)} onAbrirOutro={(id) => onAbrir(id)} telaCheia={telaCheia} onTelaCheia={onTelaCheia} creditos={creditos} />} />;
@@ -130,7 +141,7 @@ export default function AbaProjetos({
     }
   };
 
-  const todos = q.data || [];
+  const todos = (q.data || []).filter((p) => tipoDe(p) === tipo);
   const ativos = todos.filter((p) => p.status === "ativo" && !ehProjetoDeSistema(p.nome));
   const opcoes = opcoesDoFiltro(todos, clientes);
   // Filtro guardado de um cliente que não tem mais projeto: volta para Todos.
@@ -145,7 +156,7 @@ export default function AbaProjetos({
         Os números ficam com o lugar reservado enquanto a lista carrega (nada empurra depois).
       */}
       <div className="flex min-w-0 flex-wrap items-center">
-        <h2 className={juntar(texto.tituloSecao, "mr-6 shrink-0")}>Projetos</h2>
+        <h2 className={juntar(texto.tituloSecao, "mr-6 shrink-0")}>{ehFunil ? "Funis" : "Projetos"}</h2>
         <dl className="order-3 mt-3 flex w-full min-w-0 items-end sm:order-none sm:mt-0 sm:w-auto sm:flex-1" data-numeros-dos-projetos="">
           {[
             { rotulo: "Ativos", valor: ativos.length },
@@ -158,17 +169,21 @@ export default function AbaProjetos({
             </div>
           ))}
         </dl>
-        <button type="button" className={juntar(botao.primario, "ml-auto h-10 px-4")} onClick={() => void novo()} disabled={criando} aria-label="Novo projeto em branco" title={`Cria um projeto vazio (${nomeDoCliente(clientes, clienteId)}) e abre o canvas`} data-novo-projeto-em-branco="">
+        <button type="button" className={juntar(ehFunil ? botao.primario : botao.secundario, "ml-auto mr-2 h-10 px-4")} onClick={() => setIntake(true)} data-novo-mapa={tipo}>
+          {ehFunil ? <Route className="mr-1.5 h-4 w-4" aria-hidden="true" /> : <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />}
+          {ehFunil ? "Novo funil" : "Novo mapa"}
+        </button>
+        {ehFunil ? null : <button type="button" className={juntar(botao.primario, "h-10 px-4")} onClick={() => void novo()} disabled={criando} aria-label="Novo projeto em branco" title={`Cria um projeto vazio (${nomeDoCliente(clientes, clienteId)}) e abre o canvas`} data-novo-projeto-em-branco="">
           {criando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />}
           Novo projeto<span className="hidden sm:inline">&nbsp;em branco</span>
-        </button>
+        </button>}
       </div>
-      {q.isLoading ? (
+      {q.isLoading || resumos.isLoading ? (
         <Carregando forma="grade" rotulo="Lendo os projetos" />
       ) : q.isError ? (
         <EstadoDeErro titulo="Não deu para ler os projetos" descricao={textoDoErro(q.error)} acao={<button type="button" className={botao.secundario} onClick={() => void q.refetch()}>Tentar de novo</button>} />
       ) : !ativos.length ? (
-        <ZonaVazia icone={<Workflow className="h-5 w-5" />} titulo="Nenhum projeto ainda" descricao="Peça um na Início ou abra um canvas em branco." acao={<button type="button" className={botao.secundario} onClick={() => void novo()}>Abrir um canvas em branco</button>} className="py-16" />
+        <ZonaVazia icone={<Workflow className="h-5 w-5" />} titulo={ehFunil ? "Nenhum funil ainda" : "Nenhum projeto ainda"} descricao={ehFunil ? "Monte um funil com perguntas ou a partir do seed de ofertas." : "Peça um na Início ou abra um canvas em branco."} acao={<button type="button" className={botao.secundario} onClick={() => setIntake(true)}>{ehFunil ? "Novo funil" : "Novo mapa"}</button>} className="py-16" />
       ) : (
         <>
           <div className="flex min-w-0 flex-wrap items-center" data-filtros-dos-projetos="">
@@ -197,12 +212,16 @@ export default function AbaProjetos({
             />
           ) : (
             <ListaAgrupada
-              vista="projetos"
+              vista={ehFunil ? "funis" : "projetos"}
+              oferecerSeed={ehFunil}
+              onAbrirProjeto={(id) => onAbrir(id)}
               itens={visiveis.map((p) => ({ id: p.id, nome: p.nome, busca: p.cliente_nome || "", p }))}
               classeDaGrade="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
               renderItem={({ p }, { itensDeMover }) => (
                 <CartaoDeProjeto
                   projeto={p}
+                  mapa={(() => { const r = resumos.data?.get(p.id); return r && r.raiz && r.dono ? { raiz: r.raiz, dono: r.dono } : null; })()}
+                  canvasLegado={resumos.data?.get(p.id)?.canvasLegado ?? null}
                   clientes={clientes}
                   onAbrir={() => onAbrir(p.id)}
                   acoes={[
@@ -219,6 +238,7 @@ export default function AbaProjetos({
         </>
       )}
       <JanelaDeExcluirProjeto projeto={excluir} onFechar={() => setExcluir(null)} />
+      {intake ? <IntakeTypeform pedido="" modeloInicial={null} clientes={clientes} tipoInicial={tipo} onCancelar={() => setIntake(false)} onPronto={(id) => { setIntake(false); void queryClient.invalidateQueries({ queryKey: chaveDosProjetos }); void queryClient.invalidateQueries({ queryKey: ["laboratorio", "resumos-dos-mapas"] }); onAbrir(id); }} /> : null}
     </div>
   );
 }

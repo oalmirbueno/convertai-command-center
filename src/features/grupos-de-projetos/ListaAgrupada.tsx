@@ -148,7 +148,7 @@ export default function ListaAgrupada<T extends ItemAgrupavel>({ vista, itens, b
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-barra-de-grupos="">
           {temGrupos ? (
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por grupo" data-fichas-de-grupo="">
-              {fichas.map((f) => (
+              {fichas.filter((f) => f.total > 0 || f.id === FILTRO_TODOS || f.id === filtro).map((f) => (
                 <button
                   key={f.id}
                   type="button"
@@ -192,7 +192,8 @@ export default function ListaAgrupada<T extends ItemAgrupavel>({ vista, itens, b
       {listaUnica ? (
         secoes[0] && secoes[0].itens.length ? grade(secoes[0].itens) : (vazio ?? null)
       ) : (
-        secoes.map((s) => {
+        // Leva E: grupo vazio nesta aba não aparece (Projetos e Funis dividem os grupos); ao arrastar, todos viram alvo.
+        secoes.filter((s) => s.itens.length > 0 || !!arrastando || (!!oferecerSeed && podeEditar && !!s.grupo) || (filtro !== FILTRO_TODOS && filtro === idDaSecao(s))).map((s) => {
           const id = idDaSecao(s);
           const fechado = recolhidos.includes(id);
           const alvo = s.grupo ? s.grupo.id : FILTRO_SEM_GRUPO;
@@ -229,7 +230,7 @@ export default function ListaAgrupada<T extends ItemAgrupavel>({ vista, itens, b
                   />
                 ) : null}
               </header>
-              {fechado ? null : s.itens.length ? <div className="px-1.5 pb-1.5 pt-1">{grade(s.itens)}</div> : <p className="px-3 pb-3 pt-1 text-[14px] text-[#8A9097]" data-secao-vazia="">{busca ? "Nada neste grupo com essa busca." : secaoVazia(s)}</p>}
+              {fechado ? null : s.itens.length ? <div className="max-h-[640px] overflow-y-auto overscroll-contain px-1.5 pb-1.5 pt-1" data-rolagem-do-grupo={id}>{grade(s.itens)}</div> : <p className="px-3 pb-3 pt-1 text-[14px] text-[#8A9097]" data-secao-vazia="">{busca ? "Nada neste grupo com essa busca." : secaoVazia(s)}</p>}
             </section>
           );
         })
