@@ -786,8 +786,12 @@ export interface MonitorDoProduto {
 
 export interface MonitorDaConta {
   funil: Array<{ etapa: string; negocios: number; valor: number }>;
-  pessoas: Array<{ id: string; nome: string; papel: string; cargo: string; estado: string; ultimo_acesso: string | null; abertos: number; ganhos_mes: number; movimentos_7d: number; tarefas_atrasadas: number; ultimo_movimento: string | null }>;
+  pessoas: Array<{ id: string; nome: string; papel: string; cargo: string; estado: string; ultimo_acesso: string | null; abertos: number; ganhos_mes: number; valor_ganho_mes: number; leads_mes: number; movimentos_7d: number; tarefas_atrasadas: number; ultimo_movimento: string | null }>;
   movimentos: Array<{ id: string; quando: string; tipo: string; de: string | null; para: string | null; quem: string | null }>;
+  /** 08/12/2026: os últimos 6 meses do CRM da empresa, do mais novo para o mais velho. */
+  meses: Array<{ mes: string; leads: number; leads_anuncio: number; vendas: number; valor: number; perdidos: number }>;
+  /** 08/12/2026: as últimas vendas (sem nome nem contato do lead). */
+  vendas: Array<{ id: string; quando: string; valor: number; quem: string | null; anuncio: boolean; dias: number }>;
 }
 
 const nivelDe = (v: unknown): NivelDaSaude => (v === "problema" || v === "atencao" ? v : "ok");
@@ -847,11 +851,15 @@ export async function lerMonitorDaConta(contaId: string): Promise<MonitorDaConta
       ultimo_acesso: p.ultimo_acesso || null,
       abertos: numero(p.abertos),
       ganhos_mes: numero(p.ganhos_mes),
+      valor_ganho_mes: numero(p.valor_ganho_mes),
+      leads_mes: numero(p.leads_mes),
       movimentos_7d: numero(p.movimentos_7d),
       tarefas_atrasadas: numero(p.tarefas_atrasadas),
       ultimo_movimento: p.ultimo_movimento || null,
     })),
     movimentos: lista<any>(d.movimentos).map((m) => ({ id: String(m.id), quando: String(m.quando || ""), tipo: String(m.tipo || ""), de: m.de || null, para: m.para || null, quem: m.quem || null })),
+    meses: lista<any>(d.meses).map((m) => ({ mes: String(m.mes || ""), leads: numero(m.leads), leads_anuncio: numero(m.leads_anuncio), vendas: numero(m.vendas), valor: numero(m.valor), perdidos: numero(m.perdidos) })),
+    vendas: lista<any>(d.vendas).map((v) => ({ id: String(v.id), quando: String(v.quando || ""), valor: numero(v.valor), quem: v.quem || null, anuncio: !!v.anuncio, dias: numero(v.dias) })),
   };
 }
 

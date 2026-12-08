@@ -476,6 +476,8 @@ function VisaoDaEmpresa({ conta, aoVivo }: { conta: ContaNaCasa; aoVivo: Empresa
   const maiorEtapa = Math.max(1, ...abertas.map((e) => e.negocios));
   const maiorPessoa = Math.max(1, ...pessoas.map((p) => p.abertos));
   const movimentos = d.data ? d.data.movimentos : [];
+  const meses = d.data ? d.data.meses : [];
+  const vendas = d.data ? d.data.vendas : [];
   const carregando = d.isLoading && !aoVivo;
 
   if (d.isError && !d.data) {
@@ -548,10 +550,57 @@ function VisaoDaEmpresa({ conta, aoVivo }: { conta: ContaNaCasa; aoVivo: Empresa
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={juntar(texto.corpo, "block font-medium tabular-nums")}>{p.abertos} abertos</span>
-                    <span className={juntar(texto.auxiliar, "block tabular-nums", p.tarefas_atrasadas ? "text-warning" : "")}>
-                      {p.tarefas_atrasadas ? `${p.tarefas_atrasadas} atrasadas` : `${p.ganhos_mes} ${p.ganhos_mes === 1 ? "ganho" : "ganhos"}`}
+                    <span className={juntar(texto.auxiliar, "block tabular-nums")}>
+                      {p.ganhos_mes} {p.ganhos_mes === 1 ? "venda" : "vendas"} · {reaisCurto(p.valor_ganho_mes, reais)} no mês
                     </span>
+                    {p.tarefas_atrasadas > 0 && (
+                      <span className={juntar(texto.auxiliar, "block tabular-nums text-warning")}>{p.tarefas_atrasadas} {p.tarefas_atrasadas === 1 ? "tarefa atrasada" : "tarefas atrasadas"}</span>
+                    )}
                   </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Secao>
+      </GradeDeSecoes>
+
+      <GradeDeSecoes>
+        <Secao titulo="Vendas mês a mês" descricao="últimos 6 meses" recolher={false}>
+          {d.isLoading ? (
+            <Carregando linhas={4} rotulo="Carregando os meses" />
+          ) : meses.length === 0 ? (
+            <EmptyState compact title="Sem histórico ainda." />
+          ) : (
+            <ul className={juntar(lista.aberta, lista.divisoria)} data-vendas-por-mes="">
+              {meses.map((m) => (
+                <li key={m.mes} className={juntar(lista.linha, "py-2.5")}>
+                  <span className={juntar(texto.corpo, "w-[72px] shrink-0 font-medium capitalize")}>{nomeDoMes(m.mes)}</span>
+                  <span className={juntar(texto.auxiliar, "min-w-0 flex-1 truncate tabular-nums")}>
+                    {m.leads} {m.leads === 1 ? "lead" : "leads"}{m.leads_anuncio ? ` (${m.leads_anuncio} do anúncio)` : ""} · {m.vendas} {m.vendas === 1 ? "venda" : "vendas"}
+                    {m.leads > 0 && m.vendas > 0 ? ` · ${Math.round((m.vendas / m.leads) * 100)}% conversão` : ""}
+                  </span>
+                  <span className={juntar(texto.corpo, "ml-3 shrink-0 font-semibold tabular-nums")}>{reais(m.valor)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Secao>
+
+        <Secao titulo="Últimas vendas" descricao={d.data ? (vendas.length ? `${vendas.length}` : "nenhuma ainda") : undefined} recolher={false}>
+          {d.isLoading ? (
+            <Carregando linhas={4} rotulo="Carregando as vendas" />
+          ) : vendas.length === 0 ? (
+            <EmptyState compact title="Nenhuma venda marcada como ganha ainda." />
+          ) : (
+            <ul className={juntar(lista.aberta, lista.divisoria)} data-ultimas-vendas="">
+              {vendas.slice(0, 10).map((v) => (
+                <li key={v.id} className={juntar(lista.linha, "py-2.5")}>
+                  <span className="mr-3 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: corDaEtapa("ganho") }} aria-hidden="true" />
+                  <span className={juntar(texto.corpo, "min-w-0 flex-1 truncate")}>
+                    <span className="font-medium">{v.quem || "Sem vendedor"}</span>
+                    <span className={texto.auxiliar}> · {diaLegivel(v.quando)}{v.anuncio ? " · veio do anúncio" : ""}{` · fechou em ${v.dias} ${v.dias === 1 ? "dia" : "dias"}`}</span>
+                  </span>
+                  <span className={juntar(texto.corpo, "ml-3 shrink-0 font-semibold tabular-nums")}>{reais(v.valor)}</span>
                 </li>
               ))}
             </ul>
@@ -586,4 +635,12 @@ function VisaoDaEmpresa({ conta, aoVivo }: { conta: ContaNaCasa; aoVivo: Empresa
       </Secao>
     </div>
   );
+}
+
+/** "2026-12" vira "dez/26". */
+function nomeDoMes(mes: string): string {
+  const [a, m] = mes.split("-").map(Number);
+  if (!a || !m) return mes;
+  const nome = new Date(a, m - 1, 15).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+  return `${nome}/${String(a).slice(2)}`;
 }
