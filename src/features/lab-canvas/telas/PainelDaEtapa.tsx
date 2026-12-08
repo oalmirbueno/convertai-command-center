@@ -298,7 +298,8 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
           <section className="col-span-12 lg:col-span-7"><CopyAplicada copy={e.copy} onGerar={() => setAba("copy")} grande /></section>
           <div className="col-span-12 space-y-3 lg:col-span-5">
             <Resumo e={e} def={def.rotulo} />
-            <Metricas lista={metricas} />
+            {/* Leva C: sem número nenhum, o cartão "sem dado · sem fonte" sai (fica na aba Números). */}
+            {metricas.some((m) => m.valor) ? <Metricas lista={metricas} /> : null}
             <Saidas saidas={saidas} outras={outras} />
           </div>
         </>
