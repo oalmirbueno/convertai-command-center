@@ -13,7 +13,7 @@ import type { DonoDoMapa } from "./tipos";
 export const LOGOS_DOS_PRODUTOS: Record<string, string> = {
   atrai: logoAtrai,
   "aceleriq-clinica": logoClinica,
-  /** 08/12 18h02: Almir aprovou usar a logo do Já Limpo (símbolo, sem fundo). */
+  /** 08/12 18h02: Almir aprovou usar a logo do Já Limpo (símbolo aprovado, do storage privado mcp-files). */
   "ja-limpo": logoJaLimpo,
 };
 /** Fora da Aceleriq (loja à parte): sem a logo da casa, vai o monograma. */
