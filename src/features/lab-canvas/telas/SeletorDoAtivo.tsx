@@ -1,7 +1,7 @@
 import { ArrowUpRight, Copy, Link2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useLinksDoCliente } from "@/lib/linksDoCliente";
-import { ROTULO_DA_REDE, ROTULO_DO_GRUPO } from "../../../../supabase/functions/_shared/links-do-cliente";
+import { ROTULO_DA_REDE, ROTULO_DO_GRUPO } from "../../../../supabase/functions/mcp-server/modulos/links-do-cliente";
 import { ativoDaEtapa, escolhaDaEtapa, escolhasComAtivo, linkDaEscolha, type EscolhaDoAtivo } from "../ativos";
 import type { EtapaDoMapa } from "../tipos";
 

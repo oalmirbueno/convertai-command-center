@@ -73,7 +73,7 @@ import {
   type ParteDoContexto,
   tetoDoContexto,
 } from "./contexto-completo-regras.ts";
-import { juntarRedes, linksDoCadastro, linksParaPrompt } from "./links-do-cliente.ts";
+import { juntarRedes, linksDoCadastro, linksParaPrompt } from "../mcp-server/modulos/links-do-cliente.ts";
 
 function blocoDosLinks(perfil: Record<string, unknown> | null, redes: Array<{ rede: string | null; endereco: string | null }>): string | null {
   const links = linksDoCadastro(perfil ? perfil.services_config : null);

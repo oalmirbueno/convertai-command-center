@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ativoDaEtapa, juntarRedes, linkDaEscolha, linkDaRede, linksDoCadastro, linksParaPrompt, normalizarLinks,
   problemaDoLink, servicesConfigComLinks, tipoDoGrupoPeloLink, urlValida,
-} from "../../supabase/functions/_shared/links-do-cliente";
+} from "../../supabase/functions/mcp-server/modulos/links-do-cliente";
 
 describe("links do cliente (leva C)", () => {
   it("valida e completa URL; recusa local, esquema estranho e texto solto", () => {
@@ -70,7 +70,7 @@ describe("links do cliente (leva C)", () => {
 });
 
 import { itensUsados, montarBlocoDoPacote, pacoteVazio } from "../../supabase/functions/_shared/contexto-completo-regras";
-import { linksDoCadastro as _ldc, linksParaPrompt as _lpp } from "../../supabase/functions/_shared/links-do-cliente";
+import { linksDoCadastro as _ldc, linksParaPrompt as _lpp } from "../../supabase/functions/mcp-server/modulos/links-do-cliente";
 
 describe("links no contexto completo da marca (Mesa e agentes)", () => {
   it("o bloco leva os links do cadastro e a linha Usando diz", () => {

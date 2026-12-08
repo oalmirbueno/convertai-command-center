@@ -19,7 +19,7 @@ import {
   type Rede,
   type RedeDoCliente,
   type TipoDeGrupo,
-} from "../../../supabase/functions/_shared/links-do-cliente";
+} from "../../../supabase/functions/mcp-server/modulos/links-do-cliente";
 
 /**
  * Links e ativos do cliente (leva C, t146u: "deixar dentro do cadastro do cliente todos os links

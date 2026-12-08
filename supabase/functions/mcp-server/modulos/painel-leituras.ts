@@ -18,7 +18,7 @@ import { exigirClienteExistente } from '../../_shared/mcp-client-id-guard.ts';
 import { comNovaTentativa, comPrazo, ErroDaFerramenta, explicarErro } from './robustez.ts';
 import { cortar, detalheDe, escolher, lerCursor, lerLinhas, pagina, tamanhoDaPagina, type Detalhe } from './leitura-enxuta.ts';
 import { lerErrosDoEstudio } from './estudio-erros-regras.ts';
-import { juntarRedes, linksDoCadastro } from '../../_shared/links-do-cliente.ts';
+import { juntarRedes, linksDoCadastro } from './links-do-cliente.ts';
 
 type Objeto = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any

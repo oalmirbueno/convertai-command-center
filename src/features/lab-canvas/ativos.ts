@@ -5,7 +5,7 @@ import {
   type EscolhaDoAtivo,
   type LinksDoCliente,
   type RedeDoCliente,
-} from "../../../supabase/functions/_shared/links-do-cliente";
+} from "../../../supabase/functions/mcp-server/modulos/links-do-cliente";
 import type { EtapaDoMapa, NivelDoMapa } from "./tipos";
 
 /**

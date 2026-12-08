@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { normalizarLinks } from "../../supabase/functions/_shared/links-do-cliente";
+import { normalizarLinks } from "../../supabase/functions/mcp-server/modulos/links-do-cliente";
 
 const LINKS = normalizarLinks({
   versao: 1,

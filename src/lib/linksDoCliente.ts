@@ -7,7 +7,7 @@ import {
   servicesConfigComLinks,
   type LinksDoCliente,
   type RedeDoCliente,
-} from "../../supabase/functions/_shared/links-do-cliente";
+} from "../../supabase/functions/mcp-server/modulos/links-do-cliente";
 
 /**
  * Links e ativos do cliente na tela (leva C, t146u). Fonte única: profiles.services_config.links
