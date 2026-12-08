@@ -353,6 +353,7 @@ describe("6. estados vazios, sem permissão e erro (nunca número inventado)", (
     expect(document.querySelectorAll("[data-numero]")).toHaveLength(0);
     expect(no("crm-entrada")).toBeNull();
     expect(no("rafael")).toBeNull();
+    expect(document.querySelector("[data-legenda-da-trilha]")).toBeNull();
   });
 
   it("produto com 0 leads (Aplicativos): todos os nós dizem 'Nenhum lead' e não mostram número nem conversão", () => {

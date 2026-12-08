@@ -644,7 +644,7 @@ export default function QuadroDoMapa(p: Props) {
         );
       })() : null}
 
-      {camada && funil ? <LegendaDaTrilha dados={funil.dados} comFluxos={idsDosFluxos.length > 0} /> : null}
+      {camada && funil && camada.ligacoes.length > 0 ? <LegendaDaTrilha dados={funil.dados} comFluxos={idsDosFluxos.length > 0} /> : null}
       {leadsAberto && funil && funil.slug ? <JanelaDeLeads slug={funil.slug} produto={funil.produtoNome} papel={leadsAberto} onFechar={() => setLeadsAberto(null)} /> : null}
 
       {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}
