@@ -128,6 +128,9 @@ FROM (VALUES
 -- Fixture de carrossel D: raiz e quatro lâminas. As hashes são dados
 -- sintéticos desta transação; o fluxo de revisão/liberação abaixo deve tornar
 -- os cinco arquivos imutáveis sem registrar decisão do cliente.
+-- O guard do filho consulta can_read_file(parent), então o ator precisa ter
+-- acesso ao cliente no momento em que as lâminas são inseridas.
+SELECT pg_temp.act_as('98000000-0000-0000-0000-000000000003');
 INSERT INTO public.files (
   id, project_id, client_id, uploaded_by, file_name, file_url, file_type,
   mime_type, extension, folder, status, storage_bucket, storage_path,
@@ -158,6 +161,7 @@ FROM (VALUES
   ('98000000-0000-0000-0000-000000000d63'::uuid, 'carrossel-d-3.png'),
   ('98000000-0000-0000-0000-000000000d64'::uuid, 'carrossel-d-4.png')
 ) AS fixture(id, file_name);
+RESET ROLE;
 INSERT INTO public.files (
   id, project_id, client_id, uploaded_by, file_name, file_url, file_type,
   mime_type, extension, folder, status, storage_bucket, storage_path,
