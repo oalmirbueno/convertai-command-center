@@ -87,7 +87,7 @@ async function clienteDaIA(mapa: Mapa): Promise<string | null> {
 
 // ─── leitura: mapas ─────────────────────────────────────────────
 
-const ENTRADA_MAPAS = z.object({ projeto_id: UUID.optional(), client_id: UUID.optional(), detalhe: z.enum(['enxuto', 'completo']).optional() }).strict();
+const ENTRADA_MAPAS = z.object({ projeto_id: UUID.optional(), client_id: UUID.optional(), detalhe: z.enum(['enxuto', 'completo']).optional(), incluir_arquivados: z.boolean().optional() }).strict();
 
 async function mapas(i: z.infer<typeof ENTRADA_MAPAS>, ctx: AuthContext) {
   if (i.projeto_id) {
@@ -106,6 +106,8 @@ async function mapas(i: z.infer<typeof ENTRADA_MAPAS>, ctx: AuthContext) {
   else exigirCasaInteira(ctx);
   let q = db().from('lab_projetos').select('id, nome, client_id, versao, status, updated_at, canvas').order('updated_at', { ascending: false }).limit(200);
   if (i.client_id) q = q.eq('client_id', i.client_id);
+  // INF-26: arquivados ficam de fora por padrão (a tela faz o mesmo); incluir_arquivados: true traz todos.
+  if (i.incluir_arquivados !== true) q = q.eq('status', 'ativo');
   const { data, error } = await q;
   if (error) throw new ErroDaFerramenta('leitura', `lab_projetos: ${error.message}`);
   const itens = lista(data).flatMap((p) => {
@@ -119,12 +121,12 @@ async function mapas(i: z.infer<typeof ENTRADA_MAPAS>, ctx: AuthContext) {
 const mapasTool: ToolDefinition = {
   name: 'aceleriq_lab_canvas_mapas',
   title: 'Laboratório (canvas): mapas do funil',
-  description: 'Mapas do funil do Laboratório em canvas (/laboratorio, formato lab-canvas-v1). Sem projeto_id: lista os mapas (nome, dono, modelo, etapas, conexões, versão). Com projeto_id: o mapa inteiro, com etapas (tipo, título, preço, link, copy aplicada), conexões (rótulo, valor, tom), grupos e canvas internos (Anúncios: campanha, conjunto, público, criativo). Leitura pura.',
+  description: 'Mapas do funil do Laboratório em canvas (/laboratorio, formato lab-canvas-v1). Sem projeto_id: lista os mapas ativos (incluir_arquivados: true soma os arquivados; nome, dono, modelo, etapas, conexões, versão). Com projeto_id: o mapa inteiro, com etapas (tipo, título, preço, link, copy aplicada), conexões (rótulo, valor, tom), grupos e canvas internos (Anúncios: campanha, conjunto, público, criativo). Leitura pura.',
   scopes: ['aceleriq:read'],
   annotations: READ,
   inputSchema: {
     type: 'object',
-    properties: { projeto_id: J_UUID('Um mapa (id do projeto).'), client_id: J_UUID('Só os mapas do cliente.'), detalhe: { type: 'string', enum: ['enxuto', 'completo'] } },
+    properties: { projeto_id: J_UUID('Um mapa (id do projeto).'), client_id: J_UUID('Só os mapas do cliente.'), detalhe: { type: 'string', enum: ['enxuto', 'completo'] }, incluir_arquivados: { type: 'boolean', description: 'Na lista, traz também os mapas arquivados (padrão: só os ativos).' } },
     additionalProperties: false,
   },
   handler: async (input, ctx) => await mapas(validar(ENTRADA_MAPAS, input), ctx),
