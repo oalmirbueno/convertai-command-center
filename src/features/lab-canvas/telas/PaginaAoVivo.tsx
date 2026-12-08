@@ -87,4 +87,3 @@ export default function PaginaAoVivo({ url, largura, altura, tela = "computador"
     </div>
   );
 }
-
