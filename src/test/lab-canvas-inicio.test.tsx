@@ -85,10 +85,11 @@ describe("Laboratório: Início novo e mapa", () => {
     expect(document.querySelector("aside")).toBeNull();
     expect(document.querySelector("[data-painel-lateral]")).toBeNull();
     // Endereço sem https vira link completo e abre a prévia (imagem para site que proíbe quadro).
-    const campo = document.querySelector("[data-campo-link]") as HTMLInputElement;
-    fireEvent.change(campo, { target: { value: "aceleriq.com" } });
-    fireEvent.blur(campo);
-    await waitFor(() => expect((document.querySelector("[data-campo-link]") as HTMLInputElement).value).toBe("https://aceleriq.com/"));
+    // Leva D: um seletor só (base + painel + Aceleriq + colar link).
+    fireEvent.click(document.querySelector("[data-abrir-seletor-de-link]") as HTMLElement);
+    fireEvent.change(document.querySelector("[data-colar-link]") as HTMLInputElement, { target: { value: "aceleriq.com" } });
+    fireEvent.click(document.querySelector("[data-usar-link]") as HTMLElement);
+    await waitFor(() => expect(document.querySelector("[data-link-escolhido]")!.textContent).toBe("https://aceleriq.com/"));
     // A foto vem da rota do próprio painel (worker), que tenta as fontes públicas por dentro.
     const quadro = document.querySelector('[data-quadro-da-previa="imagem"]') as HTMLElement;
     expect(quadro).not.toBeNull();

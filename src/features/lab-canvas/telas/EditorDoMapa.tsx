@@ -18,7 +18,7 @@ import QuadroDoMapa from "./QuadroDoMapa";
 import PainelDaEtapa from "./PainelDaEtapa";
 import PainelLateral from "./PainelLateral";
 import { useLinksDoCliente } from "@/lib/linksDoCliente";
-import { nivelComLinksVivos } from "../ativos";
+import { nivelComLinksVivos, preencherComProduto, produtoDoMapa, propagarProduto } from "../ativos";
 
 /**
  * Editor do mapa (canvas branco do Laboratório). Tela inteira: barra de cima
@@ -215,7 +215,11 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     if (!nivel) return;
     const id = novoId(tipo);
     const def = ETAPAS[tipo];
-    const nova: EtapaDoMapa = { id, tipo, titulo: def.rotulo, ...lugarNovo(nivel), canal: def.canal, ferramenta: def.ferramenta, motor: def.motor, metricas: [{ rotulo: "Pessoas", valor: null, fonte: "sem fonte" }] };
+    const crua: EtapaDoMapa = { id, tipo, titulo: def.rotulo, ...lugarNovo(nivel), canal: def.canal, ferramenta: def.ferramenta, motor: def.motor, metricas: [{ rotulo: "Pessoas", valor: null, fonte: "sem fonte" }] };
+    // Leva D: nó novo herda o produto do mapa (página ou checkout já vêm da base).
+    const pid = produtoDoMapa(nivel);
+    const prod = pid ? linksDaBase.links.produtos.find((p) => p.id === pid) : null;
+    const nova = prod ? preencherComProduto(crua, { id: prod.id, landing: prod.landing, checkout: prod.checkout }) : crua;
     mudarNivel((n) => ({ ...n, etapas: [...n.etapas, nova] }));
     setSelecionada(id);
     setLateral(null);
@@ -379,6 +383,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
               onRemover={() => { apagarEtapas([etapa.id]); setSelecionada(null); }}
               mapa={mapa}
               clienteDaIA={clienteDaIA}
+              onProduto={(p) => mudarNivel((n) => propagarProduto(n, etapa.id, p))}
               onAbrir={() => abrir(etapa.id)}
               onFechar={() => setSelecionada(null)}
               outras={nivel.etapas.filter((e) => e.id !== etapa.id)}

@@ -7,6 +7,8 @@ import {
   type RedeDoCliente,
 } from "../../../supabase/functions/mcp-server/modulos/links-do-cliente";
 import type { EtapaDoMapa, NivelDoMapa } from "./tipos";
+import { RECEBEM_CHECKOUT_DO_PRODUTO, RECEBEM_PAGINA_DO_PRODUTO } from "./campos-de-link";
+
 
 /**
  * Leva C (t146u): o nó do Lab aponta para um ativo da base do cliente (produto, grupo, rede)
@@ -44,3 +46,55 @@ export function nivelComLinksVivos(n: NivelDoMapa, links: LinksDoCliente, redes:
 
 export { ativoDaEtapa, linkDaEscolha };
 export type { EscolhaDoAtivo };
+
+// ------------------------------------------------------------------ leva D: lógicas automáticas
+
+
+export interface ProdutoParaPreencher { id?: string; landing: string | null; checkout: string | null }
+
+/** O produto da base que o nó aponta (página ou checkout). */
+export function produtoDaEtapa(e: Pick<EtapaDoMapa, "escolhas">): string | null {
+  const a = escolhaDaEtapa(e);
+  return a && a.tipo === "produto" ? a.id : null;
+}
+
+/** O produto mais usado no nível: nó novo herda ele. */
+export function produtoDoMapa(n: NivelDoMapa): string | null {
+  const conta: Record<string, number> = {};
+  for (const e of n.etapas) { const p = produtoDaEtapa(e); if (p) conta[p] = (conta[p] || 0) + 1; }
+  const top = Object.keys(conta).sort((a, b) => conta[b] - conta[a])[0];
+  return top || null;
+}
+
+/** Preenche página ou checkout do nó com o produto, só se o nó ainda não tem link nem escolha. */
+export function preencherComProduto(e: EtapaDoMapa, p: ProdutoParaPreencher): EtapaDoMapa {
+  if ((e.url && e.url.trim()) || escolhaDaEtapa(e)) return e;
+  const pagina = (RECEBEM_PAGINA_DO_PRODUTO as string[]).indexOf(e.tipo) >= 0;
+  const checkout = (RECEBEM_CHECKOUT_DO_PRODUTO as string[]).indexOf(e.tipo) >= 0;
+  const link = pagina ? p.landing : checkout ? p.checkout : null;
+  if (!link) return e;
+  const escolhas = p.id ? escolhasComAtivo(e, { tipo: "produto", id: p.id, campo: checkout ? "checkout" : "landing" }) : e.escolhas;
+  return { ...e, url: link, ...(escolhas ? { escolhas } : {}) };
+}
+
+/** Escolheu o produto num nó: os nós ligados (até 2 setas, nos dois sentidos) que estão vazios recebem página e checkout. */
+export function propagarProduto(n: NivelDoMapa, origemId: string, p: ProdutoParaPreencher): NivelDoMapa {
+  const perto = new Set<string>([origemId]);
+  let borda = [origemId];
+  for (let passo = 0; passo < 2; passo++) {
+    const prox: string[] = [];
+    for (const s of n.setas) {
+      if (borda.indexOf(s.de) >= 0 && !perto.has(s.para)) { perto.add(s.para); prox.push(s.para); }
+      if (borda.indexOf(s.para) >= 0 && !perto.has(s.de)) { perto.add(s.de); prox.push(s.de); }
+    }
+    borda = prox;
+  }
+  let mudou = false;
+  const etapas = n.etapas.map((e) => {
+    if (e.id === origemId || !perto.has(e.id)) return e;
+    const x = preencherComProduto(e, p);
+    if (x !== e) mudou = true;
+    return x;
+  });
+  return mudou ? { ...n, etapas } : n;
+}

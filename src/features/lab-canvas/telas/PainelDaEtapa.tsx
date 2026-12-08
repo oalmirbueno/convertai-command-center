@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, BarChart3, Eye, FolderOpen, Globe, Loader2, Megaphone, Play, Settings2, Sparkles, Trash2, X } from "lucide-react";
 import { CORES_LIVRES, ETAPAS, ICONES_LIVRES, visualDa } from "../catalogo";
-import { lerCampanhas, lerCriativos, lerGruposDeWhatsapp, lerPostsDaAgenda, lerResultados, lerSitesDoDono, sugerirLinks, numeroNaTela, type AlvoDasFontes } from "../fontes";
+import { lerCampanhas, lerCriativos, lerGruposDeWhatsapp, lerPostsDaAgenda, lerResultados, numeroNaTela, type AlvoDasFontes } from "../fontes";
 import type { EtapaDoMapa, MapaDoLab, MetricaDaEtapa, SetaDoMapa, TomDaSeta } from "../tipos";
 import { useState } from "react";
 import Janela from "./Janela";
@@ -10,8 +10,9 @@ import AcoesDoFunil from "./AcoesDoFunil";
 import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import ImagemNitida from "./ImagemNitida";
 import PreviaDoSite, { normalizarLink } from "./PreviaDoSite";
-import SeletorDoAtivo from "./SeletorDoAtivo";
-import { ativoDaEtapa, escolhaDaEtapa, linkDaEscolha } from "../ativos";
+import SeletorDeLink from "./SeletorDeLink";
+import { escolhaDaEtapa, linkDaEscolha, type ProdutoParaPreencher } from "../ativos";
+import { campoDaEtapa } from "../campos-de-link";
 import { useLinksDoCliente } from "@/lib/linksDoCliente";
 
 /**
@@ -38,6 +39,8 @@ interface Props {
   mapa: MapaDoLab;
   /** Cliente cuja carteira de IA paga a copy (dono do mapa, ou a Aceleriq). */
   clienteDaIA: string | null;
+  /** Leva D: escolheu um produto aqui; o editor preenche os nós ligados que estão vazios. */
+  onProduto?: (p: ProdutoParaPreencher) => void;
 }
 
 const TONS: { valor: TomDaSeta; rotulo: string }[] = [
@@ -105,7 +108,7 @@ function Metricas({ lista }: { lista: MetricaDaEtapa[] }) {
   );
 }
 
-export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgenda, clienteDaMesa, onMudar, onRemover, onAbrir, onFechar, outras, saidas, onLigar, onDesligar, mapa, clienteDaIA }: Props) {
+export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgenda, clienteDaMesa, onMudar, onRemover, onAbrir, onFechar, outras, saidas, onLigar, onDesligar, mapa, clienteDaIA, onProduto }: Props) {
   const def = ETAPAS[e.tipo];
   const visual = visualDa(e);
   const Icone = visual.icone;
@@ -117,17 +120,16 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
   const ehCriativo = e.tipo === "criativo";
   const ehWhats = e.tipo === "whatsapp_recuperacao" || e.tipo === "whatsapp_grupo";
   const campanhaEscolhida = (e.escolhas && e.escolhas.campanha) || null;
-  // Leva C: produto, grupo ou rede da base do cliente (o link vem de lá).
-  const temAtivo = !!ativoDaEtapa(e.tipo);
+  // Leva D: um seletor só por nó (base do cliente + tudo que o painel já conhece + Aceleriq + colar).
+  const temAtivo = !!campoDaEtapa(e.tipo);
   const base = useLinksDoCliente(temAtivo ? clienteDaIA : null);
   const ativoVivo = temAtivo ? linkDaEscolha(escolhaDaEtapa(e), base.links, base.redes) : null;
-  const seletorDoAtivo = temAtivo ? <SeletorDoAtivo etapa={e} clienteId={clienteDaIA} onMudar={(p) => onMudar({ ...e, ...p })} semLink={!!def.previa} /> : null;
+  const seletorDoAtivo = temAtivo ? <SeletorDeLink etapa={e} clienteId={clienteDaIA} alvo={alvo} ehAceleriq={mapa.dono.tipo === "aceleriq"} onMudar={(p) => onMudar({ ...e, ...p })} onProduto={onProduto} /> : null;
 
   const campanhas = useQuery({ queryKey: ["lab-canvas", "campanhas", alvo], queryFn: () => lerCampanhas(alvo), enabled: ehAnuncio && temAlvo, staleTime: 60_000 });
   const criativos = useQuery({ queryKey: ["lab-canvas", "criativos", alvo, campanhaEscolhida], queryFn: () => lerCriativos(alvo, campanhaEscolhida), enabled: (ehCriativo || e.tipo === "anuncio") && temAlvo, staleTime: 60_000 });
   const posts = useQuery({ queryKey: ["lab-canvas", "agenda", clienteDaAgenda], queryFn: () => lerPostsDaAgenda(clienteDaAgenda), enabled: ehCriativo && !!clienteDaAgenda, staleTime: 60_000 });
   const resultados = useQuery({ queryKey: ["lab-canvas", "resultados", alvo, campanhaEscolhida], queryFn: () => lerResultados(alvo, campanhaEscolhida), enabled: (e.tipo === "resultado" || e.tipo === "anuncio" || e.tipo === "campanha") && temAlvo, staleTime: 60_000 });
-  const sitesDoDono = useQuery({ queryKey: ["lab-canvas", "sites", alvo.clienteId], queryFn: () => lerSitesDoDono(alvo.clienteId), enabled: !!def.previa, staleTime: 300_000 });
   const grupos = useQuery({ queryKey: ["lab-canvas", "grupos-whats"], queryFn: lerGruposDeWhatsapp, enabled: ehWhats, staleTime: 300_000 });
 
   const r = resultados.data;
@@ -140,46 +142,21 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
     ]
     : null;
   const url = normalizarLink(e.url);
-  const sugestoes = sugerirLinks(e, alvo.clienteId, sitesDoDono.data || []);
   const mesaAds = clienteDaMesa ? `/mesa-ads?client=${encodeURIComponent(clienteDaMesa)}` : "/mesa-ads";
   const vizinhos = [...saidas.map((s) => (outras.find((o) => o.id === s.para) || { titulo: "" }).titulo)].filter(Boolean);
   const metricas = metricasLidas && (e.tipo === "resultado" || e.tipo === "anuncio" || e.tipo === "campanha") ? metricasLidas : e.metricas && e.metricas.length ? e.metricas : [{ rotulo: "Pessoas", valor: null, fonte: "sem fonte" }];
   const campanhaAtual = (campanhas.data || []).find((c) => c.campaignId === campanhaEscolhida) || null;
   const criativoAtual = (criativos.data || []).find((c) => e.escolhas && c.adId === e.escolhas.anuncio) || null;
 
-  const campoDoLink = (
-    <div className="flex items-center gap-2 rounded-2xl border border-[#E4E7EA] bg-white px-2 py-1.5" data-barra-do-link="">
-      <Globe className="ml-1.5 h-4 w-4 shrink-0 text-[#6B7178]" aria-hidden="true" />
-      <input
-        className="h-9 min-w-0 flex-1 bg-transparent px-1 text-[14.5px] text-[#111] outline-none placeholder:text-[#8A9097]"
-        value={e.url || ""}
-        onChange={(v) => mudar({ url: v.target.value })}
-        onBlur={() => { const n = normalizarLink(e.url); if (n && n !== e.url) mudar({ url: n }); }}
-        onKeyDown={(k) => { if (k.key === "Enter") (k.target as HTMLInputElement).blur(); }}
-        placeholder={e.tipo === "pixel" ? "Link da página com o pixel (aceleriq.com ou https://…)" : "Cole o link da página (aceleriq.com ou https://…)"}
-        inputMode="url"
-        aria-label="Link da página"
-        data-campo-link=""
-      />
-      {sugestoes.length && !url ? (
-        <span className="flex shrink-0 gap-1.5" data-sugestoes-de-link="">
-          {sugestoes.slice(0, 3).map((g) => (
-            <button key={g.url} type="button" onClick={() => mudar({ url: g.url })} className="rounded-full border border-[#E4E7EA] px-2.5 py-1 text-[12px] text-[#2B2F33] hover:border-[#00A500]">{g.rotulo}</button>
-          ))}
-        </span>
-      ) : null}
-    </div>
-  );
-
   // ---------------------------------------------------------------- aba Conteúdo (uso)
   const conteudo = (
     <div className="grid grid-cols-12 gap-x-5 gap-y-4" data-aba-conteudo="">
+      {seletorDoAtivo && !def.previa && !ehWhats ? <div className="col-span-12 xl:col-span-6">{seletorDoAtivo}</div> : null}
       {def.previa ? (
         <>
           <div className="col-span-12 xl:col-span-9" data-bloco-da-previa="">
             {seletorDoAtivo ? <div className="mb-3">{seletorDoAtivo}</div> : null}
-            <div className="mb-3">{campoDoLink}</div>
-            {url ? <PreviaDoSite url={url} /> : e.url ? <p className="rounded-xl bg-[#FFF6E5] px-3 py-2 text-[13px] text-[#7A5600]">Não entendi este link. Use algo como aceleriq.com ou https://…</p> : <div className="flex h-[min(52dvh,460px)] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#C9CED4] bg-white/60 text-center text-[14px] text-[#4A5057]"><Globe className="h-7 w-7" aria-hidden="true" />Cole o link acima para ver a página aqui, grande.</div>}
+            {url ? <PreviaDoSite url={url} /> : e.url ? <p className="rounded-xl bg-[#FFF6E5] px-3 py-2 text-[13px] text-[#7A5600]">Não entendi este link. Use algo como aceleriq.com ou https://…</p> : <div className="flex h-[min(52dvh,460px)] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#C9CED4] bg-white/60 text-center text-[14px] text-[#4A5057]"><Globe className="h-7 w-7" aria-hidden="true" />Escolha a página acima para ver aqui, grande.</div>}
           </div>
           <div className="col-span-12 space-y-3 xl:col-span-3">
             <Resumo e={e} def={def.rotulo} />
@@ -292,7 +269,6 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
         </>
       ) : null}
 
-      {seletorDoAtivo && !def.previa && !ehWhats ? <div className="col-span-12 xl:col-span-6">{seletorDoAtivo}</div> : null}
       {!def.previa && !ehAnuncio && !ehCriativo && !ehWhats ? (
         <>
           <section className="col-span-12 lg:col-span-7"><CopyAplicada copy={e.copy} onGerar={() => setAba("copy")} grande /></section>
@@ -312,7 +288,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
   const configurar = (
     <div className="grid grid-cols-12 gap-x-5 gap-y-1" data-aba-configurar="">
       <section className="col-span-12 lg:col-span-6">
-        {def.previa ? <div className="mb-3"><span className={ROTULO}>{e.tipo === "pixel" ? "Link da página com o pixel" : "Link da página"}</span>{campoDoLink}</div> : null}
+        {seletorDoAtivo ? <div className="mb-3">{seletorDoAtivo}</div> : null}
         <Campo rotulo="Nome"><input className={CAMPO} value={e.titulo} onChange={(v) => mudar({ titulo: v.target.value })} /></Campo>
         <Campo rotulo="Legenda curta"><input className={CAMPO} value={e.legenda || ""} onChange={(v) => mudar({ legenda: v.target.value })} placeholder="O que acontece aqui" /></Campo>
         <div className="grid grid-cols-2 gap-x-3">
