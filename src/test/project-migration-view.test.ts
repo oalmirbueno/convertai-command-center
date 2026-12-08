@@ -72,7 +72,7 @@ const ADDITIVE_FILENAMES = [
   "20261204130611_mcp_project_grants_aditivo.sql",
   "20261204130614_mcp_project_video_upload_aditivo.sql",
 ];
-const RELEASE_FILENAMES = [...ADDITIVE_FILENAMES, "20261204143219_agenda_respeita_aprovacao_dispensada.sql"];
+const RELEASE_FILENAMES = [...ADDITIVE_FILENAMES, "20261204143219_agenda_respeita_aprovacao_dispensada.sql", "20261208124643_approval_waiver_carousel.sql"];
 const RELEASE_VERSIONS = RELEASE_FILENAMES.map((filename) => filename.split("_", 1)[0]);
 // Historical sources superseded by the additive candidates (replay-only staging).
 const SUPERSEDED_SOURCES = [
@@ -469,14 +469,14 @@ describe("reviewed project forward-only migration view", () => {
 
   it("resumes the additive release after a recorded migration and refuses a gap", () => {
     const observed = current().document.entries;
-    const [grants, upload, agenda] = current().expected.slice(-RELEASE_VERSIONS.length);
+    const [grants, upload, agenda, carouselWaiver] = current().expected.slice(-RELEASE_VERSIONS.length);
     const resumed = currentPlan([...observed, grants]);
     expect(resumed.pending_versions).toEqual(RELEASE_VERSIONS.slice(1));
     expect(resumed.files.find((file) => file.version === grants.version)).toMatchObject({
       kind: "sentinel",
       filename: grants.version + "_production_ledger_sentinel.sql",
     });
-    expect(currentPlan([...observed, grants, upload, agenda])).toMatchObject({
+    expect(currentPlan([...observed, grants, upload, agenda, carouselWaiver])).toMatchObject({
       status: "ready",
       pending_versions: [],
       sentinel_count: OBSERVED_COUNT + RELEASE_VERSIONS.length,

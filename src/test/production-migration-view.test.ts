@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 439;
-const CLI_SPLIT = 434;
+const FORWARD = 440;
+const CLI_SPLIT = 435;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -84,6 +84,7 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261204143219", // Dispensa de aprovação na Agenda (supabase_cli_split)
   "20261204205025", // Intermediador: continuar a conversa e conteúdo integral
   "20261207144136", // CRM pelo plano: cliente ativo não é pausado, só avisado
+  "20261208124643", // Carrossel com dispensa explícita de aprovação
 ];
 
 function temporaryRoot() {
