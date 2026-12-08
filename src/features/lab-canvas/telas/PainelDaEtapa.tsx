@@ -12,7 +12,7 @@ import ImagemNitida from "./ImagemNitida";
 import PreviaDoSite, { normalizarLink } from "./PreviaDoSite";
 import SeletorDeLink from "./SeletorDeLink";
 import { escolhaDaEtapa, linkDaEscolha, type ProdutoParaPreencher } from "../ativos";
-import { campoDaEtapa } from "../campos-de-link";
+import { SEM_LINK_PORQUE, campoDaEtapa } from "../campos-de-link";
 import { useLinksDoCliente } from "@/lib/linksDoCliente";
 
 /**
@@ -152,6 +152,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
   const conteudo = (
     <div className="grid grid-cols-12 gap-x-5 gap-y-4" data-aba-conteudo="">
       {seletorDoAtivo && !def.previa && !ehWhats ? <div className="col-span-12 xl:col-span-6">{seletorDoAtivo}</div> : null}
+      {!temAtivo && SEM_LINK_PORQUE[e.tipo] ? <p className="col-span-12 text-[13px] text-[#6B7178]" data-sem-link-porque="">Sem link nesta etapa: {SEM_LINK_PORQUE[e.tipo]}.</p> : null}
       {def.previa ? (
         <>
           <div className="col-span-12 xl:col-span-9" data-bloco-da-previa="">

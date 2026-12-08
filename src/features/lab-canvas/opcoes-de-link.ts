@@ -121,20 +121,27 @@ function opcoesDaBase(campo: CampoDeLink, links: LinksDoCliente, redes: RedeDoCl
 }
 
 /** As opções do campo: primeiro a base, depois o detectado que serve, sem repetir endereço. */
+const PESO_DA_ORIGEM: Record<OrigemDoLink, number> = { base: 0, produto_aceleriq: 1, aceleriq: 2, conexao: 3, mesa_site: 4, site_casa: 5, dominio: 6, perfil: 7, lab: 8, anuncio: 9, colado: 10 };
+
 export function opcoesDoCampo(campo: CampoDeLink, links: LinksDoCliente, redes: RedeDoCliente[], detectados: LinkDetectado[], busca = ""): GruposDeOpcoes {
   const daBase = opcoesDaBase(campo, links, redes);
   const vistos = new Set(daBase.map((o) => chaveDoLink(o.link)));
+  const daBaseK = new Set(vistos);
   const servem = CATEGORIAS_DO_CAMPO[campo.tipo];
   const detectadas: OpcaoDeLink[] = [];
-  for (const d of detectados) {
+  // Mesmo endereço em várias fontes: fica a mais forte (produto com checkout > conexão/site > perfil > outro mapa > anúncio).
+  const ordenados = [...detectados].sort((a, b) => PESO_DA_ORIGEM[a.origem] - PESO_DA_ORIGEM[b.origem]);
+  for (const d of ordenados) {
     const link = campo.tipo === "checkout" && d.par ? d.par.checkout || d.link : campo.tipo === "pagina" && d.par ? d.par.landing || d.link : d.link;
     const url = urlValida(link);
     if (!url) continue;
     const cat = categoriaDoLink(url);
     if (servem.indexOf(cat) < 0 && !(d.par && (campo.tipo === "pagina" || campo.tipo === "checkout"))) continue;
     const k = chaveDoLink(url);
-    if (vistos.has(k)) continue;
-    vistos.add(k);
+    // "Site da Aceleriq" é sempre uma opção do seletor (só some se já estiver na base).
+    const chaveVista = d.origem === "aceleriq" ? `aceleriq:${k}` : k;
+    if (d.origem === "aceleriq" ? daBaseK.has(k) || vistos.has(chaveVista) : vistos.has(k)) continue;
+    vistos.add(chaveVista);
     detectadas.push({ chave: `det:${d.origem}:${k}`, link: url, rotulo: d.rotulo || dominio(url), origem: d.origem, categoria: cat, miniatura: d.miniatura ?? null, podeSalvar: d.origem !== "aceleriq", par: d.par });
   }
   // Rede pedida primeiro (ex.: Instagram no nó de Instagram).

@@ -79,6 +79,16 @@ describe("leva D: cobertura e lógicas dos links do Lab", () => {
     expect(por("cheio").url).toBe("https://outro.com");
   });
 
+  it("mesmo endereço em várias fontes: fica o produto (mais forte) e o Site da Aceleriq continua como opção", () => {
+    const vazio = normalizarLinks(null);
+    const r = opcoesDoCampo({ tipo: "pagina", rotulo: "Página" }, vazio, [], [
+      { link: "https://aceleriq.com", rotulo: "Site do perfil", origem: "perfil" },
+      { link: "https://aceleriq.com", rotulo: "Pulso", origem: "produto_aceleriq", par: { landing: "https://aceleriq.com", checkout: "https://pay.kiwify.com.br/x" } },
+      { link: "https://aceleriq.com", rotulo: "Site da Aceleriq", origem: "aceleriq" },
+    ]);
+    expect(r.detectadas.map((o) => o.origem).sort()).toEqual(["aceleriq", "produto_aceleriq"]);
+  });
+
   it("nó novo herda o produto do mapa", () => {
     const n = { etapas: [et("a", "pagina_vendas", { escolhas: { ativo_tipo: "produto", ativo_id: "p9", ativo_campo: "landing" } })], setas: [] } as unknown as NivelDoMapa;
     expect(produtoDoMapa(n)).toBe("p9");
