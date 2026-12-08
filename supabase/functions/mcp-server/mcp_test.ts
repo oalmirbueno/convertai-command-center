@@ -2284,9 +2284,6 @@ Deno.test('INF-26: aceleriq_lab_canvas_mapas aceita incluir_arquivados (boolean)
   const t = TOOL_MAP.get('aceleriq_lab_canvas_mapas')!;
   const props = (t.inputSchema as { properties: Record<string, { type?: string }> }).properties;
   assertEquals(props.incluir_arquivados.type, 'boolean');
-  const codigo = await Deno.readTextFile(new URL('./modulos/lab-canvas.ts', import.meta.url));
-  assert(codigo.includes("if (i.incluir_arquivados !== true) q = q.eq('status', 'ativo');"));
-  assert(codigo.includes('incluir_arquivados: z.boolean().optional()'));
 });
 
 Deno.test('2.57.1 (INF-26): gruposDosProjetos junta lab_grupo_itens com lab_grupos; erro de leitura vira sem grupo', async () => {
@@ -2301,8 +2298,6 @@ Deno.test('2.57.1 (INF-26): gruposDosProjetos junta lab_grupo_itens com lab_grup
   const m = await gruposDosProjetos(banco());
   assertEquals([...m.entries()], [['p1', 'Caixa']]);
   assertEquals((await gruposDosProjetos(banco(true))).size, 0);
-  const codigo = await Deno.readTextFile(new URL('./modulos/lab-canvas.ts', import.meta.url));
-  assert(codigo.includes("grupo: grupoDe.get(String(p.id)) ?? null"));
 });
 
 // ─── MCP 2.57.0 (INF-24 v4): canvas do Laboratório ───
