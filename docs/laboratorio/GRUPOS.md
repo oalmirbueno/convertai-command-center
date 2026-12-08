@@ -1,5 +1,13 @@
 # Grupos de projetos no Laboratório e nos Funis (INF-26)
 
+> **Atualização 08/12/2026 (DDL aprovado pelo Almir):** os grupos saíram do projeto de sistema e moram em tabelas próprias,
+> migration `supabase/migrations/20261208193628_lab_grupos.sql`: `lab_grupos` (grupos), `lab_grupo_itens` (item → grupo, cascade ao apagar o grupo)
+> e `lab_grupo_sementes` (produto do seed → rascunho; some se o projeto for excluído). RLS: a equipe lê (is_staff), só admin grava (has_role admin),
+> então a trava "só admin altera" agora é do banco. O painel grava por REST, linha a linha (`diferencaDoRegistro` em `repositorio.ts`).
+> O projeto `[sistema]` nunca chegou a ser criado no banco; o código dele saiu (o filtro `ehProjetoDeSistema` ficou só como proteção).
+> O texto abaixo é o registro da fase sem DDL.
+
+
 Pedido do Almir (08/12/2026, via Embala): organizar as listas em grupos para os projetos não ficarem misturados.
 Branch `infra/lab-grupos` (a partir da main com o Lab canvas, PR #209). Só preview: sem DDL aplicada, sem publicar função, sem merge.
 
@@ -32,7 +40,7 @@ Cabe no CHECK (só valida `auto_ate_usd`), mas **não serve sozinho, e não dá 
 Conclusão: o registro único em `lab_projetos` de sistema atende o pedido hoje. `config.grupo` fica como espelho opcional para depois (junto com a mudança na função).
 
 ### Limite conhecido: "só admin altera" é regra da tela
-A função `laboratorio` deixa qualquer pessoa da equipe com acesso gravar um projeto, então a trava de admin está na tela. Para travar no servidor, a proposta é uma tabela própria com escrita só por admin: `docs/laboratorio/grupos-proposta-tabela.sql` (**não aplicada**, fora de `supabase/migrations`, depende do OK do Almir).
+A função `laboratorio` deixa qualquer pessoa da equipe com acesso gravar um projeto, então a trava de admin está na tela. Para travar no servidor, a proposta é uma tabela própria com escrita só por admin: `supabase/migrations/20261208193628_lab_grupos.sql` (aplicada em 08/12/2026 com o OK do Almir).
 
 ## Quais produtos do seed vão para qual grupo
 

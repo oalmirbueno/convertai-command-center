@@ -1,91 +1,107 @@
 import { supabase } from "@/integrations/supabase/client";
-import { arquivarProjeto, criarProjeto, ehConflitoDeVersao, salvarProjeto } from "@/lib/laboratorio/api";
-import type { CanvasDoLab } from "@/lib/laboratorio/nos";
 import { FORMATO as FORMATO_DO_MAPA } from "@/features/lab-canvas/persistencia";
-import { normalizarRegistro, registroVazio } from "./modelo";
+import { normalizarRegistro } from "./modelo";
 import { FORMATO_DOS_GRUPOS, type RegistroDeGrupos } from "./tipos";
 
 /**
- * Onde os grupos moram (INF-26), sem DDL e sem publicar função:
- * um projeto "de sistema" em lab_projetos (status arquivado, para não aparecer em nenhuma lista),
- * com um nó só (`funil`, id `grupos_do_lab`) e `dados.registro` = { grupos, atribuicoes, sementes }.
- * Leitura: direto por REST (a RLS deixa a equipe ler). Escrita: pela função `laboratorio`
- * (projeto_criar, projeto_arquivar, projeto_salvar com trava por versão), a mesma porta de todo o Lab.
- * Quem pode alterar é decidido na tela (só admin); a função não distingue admin aqui.
- * Para a trava no servidor existe a proposta de tabela em docs/laboratorio/GRUPOS.md (não aplicada).
+ * Onde os grupos moram (INF-26, migration 20261208193628_lab_grupos.sql, DDL aprovado pelo Almir em 08/12):
+ * - lab_grupos (id, nome, cor, ordem): os grupos;
+ * - lab_grupo_itens (item → grupo_id): item = id do projeto do Lab ou `produto:<id do seed>`; apagar o grupo solta os itens (cascade);
+ * - lab_grupo_sementes (produto_id → projeto_id): o rascunho já montado de cada produto do seed (some se o projeto for excluído).
+ * RLS: a equipe lê; só admin grava (a trava é do banco, não só da tela). Grava direto por REST, linha a linha:
+ * cada mudança vira o menor conjunto de upserts e deletes (diferencaDoRegistro), então dois admins mexendo em
+ * coisas diferentes ao mesmo tempo não se atropelam.
  */
 
-export const NOME_DO_REGISTRO = "[sistema] Grupos do Laboratório e dos Funis (não apagar)";
-export const ID_DO_NO_DOS_GRUPOS = "grupos_do_lab";
 export const chaveDosGrupos = ["laboratorio", "grupos"] as const;
 
-export function canvasDosGrupos(registro: RegistroDeGrupos): CanvasDoLab {
-  return {
-    nos: [{ id: ID_DO_NO_DOS_GRUPOS, tipo: "funil" as CanvasDoLab["nos"][number]["tipo"], x: 0, y: 0, dados: { formato: FORMATO_DOS_GRUPOS, texto: "Grupos", registro } }],
-    ligacoes: [],
-    viewport: { x: 0, y: 0, zoom: 1 },
-  };
-}
+const db = () => supabase as any;
 
-export function registroDoCanvas(canvas: unknown): RegistroDeGrupos {
-  const nos = canvas && typeof canvas === "object" ? (canvas as { nos?: unknown }).nos : null;
-  if (!Array.isArray(nos)) return registroVazio();
-  const no = nos.find((n) => n && typeof n === "object" && (n as { id?: unknown }).id === ID_DO_NO_DOS_GRUPOS) as { dados?: Record<string, unknown> } | undefined;
-  if (!no || !no.dados || no.dados.formato !== FORMATO_DOS_GRUPOS) return registroVazio();
-  return normalizarRegistro(no.dados.registro);
-}
+interface LinhaDoGrupo { id: string; nome: string; cor: string | null; ordem: number }
+interface LinhaDoItem { item: string; grupo_id: string }
+interface LinhaDaSemente { produto_id: string; projeto_id: string }
 
-export interface LinhaDoRegistro {
-  id: string;
-  versao: number;
-  registro: RegistroDeGrupos;
-}
-
-export async function lerLinhaDoRegistro(): Promise<LinhaDoRegistro | null> {
-  const { data, error } = await (supabase as any)
-    .from("lab_projetos")
-    .select("id, versao, canvas, created_at")
-    .eq("nome", NOME_DO_REGISTRO)
-    .is("client_id", null)
-    .order("created_at", { ascending: true })
-    .limit(1);
-  if (error) throw new Error("Não consegui ler os grupos agora.");
-  const linha = Array.isArray(data) ? data[0] : null;
-  if (!linha) return null;
-  return { id: String(linha.id), versao: Number(linha.versao) || 1, registro: registroDoCanvas(linha.canvas) };
+export function registroDasLinhas(grupos: LinhaDoGrupo[], itens: LinhaDoItem[], sementes: LinhaDaSemente[]): RegistroDeGrupos {
+  return normalizarRegistro({
+    formato: FORMATO_DOS_GRUPOS,
+    grupos: (grupos || []).map((g) => ({ id: g.id, nome: g.nome, cor: g.cor, ordem: g.ordem })),
+    atribuicoes: Object.fromEntries((itens || []).map((i) => [i.item, i.grupo_id])),
+    sementes: Object.fromEntries((sementes || []).map((s) => [s.produto_id, s.projeto_id])),
+  });
 }
 
 export async function lerRegistro(): Promise<RegistroDeGrupos> {
-  return (await lerLinhaDoRegistro())?.registro ?? registroVazio();
+  const [g, i, s] = await Promise.all([
+    db().from("lab_grupos").select("id, nome, cor, ordem").eq("escopo", "lab").order("ordem", { ascending: true }),
+    db().from("lab_grupo_itens").select("item, grupo_id").limit(5000),
+    db().from("lab_grupo_sementes").select("produto_id, projeto_id").limit(500),
+  ]);
+  if (g.error || i.error || s.error) throw new Error("Não consegui ler os grupos agora.");
+  return registroDasLinhas(g.data || [], i.data || [], s.data || []);
 }
 
-/**
- * Aplica `mudar` ao registro mais novo e grava. Conflito de versão (outro admin salvou antes):
- * lê de novo e reaplica a mesma mudança (até 3 vezes). Sem registro ainda, cria o projeto de sistema e o arquiva.
- */
-export async function atualizarRegistro(mudar: (atual: RegistroDeGrupos) => RegistroDeGrupos): Promise<RegistroDeGrupos> {
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    const linha = await lerLinhaDoRegistro();
-    const novo = mudar(linha?.registro ?? registroVazio());
-    try {
-      if (!linha) {
-        const p = await criarProjeto({ nome: NOME_DO_REGISTRO, client_id: null, canvas: canvasDosGrupos(novo) });
-        await arquivarProjeto(p.id);
-        return novo;
-      }
-      await salvarProjeto({ id: linha.id, nome: NOME_DO_REGISTRO, canvas: canvasDosGrupos(novo), versao: linha.versao });
-      return novo;
-    } catch (e) {
-      if (ehConflitoDeVersao(e) && tentativa < 2) continue;
-      throw e;
-    }
+export interface DiferencaDoRegistro {
+  gruposGravar: LinhaDoGrupo[];
+  gruposApagar: string[];
+  itensGravar: LinhaDoItem[];
+  itensSoltar: string[];
+  sementesGravar: LinhaDaSemente[];
+  sementesApagar: string[];
+}
+
+/** O que muda de `antes` para `depois`, linha a linha (puro). */
+export function diferencaDoRegistro(antes: RegistroDeGrupos, depois: RegistroDeGrupos): DiferencaDoRegistro {
+  const porId = new Map(antes.grupos.map((g) => [g.id, g]));
+  const idsDepois = new Set(depois.grupos.map((g) => g.id));
+  const gruposGravar = depois.grupos
+    .filter((g) => {
+      const a = porId.get(g.id);
+      return !a || a.nome !== g.nome || (a.cor ?? null) !== (g.cor ?? null) || a.ordem !== g.ordem;
+    })
+    .map((g) => ({ id: g.id, nome: g.nome, cor: g.cor ?? null, ordem: g.ordem }));
+  const gruposApagar = antes.grupos.filter((g) => !idsDepois.has(g.id)).map((g) => g.id);
+  const itensGravar = Object.entries(depois.atribuicoes)
+    .filter(([k, v]) => antes.atribuicoes[k] !== v)
+    .map(([item, grupo_id]) => ({ item, grupo_id }));
+  // Itens de grupo apagado saem sozinhos (cascade); aqui só os que voltaram para "Sem grupo" num grupo que continua.
+  const itensSoltar = Object.keys(antes.atribuicoes).filter((k) => !(k in depois.atribuicoes) && idsDepois.has(antes.atribuicoes[k]));
+  const sementesGravar = Object.entries(depois.sementes)
+    .filter(([k, v]) => antes.sementes[k] !== v)
+    .map(([produto_id, projeto_id]) => ({ produto_id, projeto_id }));
+  const sementesApagar = Object.keys(antes.sementes).filter((k) => !(k in depois.sementes));
+  return { gruposGravar, gruposApagar, itensGravar, itensSoltar, sementesGravar, sementesApagar };
+}
+
+function falhou(r: { error?: unknown }) {
+  if (r && r.error) {
+    const e = r.error as { code?: string; message?: string };
+    if (e.code === "42501") throw new Error("Só admin altera os grupos.");
+    if (e.code === "23505") throw new Error("Já existe um grupo com esse nome.");
+    throw new Error("Não consegui salvar os grupos agora.");
   }
-  throw new Error("Outra pessoa mexeu nos grupos ao mesmo tempo. Tente de novo.");
+}
+
+/** Grava a diferença na ordem que respeita as chaves: grupos novos antes dos itens; grupo apagado por último. */
+export async function gravarDiferenca(d: DiferencaDoRegistro): Promise<void> {
+  if (d.gruposGravar.length) falhou(await db().from("lab_grupos").upsert(d.gruposGravar.map((g) => ({ ...g, escopo: "lab", atualizado_em: new Date().toISOString() })), { onConflict: "id" }));
+  if (d.itensGravar.length) falhou(await db().from("lab_grupo_itens").upsert(d.itensGravar.map((i) => ({ ...i, atualizado_em: new Date().toISOString() })), { onConflict: "item" }));
+  if (d.itensSoltar.length) falhou(await db().from("lab_grupo_itens").delete().in("item", d.itensSoltar));
+  if (d.sementesGravar.length) falhou(await db().from("lab_grupo_sementes").upsert(d.sementesGravar, { onConflict: "produto_id" }));
+  if (d.sementesApagar.length) falhou(await db().from("lab_grupo_sementes").delete().in("produto_id", d.sementesApagar));
+  if (d.gruposApagar.length) falhou(await db().from("lab_grupos").delete().in("id", d.gruposApagar));
+}
+
+/** Lê o registro mais novo do banco, aplica `mudar`, grava só o que mudou e devolve o resultado. */
+export async function atualizarRegistro(mudar: (atual: RegistroDeGrupos) => RegistroDeGrupos): Promise<RegistroDeGrupos> {
+  const atual = await lerRegistro();
+  const novo = mudar(atual);
+  await gravarDiferenca(diferencaDoRegistro(atual, novo));
+  return novo;
 }
 
 /** Ids dos projetos que são mapas de funil (formato do Lab canvas); null se o banco não deixou ler (a lista cai no critério dos nós). */
 export async function lerIdsDosMapas(): Promise<Set<string> | null> {
-  const { data, error } = await (supabase as any).from("lab_projetos").select("id, formato:canvas->nos->0->dados->>formato").eq("status", "ativo").limit(1000);
+  const { data, error } = await db().from("lab_projetos").select("id, formato:canvas->nos->0->dados->>formato").eq("status", "ativo").limit(1000);
   if (error || !Array.isArray(data)) return null;
   return new Set(data.filter((l: { formato?: unknown }) => l.formato === FORMATO_DO_MAPA).map((l: { id: unknown }) => String(l.id)));
 }

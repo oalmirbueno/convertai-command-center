@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** INF-26: a lista agrupada de ponta a ponta com um banco em memória (admin cria, renomeia, move, apaga; quem não é admin só vê). */
 
-const m = vi.hoisted(() => ({ papel: "admin", linhas: [] as any[], chamadas: [] as any[] }));
+const m = vi.hoisted(() => ({
+  papel: "admin",
+  linhas: [] as any[],
+  chamadas: [] as any[],
+  escritas: [] as string[],
+  t: { lab_grupos: [] as any[], lab_grupo_itens: [] as any[], lab_grupo_sementes: [] as any[] } as Record<string, any[]>,
+}));
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ profile: { role: m.papel }, user: { id: "u1" } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
@@ -13,32 +19,53 @@ vi.mock("@/lib/mesa/api", async (orig) => ({
   chamarFuncao: async (_f: string, c: any) => {
     m.chamadas.push(c.acao);
     if (c.acao === "projeto_criar") {
-      const l = { id: `reg-${m.linhas.length + 1}`, nome: c.nome, client_id: c.client_id, canvas: c.canvas, versao: 1, status: "ativo", created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      const l = { id: `00000000-0000-4000-8000-00000000000${m.linhas.length + 1}`, nome: c.nome, client_id: c.client_id, canvas: c.canvas, versao: 1, status: "ativo", created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
       m.linhas.push(l);
-      return { projeto: l };
-    }
-    if (c.acao === "projeto_arquivar") { const l = m.linhas.find((x) => x.id === c.projeto_id); l.status = "arquivado"; return { projeto: l }; }
-    if (c.acao === "projeto_salvar") {
-      const l = m.linhas.find((x) => x.id === c.projeto_id);
-      l.canvas = c.canvas; l.versao += 1;
       return { projeto: l };
     }
     return {};
   },
 }));
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    from: () => {
-      const f: Record<string, unknown> = {};
-      const q: any = { select: () => q, eq: (k: string, v: unknown) => ((f[k] = v), q), is: () => q, order: () => q, limit: () => q, then: (ok: (v: unknown) => void) => ok({ data: m.linhas.filter((l) => Object.entries(f).every(([k, v]) => l[k] === v)), error: null }) };
-      return q;
+// Banco em memória com a RLS das tabelas de grupos: lê qualquer um da equipe; escreve só admin (42501 para os outros).
+vi.mock("@/integrations/supabase/client", () => {
+  const chave: Record<string, string> = { lab_grupos: "id", lab_grupo_itens: "item", lab_grupo_sementes: "produto_id" };
+  return {
+    supabase: {
+      from: (tabela: string) => {
+        const f: Record<string, unknown> = {};
+        let op: { tipo: "select" | "upsert" | "delete"; linhas?: any[]; campo?: string; valores?: unknown[] } = { tipo: "select" };
+        const rodar = () => {
+          if (op.tipo === "select") {
+            const fonte = tabela === "lab_projetos" ? m.linhas : m.t[tabela] || [];
+            return { data: fonte.filter((l) => Object.entries(f).every(([k, v]) => l[k] === v)), error: null };
+          }
+          if (m.papel !== "admin") return { data: null, error: { code: "42501", message: "rls" } };
+          m.escritas.push(`${op.tipo}:${tabela}`);
+          const k = chave[tabela];
+          if (op.tipo === "upsert") for (const l of op.linhas || []) { const i = m.t[tabela].findIndex((x) => x[k] === l[k]); if (i >= 0) m.t[tabela][i] = { ...m.t[tabela][i], ...l }; else m.t[tabela].push({ ...l }); }
+          if (op.tipo === "delete") {
+            const fora = new Set(op.valores);
+            const apagados = m.t[tabela].filter((x) => fora.has(x[op.campo!]));
+            m.t[tabela] = m.t[tabela].filter((x) => !fora.has(x[op.campo!]));
+            if (tabela === "lab_grupos") { const ids = new Set(apagados.map((g) => g.id)); m.t.lab_grupo_itens = m.t.lab_grupo_itens.filter((i) => !ids.has(i.grupo_id)); }
+          }
+          return { data: null, error: null };
+        };
+        const q: any = {
+          select: () => q, eq: (k: string, v: unknown) => ((f[k] = v), q), is: () => q, order: () => q, limit: () => q,
+          upsert: (linhas: any[]) => ((op = { tipo: "upsert", linhas }), q),
+          delete: () => ((op = { tipo: "delete" }), q),
+          in: (campo: string, valores: unknown[]) => ((op = { ...op, campo, valores }), q),
+          then: (ok: (v: unknown) => void, erro?: (e: unknown) => void) => { try { ok(rodar()); } catch (e) { erro?.(e); } },
+        };
+        return q;
+      },
     },
-  },
-}));
+  };
+});
 
 import ListaAgrupada from "@/features/grupos-de-projetos/ListaAgrupada";
-import { NOME_DO_REGISTRO } from "@/features/grupos-de-projetos/repositorio";
-import { registroDoCanvas } from "@/features/grupos-de-projetos/repositorio";
+import { registroDasLinhas } from "@/features/grupos-de-projetos/repositorio";
 
 const ITENS = [
   { id: "p1", nome: "Funil do SiteBolt" },
@@ -61,9 +88,9 @@ function Tela({ seed = false }: { seed?: boolean }) {
 }
 
 const q = (s: string) => document.querySelector(s) as HTMLElement;
-const registro = () => registroDoCanvas(m.linhas[0].canvas);
+const registro = () => registroDasLinhas(m.t.lab_grupos, m.t.lab_grupo_itens, m.t.lab_grupo_sementes);
 
-beforeEach(() => { m.papel = "admin"; m.linhas = []; m.chamadas = []; window.localStorage.clear(); });
+beforeEach(() => { m.papel = "admin"; m.linhas = []; m.chamadas = []; m.escritas = []; m.t = { lab_grupos: [], lab_grupo_itens: [], lab_grupo_sementes: [] }; window.localStorage.clear(); });
 
 describe("lista agrupada", () => {
   it("sem grupos mostra a lista inteira, com 'Novo grupo' e 'Criar grupos sugeridos' para o admin", async () => {
@@ -74,13 +101,13 @@ describe("lista agrupada", () => {
     expect(q("[data-secao-de-grupo]")).toBeNull();
   });
 
-  it("criar grupos sugeridos grava no registro de sistema (arquivado), cria 5 grupos e mostra a contagem", async () => {
+  it("criar grupos sugeridos grava na tabela lab_grupos (sem projeto de sistema), cria 5 grupos e mostra a contagem", async () => {
     render(<Tela />);
     fireEvent.click(await screen.findByText("Criar grupos sugeridos"));
     await waitFor(() => expect(q('[data-secao-de-grupo="sem-grupo"]')).toBeTruthy());
-    expect(m.linhas).toHaveLength(1);
-    expect(m.linhas[0].nome).toBe(NOME_DO_REGISTRO);
-    expect(m.linhas[0].status).toBe("arquivado");
+    expect(m.linhas).toHaveLength(0);
+    expect(m.chamadas).toEqual([]);
+    expect(m.t.lab_grupos).toHaveLength(5);
     expect(registro().grupos.map((g) => g.nome)).toEqual(["Caixa", "Produtos próprios", "Aceleriq de Bolso", "GATUM", "Modelos"]);
     expect(q('[data-contagem-do-grupo="todos"]').textContent).toBe("3");
     expect(q('[data-contagem-do-grupo="sem-grupo"]').textContent).toBe("3");
@@ -154,11 +181,8 @@ describe("lista agrupada", () => {
 
   it("quem não é admin vê os grupos e a contagem, mas não tem como alterar nem arrastar", async () => {
     // registro já existente, criado por um admin
-    const { canvasDosGrupos } = await import("@/features/grupos-de-projetos/repositorio");
-    const { criarGrupo, moverItem, registroVazio } = await import("@/features/grupos-de-projetos/modelo");
-    let r = criarGrupo(registroVazio(), "Caixa", { id: "cx" }).registro;
-    r = moverItem(r, "p1", "cx").registro;
-    m.linhas.push({ id: "reg-1", nome: NOME_DO_REGISTRO, client_id: null, canvas: canvasDosGrupos(r), versao: 1, status: "arquivado", created_at: "2026-12-08T00:00:00Z" });
+    m.t.lab_grupos.push({ id: "cx", nome: "Caixa", cor: null, ordem: 0, escopo: "lab" });
+    m.t.lab_grupo_itens.push({ item: "p1", grupo_id: "cx" });
     m.papel = "design";
     render(<Tela />);
     expect(await screen.findByText("Funil do SiteBolt")).toBeInTheDocument();
@@ -174,6 +198,7 @@ describe("lista agrupada", () => {
     fireEvent.drop(q('[data-secao-de-grupo="cx"]'), { dataTransfer: dt });
     await new Promise((r2) => setTimeout(r2, 50));
     expect(m.chamadas).toEqual([]);
+    expect(m.escritas).toEqual([]);
     // filtrar e recolher continuam valendo para todos
     fireEvent.click(q('[data-filtro-de-grupo="cx"]'));
     expect(q('[data-secao-de-grupo="sem-grupo"]')).toBeNull();
@@ -182,7 +207,7 @@ describe("lista agrupada", () => {
   it("montar funil do seed: oferece por grupo, cria UM rascunho por clique, no grupo certo, sem criar em massa", async () => {
     render(<Tela seed />);
     fireEvent.click(await screen.findByText("Criar grupos sugeridos"));
-    await waitFor(() => expect(m.linhas).toHaveLength(1));
+    await waitFor(() => expect(m.t.lab_grupos).toHaveLength(5));
     const caixa = registro().grupos.find((g) => g.nome === "Caixa")!;
     const modelos = registro().grupos.find((g) => g.nome === "Modelos")!;
     // Modelos não tem produto do seed previsto
@@ -194,16 +219,17 @@ describe("lista agrupada", () => {
     fireEvent.click(q(`[data-montar-do-seed-do-grupo="${caixa.id}"]`));
     await screen.findByText(/Montar funil a partir do seed · Caixa/);
     expect(document.querySelectorAll("[data-seed-sugeridos] [data-produto-do-seed]")).toHaveLength(10);
-    expect(m.linhas).toHaveLength(1);
+    expect(m.linhas).toHaveLength(0);
     fireEvent.click(q('[data-montar-do-seed="sitebolt"]'));
-    await waitFor(() => expect(m.linhas).toHaveLength(2));
-    const rascunho = m.linhas[1];
+    await waitFor(() => expect(m.linhas).toHaveLength(1));
+    const rascunho = m.linhas[0];
     expect(rascunho.nome).toMatch(/^Rascunho · SiteBolt/);
     expect(rascunho.client_id).toBeNull();
     expect(rascunho.canvas.nos[0].dados.formato).toBe("lab-canvas-v1");
     await waitFor(() => expect(registro().sementes.sitebolt).toBe(rascunho.id));
     expect(registro().atribuicoes[rascunho.id]).toBe(caixa.id);
     // só um: os outros 9 seguem sem rascunho
-    expect(m.linhas).toHaveLength(2);
+    expect(m.linhas).toHaveLength(1);
+    expect(m.t.lab_grupo_sementes).toEqual([{ produto_id: "sitebolt", projeto_id: rascunho.id }]);
   });
 });

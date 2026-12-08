@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import seed from "@/features/funis-vendas/seed/ofertas-icps.json";
 import { agruparItens, apagarGrupo, contagens, criarGrupo, criarSugeridos, moverItem, normalizarRegistro, registrarSemente, registroVazio, renomearGrupo, sugeridosQueFaltam } from "@/features/grupos-de-projetos/modelo";
 import { GRUPOS_SUGERIDOS, GRUPO_DO_PRODUTO, produtosDoGrupo } from "@/features/grupos-de-projetos/sugeridos";
-import { canvasDosGrupos, registroDoCanvas } from "@/features/grupos-de-projetos/repositorio";
+import { diferencaDoRegistro, registroDasLinhas } from "@/features/grupos-de-projetos/repositorio";
 import { mapaRascunhoDoProduto, produtosDoSeed } from "@/features/grupos-de-projetos/semente";
 
 /** INF-26: regras puras dos grupos, grupos sugeridos, mapeamento do seed e o registro dentro do canvas. */
@@ -139,17 +139,27 @@ describe("seed de ofertas: 20 produtos, cada um em um grupo sugerido", () => {
   });
 });
 
-describe("registro dentro do canvas (lab_projetos de sistema)", () => {
-  it("ida e volta, e canvas estranho vira registro vazio", () => {
-    let r = criarGrupo(registroVazio(), "Caixa", { id: "a", cor: "#00A500" }).registro;
-    r = moverItem(r, "p1", "a").registro;
-    r = registrarSemente(r, "sitebolt", "p9");
-    const canvas = canvasDosGrupos(r);
-    expect(canvas.nos).toHaveLength(1);
-    expect(canvas.ligacoes).toHaveLength(0);
-    expect(registroDoCanvas(JSON.parse(JSON.stringify(canvas)))).toEqual(r);
-    expect(registroDoCanvas(null)).toEqual(registroVazio());
-    expect(registroDoCanvas({ nos: [{ id: "grupos_do_lab", dados: { formato: "outro" } }] })).toEqual(registroVazio());
+describe("registro nas tabelas lab_grupos / lab_grupo_itens / lab_grupo_sementes", () => {
+  it("linhas viram registro e a diferença grava só o que mudou", () => {
+    const r0 = registroDasLinhas([{ id: "a", nome: "Caixa", cor: "#00A500", ordem: 0 }], [{ item: "p1", grupo_id: "a" }], [{ produto_id: "sitebolt", projeto_id: "p9" }]);
+    expect(r0.grupos).toEqual([{ id: "a", nome: "Caixa", cor: "#00A500", ordem: 0 }]);
+    expect(r0.atribuicoes).toEqual({ p1: "a" });
+    expect(r0.sementes).toEqual({ sitebolt: "p9" });
+    expect(diferencaDoRegistro(r0, r0)).toEqual({ gruposGravar: [], gruposApagar: [], itensGravar: [], itensSoltar: [], sementesGravar: [], sementesApagar: [] });
+    let r1 = criarGrupo(r0, "GATUM", { id: "b" }).registro;
+    r1 = moverItem(r1, "p2", "b").registro;
+    r1 = moverItem(r1, "p1", null).registro;
+    r1 = registrarSemente(r1, "gatum", "p10");
+    const d = diferencaDoRegistro(r0, r1);
+    expect(d.gruposGravar.map((g) => g.id)).toEqual(["b"]);
+    expect(d.itensGravar).toEqual([{ item: "p2", grupo_id: "b" }]);
+    expect(d.itensSoltar).toEqual(["p1"]);
+    expect(d.sementesGravar).toEqual([{ produto_id: "gatum", projeto_id: "p10" }]);
+    // apagar o grupo: só o delete do grupo (os itens saem pelo cascade)
+    const r2 = apagarGrupo(r1, "b").registro;
+    const d2 = diferencaDoRegistro(r1, r2);
+    expect(d2.gruposApagar).toEqual(["b"]);
+    expect(d2.itensSoltar).toEqual([]);
   });
   it("normalizar descarta lixo: cor inválida, atribuição para grupo inexistente, grupo repetido", () => {
     const r = normalizarRegistro({ grupos: [{ id: "a", nome: "A", cor: "verde" }, { id: "a", nome: "Repetido" }, { id: "", nome: "x" }], atribuicoes: { p1: "a", p2: "zz" }, sementes: { s: 1, t: "u" } });
