@@ -87,6 +87,18 @@ async function clienteDaIA(mapa: Mapa): Promise<string | null> {
 
 // ─── leitura: mapas ─────────────────────────────────────────────
 
+/** MCP 2.57.1 (INF-26): grupo de cada projeto (lab_grupo_itens → lab_grupos). Sem tabela ou sem linha: sem grupo (null). */
+export async function gruposDosProjetos(banco: { from: (t: string) => any } = db()): Promise<Map<string, string>> {
+  const fora = new Map<string, string>();
+  try {
+    const [g, i] = await Promise.all([banco.from('lab_grupos').select('id, nome').limit(200), banco.from('lab_grupo_itens').select('item, grupo_id').limit(5000)]);
+    if (g.error || i.error) return fora;
+    const nome = new Map(lista(g.data).map((x) => [String(x.id), String(x.nome)]));
+    for (const x of lista(i.data)) { const n = nome.get(String(x.grupo_id)); if (n) fora.set(String(x.item), n); }
+  } catch { /* sem grupos: a lista segue igual */ }
+  return fora;
+}
+
 const ENTRADA_MAPAS = z.object({ projeto_id: UUID.optional(), client_id: UUID.optional(), detalhe: z.enum(['enxuto', 'completo']).optional(), incluir_arquivados: z.boolean().optional() }).strict();
 
 async function mapas(i: z.infer<typeof ENTRADA_MAPAS>, ctx: AuthContext) {
@@ -110,10 +122,11 @@ async function mapas(i: z.infer<typeof ENTRADA_MAPAS>, ctx: AuthContext) {
   if (i.incluir_arquivados !== true) q = q.eq('status', 'ativo');
   const { data, error } = await q;
   if (error) throw new ErroDaFerramenta('leitura', `lab_projetos: ${error.message}`);
+  const grupoDe = await gruposDosProjetos();
   const itens = lista(data).flatMap((p) => {
     const m = mapaDoCanvas(p.canvas);
     if (!m) return [];
-    return [{ id: p.id, nome: p.nome, client_id: p.client_id, versao: p.versao, status: p.status, updated_at: p.updated_at, modelo: m.modelo ?? null, dono: obj(m.dono).tipo ?? null, etapas: m.raiz.etapas.length, conexoes: m.raiz.setas.length }];
+    return [{ id: p.id, nome: p.nome, client_id: p.client_id, versao: p.versao, status: p.status, updated_at: p.updated_at, grupo: grupoDe.get(String(p.id)) ?? null, modelo: m.modelo ?? null, dono: obj(m.dono).tipo ?? null, etapas: m.raiz.etapas.length, conexoes: m.raiz.setas.length }];
   });
   return { formato: FORMATO_DO_MAPA, total: itens.length, mapas: itens.slice(0, 50) };
 }
@@ -121,7 +134,7 @@ async function mapas(i: z.infer<typeof ENTRADA_MAPAS>, ctx: AuthContext) {
 const mapasTool: ToolDefinition = {
   name: 'aceleriq_lab_canvas_mapas',
   title: 'Laboratório (canvas): mapas do funil',
-  description: 'Mapas do funil do Laboratório em canvas (/laboratorio, formato lab-canvas-v1). Sem projeto_id: lista os mapas ativos (incluir_arquivados: true soma os arquivados; nome, dono, modelo, etapas, conexões, versão). Com projeto_id: o mapa inteiro, com etapas (tipo, título, preço, link, copy aplicada), conexões (rótulo, valor, tom), grupos e canvas internos (Anúncios: campanha, conjunto, público, criativo). Leitura pura.',
+  description: 'Mapas do funil do Laboratório em canvas (/laboratorio, formato lab-canvas-v1). Sem projeto_id: lista os mapas ativos (incluir_arquivados: true soma os arquivados; nome, grupo, dono, modelo, etapas, conexões, versão). Com projeto_id: o mapa inteiro, com etapas (tipo, título, preço, link, copy aplicada), conexões (rótulo, valor, tom), grupos e canvas internos (Anúncios: campanha, conjunto, público, criativo). Leitura pura.',
   scopes: ['aceleriq:read'],
   annotations: READ,
   inputSchema: {
