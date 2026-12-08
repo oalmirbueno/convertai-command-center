@@ -267,7 +267,7 @@ $esperado_editavel$;
     || E'                AND NOT COALESCE(public.file_is_editable(child.id), true)\n'
     || E'              ), false)\n'
     || E'            )\n';
-  _norm_esperado text;
+  _norm_esperado bytea;
   _src text;
   _def text;
   _owner oid;
@@ -321,35 +321,47 @@ BEGIN
     RAISE EXCEPTION 'preflight: colunas de files, profiles ou do backup ausentes; nada aplicado';
   END IF;
 
-  _norm_esperado := btrim(regexp_replace((_esperado), '\s+', ' ', 'g'));
+  _norm_esperado := convert_to(
+    btrim(regexp_replace((_esperado) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')),
+    'UTF8'
+  );
 
   SELECT p.prosrc, p.proowner, p.proacl::text, p.prosecdef, p.provolatile, p.proconfig, p.prolang, p.prorettype
     INTO _src, _owner, _acl, _secdef, _volatile, _config, _lang, _rettype
     FROM pg_catalog.pg_proc AS p WHERE p.oid = _sig;
 
-  IF btrim(regexp_replace((_src), '\s+', ' ', 'g'))
-     = btrim(regexp_replace((replace(_esperado, _alvo, _novo)), '\s+', ' ', 'g')) THEN
+  IF convert_to(
+       btrim(regexp_replace((_src) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')),
+       'UTF8'
+     ) = convert_to(
+       btrim(regexp_replace(replace(_esperado, _alvo, _novo) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')),
+       'UTF8'
+     ) THEN
     RAISE EXCEPTION 'preflight: 20261208124643 já aplicada (forward-only); nada feito';
   END IF;
-  IF btrim(regexp_replace((_src), '\s+', ' ', 'g')) <> _norm_esperado THEN
+  IF convert_to(
+       btrim(regexp_replace((_src) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')),
+       'UTF8'
+     ) IS DISTINCT FROM _norm_esperado THEN
     RAISE EXCEPTION 'preflight: editorial_file_is_publishable_media difere do texto esperado (20261023160000); nada aplicado';
   END IF;
   IF _secdef IS NOT TRUE
     OR _volatile <> 's'
-    OR _config IS DISTINCT FROM ARRAY['search_path=""']::text[]
+    OR convert_to(array_to_string(_config, E'\x1f'), 'UTF8')
+       IS DISTINCT FROM convert_to('search_path=""', 'UTF8')
     OR _lang <> (SELECT oid FROM pg_catalog.pg_language WHERE lanname = 'sql')
     OR _rettype <> 'boolean'::regtype::oid THEN
     RAISE EXCEPTION 'preflight: atributos de editorial_file_is_publishable_media inesperados; nada aplicado';
   END IF;
 
-  IF btrim(regexp_replace(((SELECT prosrc FROM pg_catalog.pg_proc
-        WHERE oid = 'public.editorial_file_client_approval_waived(uuid,uuid,uuid)'::regprocedure)), '\s+', ' ', 'g'))
-     <> btrim(regexp_replace((_esperado_dispensa), '\s+', ' ', 'g')) THEN
+  IF convert_to(btrim(regexp_replace(((SELECT prosrc FROM pg_catalog.pg_proc
+        WHERE oid = 'public.editorial_file_client_approval_waived(uuid,uuid,uuid)'::regprocedure)) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')), 'UTF8')
+     IS DISTINCT FROM convert_to(btrim(regexp_replace((_esperado_dispensa) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')), 'UTF8') THEN
     RAISE EXCEPTION 'preflight: editorial_file_client_approval_waived difere de 20261204143219; nada aplicado';
   END IF;
-  IF btrim(regexp_replace(((SELECT prosrc FROM pg_catalog.pg_proc
-        WHERE oid = 'public.file_is_editable(uuid)'::regprocedure)), '\s+', ' ', 'g'))
-     <> btrim(regexp_replace((_esperado_editavel), '\s+', ' ', 'g')) THEN
+  IF convert_to(btrim(regexp_replace(((SELECT prosrc FROM pg_catalog.pg_proc
+        WHERE oid = 'public.file_is_editable(uuid)'::regprocedure)) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')), 'UTF8')
+     IS DISTINCT FROM convert_to(btrim(regexp_replace((_esperado_editavel) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')), 'UTF8') THEN
     RAISE EXCEPTION 'preflight: file_is_editable difere de 20260727132145; nada aplicado';
   END IF;
   IF position('editorial_file_client_approval_waived' IN (SELECT prosrc FROM pg_catalog.pg_proc
@@ -380,13 +392,29 @@ BEGIN
   EXECUTE replace(_def, _alvo, _novo);
 
   -- ─── 3) conferência (só leitura) ────────────────────────────────────
-  IF btrim(regexp_replace(((SELECT prosrc FROM pg_catalog.pg_proc WHERE oid = _sig)), '\s+', ' ', 'g'))
-     <> btrim(regexp_replace((replace(_esperado, _alvo, _novo)), '\s+', ' ', 'g')) THEN
+  IF convert_to(
+       btrim(regexp_replace(((SELECT prosrc FROM pg_catalog.pg_proc WHERE oid = _sig)) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')),
+       'UTF8'
+     ) IS DISTINCT FROM convert_to(
+       btrim(regexp_replace(replace(_esperado, _alvo, _novo) COLLATE "C", '\s+' COLLATE "C", ' ' COLLATE "C", 'g')),
+       'UTF8'
+     ) THEN
     RAISE EXCEPTION 'conferência: corpo novo de editorial_file_is_publishable_media difere do esperado; desfeito';
   END IF;
-  IF (SELECT row(p.proowner, p.proacl::text, p.prosecdef, p.provolatile, p.proconfig, p.prolang, p.prorettype)
-        FROM pg_catalog.pg_proc AS p WHERE p.oid = _sig)
-     IS DISTINCT FROM row(_owner, _acl, _secdef, _volatile, _config, _lang, _rettype) THEN
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc AS p WHERE p.oid = _sig
+      AND (
+        p.proowner IS DISTINCT FROM _owner
+        OR convert_to(COALESCE(p.proacl::text, ''), 'UTF8')
+           IS DISTINCT FROM convert_to(COALESCE(_acl, ''), 'UTF8')
+        OR p.prosecdef IS DISTINCT FROM _secdef
+        OR p.provolatile IS DISTINCT FROM _volatile
+        OR convert_to(array_to_string(p.proconfig, E'\x1f'), 'UTF8')
+           IS DISTINCT FROM convert_to(array_to_string(_config, E'\x1f'), 'UTF8')
+        OR p.prolang IS DISTINCT FROM _lang
+        OR p.prorettype IS DISTINCT FROM _rettype
+      )
+  ) THEN
     RAISE EXCEPTION 'conferência: dono, privilégios ou atributos mudaram; desfeito';
   END IF;
 
