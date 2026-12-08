@@ -3529,6 +3529,14 @@
       "remote_name": "crm_admin_vendas_dos_clientes",
       "remote_statements_sha256": "a3ad872a55c54116dcb35da2c3a934cd1c4a1d4cd6c15e21feac559fb475894c",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208193628",
+      "path": "supabase/migrations/20261208193628_lab_grupos.sql",
+      "local_sha256": "2c6290a85176547fa7cdcf62ca5e4cdc13ebab73e5c5958829c4a4e146579e7b",
+      "remote_name": "lab_grupos",
+      "remote_statements_sha256": "9674f54f9e520c557343b35f4f5ea36ff746fcbdcaaf1b098dd1d48b09fe5d85",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
