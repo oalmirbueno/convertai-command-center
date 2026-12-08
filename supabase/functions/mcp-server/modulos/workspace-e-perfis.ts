@@ -803,7 +803,7 @@ const retirarTool: ToolDefinition = {
   name: 'aceleriq_workspace_retirar_aprovacao',
   title: 'Retirar arquivo da aprovação',
   description:
-    'Cancela a aprovação pendente do cliente em um arquivo (Workspace/Estúdio já enviado). O arquivo fica interno, invisível para o cliente, sem apagar o blob. Efeito visível ao cliente: exige confirmar=true e idempotency_key. Exige files:write e o cliente no escopo. Só admin ou gestor na função do banco.',
+    'Retira da visibilidade do cliente um arquivo pendente ou já reprovado (Workspace/Estúdio já enviado). O arquivo fica interno sem apagar o blob; a decisão de reprovação permanece no histórico. Efeito visível ao cliente: exige confirmar=true e idempotency_key. Exige files:write e o cliente no escopo. Só admin ou gestor na função do banco.',
   scopes: ['files:write'],
   annotations: ESCRITA_CONFIRMADA,
   inputSchema: {
@@ -811,7 +811,7 @@ const retirarTool: ToolDefinition = {
     additionalProperties: false,
     required: ['file_id', 'confirmar', 'idempotency_key'],
     properties: {
-      file_id: { type: 'string', format: 'uuid', description: 'Id em public.files da raiz que está com approval_status pending e visibility approval.' },
+      file_id: { type: 'string', format: 'uuid', description: 'Id da raiz em public.files com visibility approval e approval_status pending ou rejected.' },
       confirmar: { type: 'boolean', const: true, description: 'Tem que ser true: o cliente deixa de ver o arquivo.' },
       idempotency_key: { type: 'string', description: 'Chave estável de 8 a 120 caracteres. Repetir não retira de novo.' },
     },

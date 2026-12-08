@@ -67,6 +67,7 @@ describe("retirar da aprovação", () => {
 
   it("só o que o cliente ainda não decidiu e está visível", () => {
     expect(podeRetirarDaAprovacao(pendente)).toBe(true);
+    expect(podeRetirarDaAprovacao({ ...pendente, approval_status: "rejected", locked_at: "2026-12-04" })).toBe(true);
     expect(podeRetirarDaAprovacao({ ...pendente, approval_status: "approved" })).toBe(false);
     expect(podeRetirarDaAprovacao({ ...pendente, visibility: "internal" })).toBe(false);
     expect(podeRetirarDaAprovacao({ ...pendente, locked_at: "2026-11-01" })).toBe(false);
@@ -74,16 +75,19 @@ describe("retirar da aprovação", () => {
   });
 
   it("a migration volta ao rascunho interno, grava o evento e não apaga", () => {
-    const sql = ler("supabase/migrations/20261111143100_retirar_arquivo_da_aprovacao.sql");
+    const original = ler("supabase/migrations/20261111143100_retirar_arquivo_da_aprovacao.sql");
+    const sql = ler("supabase/migrations/20261208184222_retirar_arquivo_reprovado_da_visibilidade.sql");
     expect(sql).toContain("'approval_withdrawn'");
-    expect(sql).toContain("visibility = 'internal'");
-    expect(sql).toContain("approval_status = 'none'");
-    expect(sql).toContain("agency_approval_status = 'not_requested'");
-    expect(sql).toContain("locked_at = NULL");
-    expect(sql).toContain("can_manage_client");
-    expect(sql).toContain("sent_for_approval_file_id = NULL");
+    expect(sql).toContain("'pending', 'rejected'");
+    expect(sql).toContain("_file.approval_status");
+    expect(original).toContain("visibility = 'internal'");
+    expect(original).toContain("approval_status = 'none'");
+    expect(original).toContain("agency_approval_status = 'not_requested'");
+    expect(original).toContain("locked_at = NULL");
+    expect(original).toContain("can_manage_client");
+    expect(original).toContain("sent_for_approval_file_id = NULL");
     expect(sql).not.toMatch(/DELETE FROM public\.files/i);
-    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.withdraw_file_client_approval(uuid) TO authenticated");
+    expect(original).toContain("GRANT EXECUTE ON FUNCTION public.withdraw_file_client_approval(uuid) TO authenticated");
   });
 
   it("o botão fica na tela do arquivo e só para admin ou gestor", () => {
