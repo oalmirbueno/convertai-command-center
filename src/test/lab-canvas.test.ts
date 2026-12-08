@@ -195,3 +195,37 @@ describe("lab-canvas: link da página", () => {
     expect(cap).toContain("tela=celular");
   });
 });
+
+describe("lab-canvas v4 (t145u)", () => {
+  it("distribuir estica o funil para ocupar a tela, com zoom entre 75% e 100% (70% abaixo de 1400 px)", async () => {
+    const { distribuir } = await import("@/features/lab-canvas/layout");
+    const n = mapaDe("tripwire").raiz;
+    const grande = distribuir(n, { w: 1920, h: 980 });
+    expect(grande.s).toBeLessThanOrEqual(1);
+    expect(grande.nivel.etapas.every((e) => typeof e.x === "number" && typeof e.y === "number")).toBe(true);
+    const m1440 = distribuir(n, { w: 1440, h: 800 });
+    expect(m1440.s).toBeGreaterThanOrEqual(0.75);
+    const m1280 = distribuir(n, { w: 1280, h: 700 });
+    expect(m1280.s).toBeGreaterThanOrEqual(0.7);
+    // Etapa já arrastada fica onde está.
+    const solta = { ...n, etapas: n.etapas.map((e, i) => (i === 0 ? { ...e, x: 999, y: 111 } : e)) };
+    expect(distribuir(solta, { w: 1440, h: 800 }).nivel.etapas[0]).toMatchObject({ x: 999, y: 111 });
+  });
+
+  it("conexões salvas: sem duplicar, sem ligar na mesma etapa; copy, cor, tamanho, valor da seta e grupos sobrevivem", () => {
+    const m = mapaDe("tripwire");
+    const [a, b] = m.raiz.etapas;
+    const raiz = {
+      ...m.raiz,
+      etapas: m.raiz.etapas.map((e, i) => (i === 0 ? { ...e, cor: "#1D4ED8", icone: "foguete", tamanho: "grande" as const, copy: { headline: "Oi", bullets: ["um", "dois"], cta: "Ir" } } : e)),
+      setas: [...m.raiz.setas, { id: "x1", de: a.id, para: b.id, valor: "30%" }, { id: "x2", de: a.id, para: b.id }, { id: "x3", de: a.id, para: a.id }],
+      grupos: [{ id: "g1", titulo: "Topo", ids: [a.id, b.id, "nao_existe"] }],
+    };
+    const volta = mapaDoCanvas(canvasDoMapa({ ...m, raiz }))!;
+    const pares = volta.raiz.setas.map((s) => `${s.de}>${s.para}`);
+    expect(new Set(pares).size).toBe(pares.length);
+    expect(volta.raiz.setas.some((s) => s.de === s.para)).toBe(false);
+    expect(volta.raiz.etapas[0]).toMatchObject({ cor: "#1D4ED8", icone: "foguete", tamanho: "grande", copy: { headline: "Oi", bullets: ["um", "dois"], cta: "Ir" } });
+    expect(volta.raiz.grupos).toEqual([{ id: "g1", titulo: "Topo", ids: [a.id, b.id] }]);
+  });
+});
