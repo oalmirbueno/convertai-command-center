@@ -70,7 +70,7 @@ export const ZOOM_MINIMO_INICIAL = 0.75;
 export function escalaParaCaber(area: { w: number; h: number }, mundo: { w: number; h: number }) {
   if (area.w <= 0 || area.h <= 0) return 1;
   const cabe = Math.min(area.w / mundo.w, area.h / mundo.h, 1);
-  return Math.max(ZOOM_MINIMO_INICIAL, Math.round(cabe * 1000) / 1000);
+  return Math.max(zoomMinimoPara(area.w), Math.round(cabe * 1000) / 1000);
 }
 
 /** Posição da vista para o conteúdo: centraliza quando cabe; quando passa da área, alinha pelo começo (esquerda/topo). */
@@ -112,11 +112,13 @@ export function pontaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa) {
 // ------------------------------------------------------------------ distribuição na tela (t145u)
 
 /** Menor passo entre colunas/linhas: abaixo disso os valores nas setas encostam nos cartões. */
-export const PASSO_X_MINIMO = 260;
+export const PASSO_X_MINIMO = 248;
 export const PASSO_Y_MINIMO = 216;
 const PASSO_X_MAXIMO = 380;
 const PASSO_Y_MAXIMO = 330;
-const BORDA = 64;
+const BORDA = 40;
+/** Em telas abaixo de 1400 px de largura (ex.: 1280x800) o piso cai para 70% para o funil inteiro caber. */
+export const zoomMinimoPara = (largura: number) => (largura > 0 && largura < 1400 ? 0.7 : ZOOM_MINIMO_INICIAL);
 
 export type Grade = { px: number; py: number };
 
@@ -132,7 +134,7 @@ export function distribuir(nivel: NivelDoMapa, area: { w: number; h: number }): 
   const rows = Math.max(...naGrade.map((e) => e.linha)) + 1;
   const largura = (px: number) => cols * px + BORDA * 2;
   const altura = (py: number) => rows * py + BORDA * 2;
-  const s = Math.max(ZOOM_MINIMO_INICIAL, Math.min(1, area.w / largura(PASSO_X_MINIMO), area.h / altura(PASSO_Y_MINIMO)));
+  const s = Math.max(zoomMinimoPara(area.w), Math.min(1, area.w / largura(PASSO_X_MINIMO), area.h / altura(PASSO_Y_MINIMO)));
   const px = Math.round(Math.max(PASSO_X_MINIMO, Math.min(PASSO_X_MAXIMO, (area.w / s - BORDA * 2) / cols)));
   const py = Math.round(Math.max(PASSO_Y_MINIMO, Math.min(PASSO_Y_MAXIMO, (area.h / s - BORDA * 2) / rows)));
   const etapas = nivel.etapas.map((e) => (typeof e.x === "number" && typeof e.y === "number" ? e : { ...e, x: MARGEM + e.coluna * px + px / 2, y: MARGEM + e.linha * py + py / 2 }));

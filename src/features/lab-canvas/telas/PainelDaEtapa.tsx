@@ -197,7 +197,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
         </section>
       ) : null}
       {ehAnuncio ? (
-        <div className={`col-span-12 space-y-3 ${e.tipo === "resultado" ? "" : "xl:col-span-4"}`}>
+        <div className={`col-span-12 space-y-3 ${e.tipo === "resultado" ? "" : "xl:col-span-4 xl:row-span-2"}`}>
           <Titulo texto={campanhaAtual ? `Números · ${campanhaAtual.nome}` : "Números (30 dias)"} />
           <Metricas lista={metricas} />
           {r && r.ate ? <p className="text-[12px] text-[#4A5057]">Último dia com dado: {r.ate.split("-").reverse().join("/")}. Gasto na moeda da conta.</p> : null}
@@ -210,7 +210,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
       ) : null}
 
       {(ehCriativo || e.tipo === "anuncio") ? (
-        <section className="col-span-12" aria-label="Criativos">
+        <section className={`col-span-12 ${e.tipo === "anuncio" ? "xl:col-span-8" : ""}`} aria-label="Criativos">
           <Titulo texto={ehCriativo ? "Criativo (Mesa Ads e Agenda)" : "Criativos desta campanha"} extra={criativos.isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-label="Lendo" /> : null} />
           {ehCriativo && (criativoAtual || e.imagem) ? (
             <div className="mb-3 flex gap-4 rounded-2xl border border-[#E4E7EA] bg-white p-3" data-criativo-escolhido="">
@@ -219,7 +219,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
             </div>
           ) : null}
           {!temAlvo ? <Aviso texto="Escolha o dono do mapa para puxar os criativos." /> : criativos.isLoading ? <Esqueleto n={6} grade /> : (criativos.data || []).length ? (
-            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6" data-grade-de-criativos="">
+            <div className={`grid grid-cols-3 gap-2.5 sm:grid-cols-4 ${e.tipo === "anuncio" ? "" : "lg:grid-cols-6"}`} data-grade-de-criativos="">
               {(criativos.data || []).slice(0, 24).map((c) => (
                 <button
                   key={c.adId}

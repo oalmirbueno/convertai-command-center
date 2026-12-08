@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Maximize, Minus, Pencil, Plus } from "lucide-react";
+import { Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
 import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, pontaDaSeta, posicaoDa, posicaoDaVista } from "../layout";
@@ -333,6 +333,15 @@ export default function QuadroDoMapa(p: Props) {
     const t = tela((x0 + x1) / 2, y0);
     return { x: Math.max(250, Math.min(tam.w - 250, t.x)), y: Math.max(56, t.y - 14) };
   })();
+  // Mini-mapa só aparece quando parte do funil está fora da vista (ou se a pessoa ligar).
+  const foraDaVista = (() => {
+    if (!tam.w || !nivel.etapas.length) return false;
+    const c = caixaDoNivel(nivel);
+    const x0 = visao.x + c.x * visao.s, y0 = visao.y + c.y * visao.s;
+    return x0 < -4 || y0 < -4 || x0 + c.w * visao.s > tam.w + 4 || y0 + c.h * visao.s > tam.h + 4;
+  })();
+  const [miniLigado, setMiniLigado] = useState<boolean | null>(null);
+  const mostrarMini = miniLigado === null ? foraDaVista : miniLigado;
   const setaSel = setaAtiva ? nivel.setas.find((s) => s.id === setaAtiva) : null;
   const geoSel = setaSel ? geometria(setaSel) : null;
 
@@ -381,20 +390,12 @@ export default function QuadroDoMapa(p: Props) {
             const tom = s.tom || "neutro";
             const cor = COR_DA_SETA[tom];
             const ativa = setaAtiva === s.id;
-            const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
-            const largura = texto ? Math.max(40, texto.length * 6.4 + 18) : 0;
             const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
             return (
               <g key={s.id} data-seta={s.id} data-seta-ativa={ativa ? "" : undefined}>
                 <path d={g.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: "stroke", cursor: "pointer" }} onPointerDown={escolher} data-toque-da-seta="" />
                 {ativa ? <path d={g.d} fill="none" stroke="#00A500" strokeOpacity={0.22} strokeWidth={9} strokeLinecap="round" /> : null}
                 <path d={g.d} fill="none" stroke={cor} strokeWidth={tom === "neutro" ? 1.9 : 2.3} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
-                {texto ? (
-                  <g transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta="" style={{ pointerEvents: "all", cursor: "pointer" }} onPointerDown={escolher}>
-                    <rect width={largura} height={20} rx={10} fill="#fff" stroke={ativa ? "#00A500" : tom === "neutro" ? "#DDE1E5" : cor} strokeWidth={ativa ? 1.5 : 1} />
-                    <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill={tom === "neutro" ? "#4A5057" : cor} style={{ fontFamily: "inherit" }}>{texto}</text>
-                  </g>
-                ) : null}
               </g>
             );
           })}
@@ -475,6 +476,25 @@ export default function QuadroDoMapa(p: Props) {
             </div>
           );
         })}
+        {/* Rótulos e valores das setas por cima dos cartões: nunca ficam escondidos atrás de um cartão. */}
+        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} style={{ zIndex: 5 }} aria-hidden="true">
+          {nivel.setas.map((s) => {
+            const g = geometria(s);
+            if (!g) return null;
+            const tom = s.tom || "neutro";
+            const cor = COR_DA_SETA[tom];
+            const ativa = setaAtiva === s.id;
+            const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
+            const largura = texto ? Math.max(40, texto.length * 6.4 + 18) : 0;
+            const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
+            return texto ? (
+              <g key={s.id} transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta={s.id} style={{ pointerEvents: "all", cursor: "pointer" }} onPointerDown={escolher}>
+                <rect width={largura} height={20} rx={10} fill="#fff" stroke={ativa ? "#00A500" : tom === "neutro" ? "#DDE1E5" : cor} strokeWidth={ativa ? 1.5 : 1} />
+                <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill={tom === "neutro" ? "#4A5057" : cor} style={{ fontFamily: "inherit" }}>{texto}</text>
+              </g>
+            ) : null;
+          })}
+        </svg>
       </div>
 
       {caixaDaSelecao ? (
@@ -512,7 +532,7 @@ export default function QuadroDoMapa(p: Props) {
         );
       })() : null}
 
-      <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} />
+      {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}
 
       <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
         <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
@@ -520,6 +540,9 @@ export default function QuadroDoMapa(p: Props) {
         </button>
         <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
           <Minus className="h-4 w-4" />
+        </button>
+        <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F1F3F5] ${mostrarMini ? "text-[#007A00]" : "text-[#111]"}`} onClick={() => setMiniLigado(!mostrarMini)} aria-pressed={mostrarMini} aria-label={mostrarMini ? "Esconder o mini-mapa" : "Mostrar o mini-mapa"} title="Mini-mapa" data-alternar-minimapa="">
+          <MapIcon className="h-4 w-4" />
         </button>
         <span className="w-12 text-center text-[12px] tabular-nums text-[#4A5057]">{Math.round(visao.s * 100)}%</span>
         <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1.2)} aria-label="Aumentar zoom">
