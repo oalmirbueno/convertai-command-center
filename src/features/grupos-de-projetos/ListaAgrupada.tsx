@@ -230,7 +230,7 @@ export default function ListaAgrupada<T extends ItemAgrupavel>({ vista, itens, b
                   />
                 ) : null}
               </header>
-              {fechado ? null : s.itens.length ? <div className="max-h-[640px] overflow-y-auto overscroll-contain px-1.5 pb-1.5 pt-1" data-rolagem-do-grupo={id}>{grade(s.itens)}</div> : <p className="px-3 pb-3 pt-1 text-[14px] text-[#8A9097]" data-secao-vazia="">{busca ? "Nada neste grupo com essa busca." : secaoVazia(s)}</p>}
+              {fechado ? null : s.itens.length ? <div className="px-1.5 pb-1.5 pt-1 lg:max-h-[640px] lg:overflow-y-auto lg:overscroll-contain" data-rolagem-do-grupo={id}>{grade(s.itens)}</div> : <p className="px-3 pb-3 pt-1 text-[14px] text-[#8A9097]" data-secao-vazia="">{busca ? "Nada neste grupo com essa busca." : secaoVazia(s)}</p>}
             </section>
           );
         })
