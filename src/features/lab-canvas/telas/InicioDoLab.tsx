@@ -48,20 +48,37 @@ function quando(iso: string) {
   return dias <= 0 ? "hoje" : dias === 1 ? "ontem" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-/** Altura que sobra da janela abaixo de onde o bloco começa: a página não rola, só as listas de dentro. */
+/**
+ * Altura que sobra da janela abaixo de onde o bloco começa: a página não rola, só o bloco por dentro.
+ * Mede de novo quando a página muda de tamanho ou de modo (tela cheia liga/desliga): antes a medida
+ * ficava velha ao entrar na tela cheia e o bloco branco terminava na metade (t145u, 08/12).
+ */
 function useAlturaQueSobra(ref: React.RefObject<HTMLElement>) {
   const [alto, setAlto] = useState<number | null>(null);
   useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let quadro = 0;
     const medir = () => {
-      const el = ref.current;
-      if (!el) return;
-      const reserva = window.matchMedia("(min-width: 768px)").matches ? 14 : 72;
-      setAlto(Math.max(440, Math.floor(window.innerHeight - el.getBoundingClientRect().top - reserva)));
+      cancelAnimationFrame(quadro);
+      quadro = requestAnimationFrame(() => {
+        const atual = ref.current;
+        if (!atual) return;
+        const pagina = atual.closest("[data-pagina-laboratorio]") as HTMLElement | null;
+        const cheia = !!pagina && pagina.hasAttribute("data-tela-cheia");
+        const reserva = cheia ? 14 : window.matchMedia("(min-width: 768px)").matches ? 14 : 72;
+        setAlto(Math.max(420, Math.floor(window.innerHeight - atual.getBoundingClientRect().top - reserva)));
+      });
     };
     medir();
     const t = window.setTimeout(medir, 350);
     window.addEventListener("resize", medir);
-    return () => { window.clearTimeout(t); window.removeEventListener("resize", medir); };
+    const pagina = el.closest("[data-pagina-laboratorio]");
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(medir) : null;
+    if (ro) { ro.observe(document.documentElement); if (pagina) ro.observe(pagina); if (el.parentElement) ro.observe(el.parentElement); }
+    const mo = pagina && typeof MutationObserver !== "undefined" ? new MutationObserver(medir) : null;
+    if (mo && pagina) mo.observe(pagina, { attributes: true, attributeFilter: ["data-tela-cheia", "class"] });
+    return () => { cancelAnimationFrame(quadro); window.clearTimeout(t); window.removeEventListener("resize", medir); ro?.disconnect(); mo?.disconnect(); };
   }, [ref]);
   return alto;
 }
