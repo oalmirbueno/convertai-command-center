@@ -31,7 +31,7 @@ export function BarraDeSelecao({ etapas, agrupadas, onRenomear, onMudar, onDupli
   const proximo: Record<TamanhoDaEtapa, TamanhoDaEtapa> = { compacto: "normal", normal: "grande", grande: "compacto" };
   return (
     <div className={`relative flex items-center gap-0.5 rounded-full p-1 ${VIDRO}`} role="toolbar" aria-label="Personalizar a seleção" data-barra-da-selecao="" onPointerDown={(e) => e.stopPropagation()}>
-      {uma ? <button type="button" className={`${BOTAO} bg-[#111] text-white hover:bg-[#2B2F33]`} onClick={onAbrir} data-abrir-selecao="">Abrir</button> : <span className="px-3 text-[12.5px] font-semibold text-[#3D4247]">{etapas.length} selecionadas</span>}
+      {uma ? <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white hover:bg-[#2B2F33]" onClick={onAbrir} data-abrir-selecao="">Abrir</button> : <span className="px-3 text-[12.5px] font-semibold text-[#3D4247]">{etapas.length} selecionadas</span>}
       {uma ? <button type="button" className={BOTAO} onClick={onRenomear} title="Renomear (F2)" data-renomear=""><Pencil className="h-4 w-4" aria-hidden="true" />Renomear</button> : null}
       <button type="button" className={BOTAO} onClick={() => setAberto(aberto === "cor" ? null : "cor")} aria-expanded={aberto === "cor"} data-escolher-cor=""><Palette className="h-4 w-4" aria-hidden="true" />Cor</button>
       <button type="button" className={BOTAO} onClick={() => setAberto(aberto === "icone" ? null : "icone")} aria-expanded={aberto === "icone"} data-escolher-icone=""><Shapes className="h-4 w-4" aria-hidden="true" />Ícone</button>
