@@ -250,8 +250,14 @@ export const ESTIMATIVA_DAS_CAMADAS_USD = 0.2;
  * Separar em camadas (08/12): o Nano Banana 3 devolve o fundo refeito e cada
  * objeto ou texto como PNG transparente; tudo entra no acervo como derivada.
  */
-export async function separarEmCamadas(clientId: string, imagemId: string, resolucao: "1K" | "2K" | "4K" = "2K"): Promise<ResultadoDasCamadas> {
-  const d = await chamarFuncao("mesa-foto", { acao: "camadas_separar", client_id: clientId, imagem_id: imagemId, resolucao });
+/** Foto do acervo (Mesa Foto) ou arte de uma lâmina do Estúdio da Mesa. */
+export type AlvoDasCamadas = { clientId: string; imagemId: string } | { trabalhoId: string; ordem: number; versao?: number | null };
+
+export async function separarEmCamadas(alvo: AlvoDasCamadas, resolucao: "1K" | "2K" | "4K" = "2K"): Promise<ResultadoDasCamadas> {
+  const origem = "trabalhoId" in alvo
+    ? { trabalho_id: alvo.trabalhoId, ordem: alvo.ordem, ...(alvo.versao ? { versao: alvo.versao } : {}) }
+    : { client_id: alvo.clientId, imagem_id: alvo.imagemId };
+  const d = await chamarFuncao("mesa-foto", { acao: "camadas_separar", ...origem, resolucao });
   const lista = Array.isArray(d?.camadas) ? d.camadas : [];
   return {
     camadas: lista.map((c: any) => ({

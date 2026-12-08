@@ -67,6 +67,7 @@ import {
 // Frente MF (27/09): post de fotos da Mesa Foto no mesmo trabalho do Estúdio (não gera arte aqui).
 import { ehPostDeFotos, linkDoPostNaMesaFoto } from "../../../supabase/functions/_shared/post-de-fotos";
 import { Ampliar, type ImagemAmpliavel } from "./Ampliar";
+import { SepararEmCamadas } from "@/components/ferramentas/SepararEmCamadas";
 import CardDoEstudio, { type OpcoesDoAjuste, type PainelDaLamina } from "./CardDoEstudio";
 import GifDaLamina from "./GifDaLamina";
 import DiretorDoEstudio from "./DiretorDoEstudio";
@@ -1744,6 +1745,13 @@ export function DetalheDoItem({
               <>
                 <EstudioAvisoDoRosto trabalhoId={trabalho.id} versao={versaoNaTela as any} />
                 <EstudioAvisosDaGeracao versao={versaoNaTela as any} />
+                {versaoNaTela ? (
+                  <SepararEmCamadas
+                    className="mt-2"
+                    alvo={{ trabalhoId: trabalho.id, ordem: cardSelecionado.ordem, versao: (versaoNaTela as { versao?: number }).versao ?? null }}
+                    ocupado={laminaOcupada(cardSelecionado.ordem)}
+                  />
+                ) : null}
               </>
             }
             onAbrirFotos={() => abrirFerramenta("fotos", false)}
