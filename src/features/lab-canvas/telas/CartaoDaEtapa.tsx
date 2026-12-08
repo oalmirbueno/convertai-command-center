@@ -44,8 +44,9 @@ function FotoDaPagina({ url, sugerida }: { url: string; sugerida: boolean }) {
           Sem foto da página
         </div>
       ) : null}
-      <span className="absolute bottom-2 left-2 max-w-[80%] truncate rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#2B2F33] shadow-sm">
-        {host}{sugerida ? " · sugerido" : ""}
+      <span className="absolute bottom-2 left-2 max-w-[80%] truncate rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#2B2F33] shadow-sm" title={sugerida ? "Site sugerido do dono (escolha o link na etapa)" : url} data-sugerido={sugerida ? "" : undefined}>
+        {/* Leva C: menos texto no cartão; o "sugerido" vira traço claro e o título explica. */}
+        {host}
       </span>
     </div>
   );
@@ -79,7 +80,7 @@ function MiniConversa({ destino, texto }: { destino: string | null; texto: strin
 /** Só o número vivo (círculos de canal e o bloco de WhatsApp). */
 function SinalVivo({ e, curto }: { e: EtapaDoMapa; curto?: boolean }) {
   const m = metricaAoVivo(e, useNumerosAoVivo());
-  if (!m) return null;
+  if (!m || (m.fonte !== "conectar" && !m.valor)) return null;
   if (m.fonte === "conectar") return <span className="rounded-full border border-dashed border-[#B9BFC6] bg-white px-1.5 text-[11.5px] text-[#4A5057]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>;
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/90 px-1.5 text-[12px] text-[#4A5057]" title={`${m.rotulo} · fonte: ${m.fonte}`} data-numero-vivo="">
@@ -90,7 +91,9 @@ function SinalVivo({ e, curto }: { e: EtapaDoMapa; curto?: boolean }) {
 
 function Sinais({ e, temFilho }: { e: EtapaDoMapa; temFilho: boolean }) {
   const vivo = metricaAoVivo(e, useNumerosAoVivo());
-  const m = vivo || (e.metricas && e.metricas.find((x) => x.valor));
+  const m0 = vivo || (e.metricas && e.metricas.find((x) => x.valor));
+  // Leva C: número vivo sem dado não ocupa o cartão (o "sem dado" fica na janela da etapa).
+  const m = m0 && (m0.fonte === "conectar" || m0.valor) ? m0 : null;
   return (
     <>
       {m && m.fonte === "conectar" ? <span className="rounded-full border border-dashed border-[#B9BFC6] px-1.5 text-[11.5px] text-[#4A5057]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>

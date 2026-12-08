@@ -5,6 +5,8 @@ import { caixaDoNivel, posicaoDa } from "../layout";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa, TamanhoDaEtapa, TomDaSeta } from "../tipos";
 
 /** Vidro dos flutuantes: branco ~92% com desfoque; a leitura vem antes do efeito. */
+// Leva C: editor por cima dos cartões fica branco cheio (o vidro deixava passar o texto do cartão de trás, o "13" em 1280).
+export const FIRME = "border border-[#E4E7EA] bg-white shadow-[0_18px_50px_-18px_rgba(17,17,17,.35)]";
 export const VIDRO = "border border-white/70 bg-white/[0.92] shadow-[0_18px_50px_-18px_rgba(17,17,17,.35)] backdrop-blur-xl supports-[backdrop-filter]:bg-white/[0.88]";
 
 const BOTAO = "flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-[#1F2328] hover:bg-[#EEF0F2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00A500]";
@@ -81,7 +83,7 @@ export function EditorDeSeta({ seta, de, para, onMudar, onApagar, onFechar }: { 
   const primeiro = useRef<HTMLInputElement>(null);
   useEffect(() => { primeiro.current?.focus({ preventScroll: true }); }, [seta.id]);
   return (
-    <div className={`w-[300px] rounded-2xl p-3 ${VIDRO}`} role="dialog" aria-label="Editar a conexão" data-editor-da-seta={seta.id} onPointerDown={(e) => e.stopPropagation()}>
+    <div className={`w-[300px] rounded-2xl p-3 ${FIRME}`} role="dialog" aria-label="Editar a conexão" data-editor-da-seta={seta.id} onPointerDown={(e) => e.stopPropagation()}>
       <div className="mb-2 flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-[12.5px] text-[#4A5057]"><b className="text-[#111]">{de}</b> → <b className="text-[#111]">{para}</b></p>
         <button type="button" onClick={onFechar} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-[#EEF0F2]" aria-label="Fechar"><X className="h-4 w-4" /></button>
