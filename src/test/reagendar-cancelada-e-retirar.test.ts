@@ -77,9 +77,9 @@ describe("retirar da aprovação", () => {
   it("a migration volta ao rascunho interno, grava o evento e não apaga", () => {
     const original = ler("supabase/migrations/20261111143100_retirar_arquivo_da_aprovacao.sql");
     const sql = ler("supabase/migrations/20261208184222_retirar_arquivo_reprovado_da_visibilidade.sql");
-    expect(sql).toContain("'approval_withdrawn'");
-    expect(sql).toContain("'pending', 'rejected'");
-    expect(sql).toContain("_file.approval_status");
+    expect(sql).toContain("_file.approval_status IS DISTINCT FROM 'pending' AND _file.approval_status IS DISTINCT FROM 'rejected'");
+    expect(sql).toContain("_file.approval_status,");
+    expect(sql).toContain("withdraw_file_client_approval guard not found");
     expect(original).toContain("visibility = 'internal'");
     expect(original).toContain("approval_status = 'none'");
     expect(original).toContain("agency_approval_status = 'not_requested'");
