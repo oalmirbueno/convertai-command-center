@@ -78,6 +78,9 @@ export function podeRetirarDaAprovacao(f: {
   visibility?: string | null;
   approval_status?: string | null;
 } | null | undefined): boolean {
-  if (!f || f.parent_file_id || f.archived_at || f.locked_at) return false;
-  return f.visibility === "approval" && f.approval_status === "pending";
+  if (!f || f.parent_file_id || f.archived_at || f.visibility !== "approval") return false;
+  // A reprovação já encerrou a decisão do cliente, mas o arquivo continua visível.
+  // Permitir apenas recolhê-lo para interno; a revisão é imutável e o evento preserva a decisão.
+  if (f.approval_status === "rejected") return true;
+  return f.approval_status === "pending" && !f.locked_at;
 }
