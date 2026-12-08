@@ -2,6 +2,7 @@ import {
   BadgeCheck, BarChart3, ClipboardList, CreditCard, Crosshair, Facebook, FileText, Globe, GraduationCap, Home, Hourglass, Image as IconeImagem,
   Instagram, Layers, LayoutTemplate, Linkedin, ListChecks, ListPlus, Mail, MailCheck, MailPlus, Megaphone, MessageCircle, MessagesSquare,
   Music2, Phone, PlayCircle, Presentation, Repeat, Search, ShoppingCart, Sparkles, StickyNote, Target, TrendingDown, TrendingUp, Users, UsersRound,
+  Rocket, Star, Heart, Zap, Gift, Flag, Bot, Calendar, DollarSign, Video,
   type LucideIcon,
 } from "lucide-react";
 import type { TipoDeEtapa } from "./tipos";
@@ -91,4 +92,34 @@ export const GRUPOS_DA_BIBLIOTECA: GrupoDaEtapa[] = ["Tráfego", "Páginas", "Co
 export const ehTipoDeEtapa = (v: unknown): v is TipoDeEtapa => typeof v === "string" && Object.prototype.hasOwnProperty.call(ETAPAS, v);
 
 /** Cor da seta por tom (verde = venda a mais, vermelho = recusa, tracejado = laço de volta). */
-export const COR_DA_SETA = { neutro: "#AEB4BB", verde: "#00A500", vermelho: "#D9534F", tracejado: "#8F969D" } as const;
+export const COR_DA_SETA = { neutro: "#9AA1A9", verde: "#00A500", vermelho: "#D9534F", tracejado: "#8F969D" } as const;
+
+/** Ícones que a pessoa pode escolher no nó (personalização v4). */
+export const ICONES_LIVRES: Record<string, LucideIcon> = {
+  megafone: Megaphone, alvo: Target, carrinho: ShoppingCart, pagina: LayoutTemplate, globo: Globe, email: Mail, whatsapp: MessageCircle,
+  video: Video, foguete: Rocket, estrela: Star, coracao: Heart, raio: Zap, presente: Gift, bandeira: Flag, robo: Bot, agenda: Calendar,
+  dinheiro: DollarSign, grafico: BarChart3, pessoas: Users, nota: StickyNote,
+};
+
+/** Cores de destaque (tom escuro do ícone + fundo pastel; contraste AA no ícone). */
+export const CORES_LIVRES: { nome: string; cor: string; fundo: string }[] = [
+  { nome: "Verde Aceleriq", cor: "#007A00", fundo: "#E6F6E6" },
+  { nome: "Azul", cor: "#1D4ED8", fundo: "#E1EEFF" },
+  { nome: "Lilás", cor: "#5B3CC4", fundo: "#EDE7FF" },
+  { nome: "Pêssego", cor: "#B4410F", fundo: "#FFE9DC" },
+  { nome: "Rosa", cor: "#B4235A", fundo: "#FFE4EC" },
+  { nome: "Areia", cor: "#8A6100", fundo: "#FFF3CC" },
+  { nome: "Menta", cor: "#0B6B47", fundo: "#DDF5EA" },
+  { nome: "Grafite", cor: "#2B2F33", fundo: "#EEF0F2" },
+];
+
+/** Cor e ícone que valem para a etapa (o escolhido ou o do tipo). */
+export function visualDa(e: { tipo: TipoDeEtapa; cor?: string | null; icone?: string | null }): { cor: string; fundo: string; icone: LucideIcon } {
+  const def = ETAPAS[e.tipo];
+  const livre = e.cor ? CORES_LIVRES.find((c) => c.cor.toLowerCase() === e.cor!.toLowerCase()) : null;
+  return {
+    cor: livre ? livre.cor : def.cor,
+    fundo: livre ? livre.fundo : def.fundo,
+    icone: (e.icone && ICONES_LIVRES[e.icone]) || def.icone,
+  };
+}

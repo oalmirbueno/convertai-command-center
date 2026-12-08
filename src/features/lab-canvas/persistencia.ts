@@ -1,6 +1,6 @@
 import type { CanvasDoLab } from "@/lib/laboratorio/nos";
 import { ehTipoDeEtapa } from "./catalogo";
-import type { EtapaDoMapa, MapaDoLab, NivelDoMapa, SetaDoMapa } from "./tipos";
+import type { CopyDaEtapa, EtapaDoMapa, GrupoDoMapa, MapaDoLab, NivelDoMapa, SetaDoMapa } from "./tipos";
 
 /**
  * O mapa mora em `lab_projetos.canvas` (o armazenamento que o Lab já usa), sem
@@ -64,7 +64,29 @@ function etapaValida(b: unknown): EtapaDoMapa | null {
     escolhas,
     imagem: texto(o.imagem, 800) || null,
     estado: texto(o.estado, 40) || null,
+    cor: typeof o.cor === "string" && /^#[0-9a-fA-F]{6}$/.test(o.cor) ? o.cor : null,
+    icone: texto(o.icone, 40) || null,
+    tamanho: o.tamanho === "compacto" || o.tamanho === "grande" ? o.tamanho : undefined,
+    texto: texto(o.texto, 4000),
+    variante: o.variante === "texto" ? "texto" : o.variante === "nota" ? "nota" : undefined,
+    copy: copyValida(o.copy),
   };
+}
+
+function copyValida(v: unknown): CopyDaEtapa | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  const c: CopyDaEtapa = {
+    headline: texto(o.headline, 300),
+    bullets: Array.isArray(o.bullets) ? (o.bullets as unknown[]).flatMap((b) => (typeof b === "string" && b.trim() ? [b.slice(0, 300)] : [])).slice(0, 8) : undefined,
+    cta: texto(o.cta, 120),
+    email: texto(o.email, 4000),
+    whatsapp: texto(o.whatsapp, 1500),
+    anuncio: texto(o.anuncio, 2500),
+    em: texto(o.em, 40),
+    origem: texto(o.origem, 80),
+  };
+  return Object.values(c).some((x) => x !== undefined && x !== "") ? c : undefined;
 }
 
 export function nivelValido(b: unknown, profundidade = 0): NivelDoMapa | null {
@@ -72,14 +94,24 @@ export function nivelValido(b: unknown, profundidade = 0): NivelDoMapa | null {
   const o = b as Record<string, unknown>;
   const etapas = (Array.isArray(o.etapas) ? o.etapas : []).map(etapaValida).filter((e): e is EtapaDoMapa => !!e).slice(0, MAX_ETAPAS_POR_NIVEL);
   const ids = new Set(etapas.map((e) => e.id));
+  const pares = new Set<string>();
   const setas: SetaDoMapa[] = (Array.isArray(o.setas) ? o.setas : []).flatMap((s) => {
     if (!s || typeof s !== "object") return [];
     const x = s as Record<string, unknown>;
     const de = String(x.de || ""), para = String(x.para || "");
-    if (!ids.has(de) || !ids.has(para) || de === para) return [];
+    // Validação das conexões: as duas pontas existem, nunca liga a etapa nela mesma e não duplica.
+    if (!ids.has(de) || !ids.has(para) || de === para || pares.has(`${de}>${para}`)) return [];
+    pares.add(`${de}>${para}`);
     const tom = x.tom === "verde" || x.tom === "vermelho" || x.tom === "tracejado" ? x.tom : "neutro";
-    return [{ id: texto(x.id, 170) || `${de}__${para}`, de, para, rotulo: texto(x.rotulo, 40), tom }];
+    return [{ id: texto(x.id, 170) || `${de}__${para}`, de, para, rotulo: texto(x.rotulo, 40), valor: texto(x.valor, 40), tom }];
   });
+  const grupos: GrupoDoMapa[] = (Array.isArray(o.grupos) ? o.grupos : []).flatMap((g) => {
+    if (!g || typeof g !== "object") return [];
+    const x = g as Record<string, unknown>;
+    const membros = (Array.isArray(x.ids) ? x.ids : []).filter((i): i is string => typeof i === "string" && ids.has(i));
+    if (membros.length < 1 || typeof x.id !== "string") return [];
+    return [{ id: x.id.slice(0, 80), titulo: texto(x.titulo, 80) || "Grupo", ids: membros, cor: typeof x.cor === "string" && /^#[0-9a-fA-F]{6}$/.test(x.cor) ? x.cor : undefined }];
+  }).slice(0, 40);
   const filhos: Record<string, NivelDoMapa> = {};
   if (o.filhos && typeof o.filhos === "object") {
     for (const [k, v] of Object.entries(o.filhos as Record<string, unknown>)) {
@@ -96,7 +128,7 @@ export function nivelValido(b: unknown, profundidade = 0): NivelDoMapa | null {
       return rotulo ? [{ rotulo, valor: typeof x.valor === "string" ? x.valor.slice(0, 80) : null, fonte: texto(x.fonte, 40) || "sem fonte" }] : [];
     })
     : undefined;
-  return { id: texto(o.id, 80) || "raiz", titulo: texto(o.titulo, 120) || "Mapa", etapas, setas, filhos, chips };
+  return { id: texto(o.id, 80) || "raiz", titulo: texto(o.titulo, 120) || "Mapa", etapas, setas, filhos, chips, ...(grupos.length ? { grupos } : {}) };
 }
 
 /** Lê o mapa do canvas salvo; null quando o projeto não é do formato novo. */

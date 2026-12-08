@@ -23,6 +23,7 @@ export type TipoDeEtapa =
   // genérico
   | "nota";
 
+/** neutro = sólida, verde = sucesso, vermelho = recusa, tracejado = tracejada. */
 export type TomDaSeta = "neutro" | "verde" | "vermelho" | "tracejado";
 
 /** Um número do fluxo. `valor` null = "sem dado" na tela. Nunca inventado. */
@@ -62,6 +63,38 @@ export interface EtapaDoMapa {
   imagem?: string | null;
   /** Estado lido da fonte (ex.: ACTIVE da campanha). */
   estado?: string | null;
+  // ---- v4 (t145u, 08/12): personalização e copy
+  /** Cor de destaque escolhida (hex). Sem ela vale a cor do tipo. */
+  cor?: string | null;
+  /** Ícone escolhido (chave de ICONES_LIVRES em catalogo.ts). */
+  icone?: string | null;
+  tamanho?: TamanhoDaEtapa;
+  /** Nota / caixa de texto livre (tipo "nota"). */
+  texto?: string;
+  variante?: "nota" | "texto";
+  /** Copy aplicada no nó (gerada com IA ou escrita à mão). */
+  copy?: CopyDaEtapa;
+}
+
+export type TamanhoDaEtapa = "compacto" | "normal" | "grande";
+
+export interface CopyDaEtapa {
+  headline?: string;
+  bullets?: string[];
+  cta?: string;
+  email?: string;
+  whatsapp?: string;
+  anuncio?: string;
+  /** Quando foi aplicada (ISO) e de onde veio ("ia" com o modelo, ou "manual"). */
+  em?: string;
+  origem?: string;
+}
+
+export interface GrupoDoMapa {
+  id: string;
+  titulo: string;
+  ids: string[];
+  cor?: string;
 }
 
 export interface SetaDoMapa {
@@ -69,6 +102,8 @@ export interface SetaDoMapa {
   de: string;
   para: string;
   rotulo?: string;
+  /** Valor da seta (ex.: "+R$ 47", "30%"), mostrado junto do rótulo. */
+  valor?: string;
   tom?: TomDaSeta;
 }
 
@@ -81,6 +116,8 @@ export interface NivelDoMapa {
   filhos?: Record<string, NivelDoMapa>;
   /** Chips do rodapé (entrada, aceite dos upsells, objetivo). */
   chips?: MetricaDaEtapa[];
+  /** Grupos (caixas que juntam etapas). */
+  grupos?: GrupoDoMapa[];
 }
 
 export type DonoDoMapa = { tipo: "aceleriq"; produtoId: string | null } | { tipo: "cliente"; clienteId: string; nome: string } | { tipo: "livre" };

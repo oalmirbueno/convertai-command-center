@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Cloud, Loader2, PieChart, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, Cloud, Loader2, PieChart, Plus, Redo2, RefreshCw, StickyNote, Type, Undo2 } from "lucide-react";
 import { ehConflitoDeVersao, lerProjeto, salvarProjeto } from "@/lib/laboratorio/api";
 import { textoDoErro } from "@/lib/mesa/api";
 import { useSemRolagemDaPagina } from "@/lib/laboratorio/semRolagemDaPagina";
@@ -88,10 +88,62 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     return () => window.clearTimeout(id);
   }, [mapa, salvar]);
 
+  // Desfazer/refazer (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y): pilha do mapa inteiro, mudanças seguidas
+  // (digitação, arrasto) dentro de 400 ms viram um passo só.
+  const mapaAtual = useRef<MapaDoLab | null>(null);
+  mapaAtual.current = mapa;
+  const historia = useRef<{ passado: MapaDoLab[]; futuro: MapaDoLab[]; ultimo: number }>({ passado: [], futuro: [], ultimo: 0 });
+  const [, setPassos] = useState(0);
   const mudarMapa = (f: (m: MapaDoLab) => MapaDoLab) => {
+    const atual = mapaAtual.current;
+    if (!atual) return;
+    const h = historia.current;
+    const agora = Date.now();
+    if (agora - h.ultimo > 400) { h.passado = [...h.passado.slice(-79), atual]; h.futuro = []; setPassos((x) => x + 1); }
+    h.ultimo = agora;
     sujo.current = true;
-    setMapa((m) => (m ? f(m) : m));
+    const novo = f(atual);
+    mapaAtual.current = novo;
+    setMapa(novo);
   };
+  const desfazer = useCallback(() => {
+    const h = historia.current;
+    const atual = mapaAtual.current;
+    if (!h.passado.length || !atual) return;
+    const anterior = h.passado[h.passado.length - 1];
+    h.passado = h.passado.slice(0, -1);
+    h.futuro = [atual, ...h.futuro].slice(0, 80);
+    h.ultimo = 0;
+    sujo.current = true;
+    mapaAtual.current = anterior;
+    setMapa(anterior);
+    setPassos((x) => x + 1);
+  }, []);
+  const refazer = useCallback(() => {
+    const h = historia.current;
+    const atual = mapaAtual.current;
+    if (!h.futuro.length || !atual) return;
+    const proximo = h.futuro[0];
+    h.futuro = h.futuro.slice(1);
+    h.passado = [...h.passado, atual].slice(-80);
+    h.ultimo = 0;
+    sujo.current = true;
+    mapaAtual.current = proximo;
+    setMapa(proximo);
+    setPassos((x) => x + 1);
+  }, []);
+  useEffect(() => {
+    const tecla = (ev: KeyboardEvent) => {
+      const el = ev.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      if (!(ev.ctrlKey || ev.metaKey)) return;
+      const k = ev.key.toLowerCase();
+      if (k === "z" && !ev.shiftKey) { ev.preventDefault(); desfazer(); }
+      else if ((k === "z" && ev.shiftKey) || k === "y") { ev.preventDefault(); refazer(); }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [desfazer, refazer]);
 
   const nivel = mapa ? nivelNoCaminho(mapa.raiz, caminho) || mapa.raiz : null;
   const mudarNivel = (f: (n: NivelDoMapa) => NivelDoMapa) => mudarMapa((m) => {
@@ -140,16 +192,45 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     setCaminho((c) => [...c, id]);
   };
 
+  const novoId = (tipo: string) => `${tipo}_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  /** Onde nasce uma etapa nova: na grade, ou (se o nível já tem posições livres) à direita de tudo. */
+  const lugarNovo = (n: NivelDoMapa): Pick<EtapaDoMapa, "coluna" | "linha" | "x" | "y"> => {
+    const cel = celulaLivre(n, n.etapas.length ? Math.max(...n.etapas.map((e) => e.coluna)) : 0);
+    const livres = n.etapas.filter((e) => typeof e.x === "number" && typeof e.y === "number");
+    if (!livres.length) return cel;
+    const x = Math.max(...livres.map((e) => e.x as number)) + 288;
+    const y = Math.round(livres.reduce((a, e) => a + (e.y as number), 0) / livres.length / 16) * 16;
+    return { ...cel, x: Math.round(x / 16) * 16, y };
+  };
   const adicionar = (tipo: TipoDeEtapa) => {
     if (!nivel) return;
-    const id = `${tipo}_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
-    const cel = celulaLivre(nivel, nivel.etapas.length ? Math.max(...nivel.etapas.map((e) => e.coluna)) : 0);
+    const id = novoId(tipo);
     const def = ETAPAS[tipo];
-    const nova: EtapaDoMapa = { id, tipo, titulo: def.rotulo, coluna: cel.coluna, linha: cel.linha, canal: def.canal, ferramenta: def.ferramenta, motor: def.motor, metricas: [{ rotulo: "Pessoas", valor: null, fonte: "sem fonte" }] };
+    const nova: EtapaDoMapa = { id, tipo, titulo: def.rotulo, ...lugarNovo(nivel), canal: def.canal, ferramenta: def.ferramenta, motor: def.motor, metricas: [{ rotulo: "Pessoas", valor: null, fonte: "sem fonte" }] };
     mudarNivel((n) => ({ ...n, etapas: [...n.etapas, nova] }));
     setSelecionada(id);
     setLateral(null);
   };
+  const adicionarNota = (variante: "nota" | "texto") => {
+    if (!nivel) return;
+    const id = novoId(variante);
+    const nova: EtapaDoMapa = { id, tipo: "nota", variante, titulo: variante === "nota" ? "Nota" : "Texto", texto: variante === "nota" ? "Escreva aqui (duplo clique para editar)" : "Título da seção", ...lugarNovo(nivel) };
+    mudarNivel((n) => ({ ...n, etapas: [...n.etapas, nova] }));
+  };
+  const apagarEtapas = (ids: string[]) => mudarNivel((n) => {
+    const fora = new Set(ids);
+    const filhos = { ...(n.filhos || {}) };
+    for (const id of ids) delete filhos[id];
+    const grupos = (n.grupos || []).map((g) => ({ ...g, ids: g.ids.filter((i) => !fora.has(i)) })).filter((g) => g.ids.length > 0);
+    return { ...n, etapas: n.etapas.filter((e) => !fora.has(e.id)), setas: n.setas.filter((s) => !fora.has(s.de) && !fora.has(s.para)), filhos, grupos };
+  });
+  const duplicar = (ids: string[]) => mudarNivel((n) => {
+    const copias = n.etapas.filter((e) => ids.includes(e.id)).map((e, i) => {
+      const base = typeof e.x === "number" && typeof e.y === "number" ? { x: e.x + 48, y: e.y + 48 } : lugarNovo(n);
+      return { ...e, id: novoId(e.tipo), titulo: `${e.titulo} (cópia)`.slice(0, 120), exemplo: false, ...base, ...(i ? {} : {}) };
+    });
+    return { ...n, etapas: [...n.etapas, ...copias] };
+  });
 
   const mudarDono = (valor: string) => {
     if (!mapa) return;
@@ -223,6 +304,12 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           <EstadoIcone className={`h-4 w-4 ${estado === "salvando" ? "animate-spin" : ""} ${estado === "erro" ? "text-[#B4231A]" : ""}`} aria-hidden="true" />
           {estado === "salvo" ? "Salvo" : estado === "salvando" ? "Salvando" : estado === "erro" ? "Não salvou" : "Alterado"}
         </span>
+        <div className="flex items-center rounded-full border border-[#E4E7EA] p-0.5" role="group" aria-label="Desfazer e refazer">
+          <button type="button" onClick={desfazer} disabled={!historia.current.passado.length} className="flex h-9 w-9 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-desfazer=""><Undo2 className="h-4 w-4" /></button>
+          <button type="button" onClick={refazer} disabled={!historia.current.futuro.length} className="flex h-9 w-9 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" data-refazer=""><Redo2 className="h-4 w-4" /></button>
+        </div>
+        <button type="button" onClick={() => adicionarNota("nota")} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Nota livre no canvas" data-nova-nota=""><StickyNote className="h-4 w-4" aria-hidden="true" />Nota</button>
+        <button type="button" onClick={() => adicionarNota("texto")} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Caixa de texto livre" data-novo-texto=""><Type className="h-4 w-4" aria-hidden="true" />Texto</button>
         <button type="button" onClick={() => { setLateral("etapas"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full bg-[#00A500] px-4 text-[13px] font-semibold text-white hover:bg-[#008F00]" data-abrir-biblioteca="">
           <Plus className="h-4 w-4" aria-hidden="true" /> Etapa
         </button>
@@ -255,6 +342,18 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           onAbrirCanvas={abrir}
           onFundo={() => setSelecionada(null)}
           onMover={(novas) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (novas[e.id] ? { ...e, x: novas[e.id].x, y: novas[e.id].y } : e)) }))}
+          onLigar={(de, para) => mudarNivel((n) => (de === para || n.setas.some((s) => s.de === de && s.para === para) ? n : { ...n, setas: [...n.setas, { id: `${de}__${para}`, de, para, tom: "neutro" }] }))}
+          onMudarSeta={(id, patch) => mudarNivel((n) => ({ ...n, setas: n.setas.map((s) => (s.id === id ? { ...s, ...patch } : s)) }))}
+          onApagarSeta={(id) => mudarNivel((n) => ({ ...n, setas: n.setas.filter((s) => s.id !== id) }))}
+          onMudarEtapas={(ids, patch) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (ids.includes(e.id) ? { ...e, ...patch } : e)) }))}
+          onDuplicar={duplicar}
+          onAgrupar={(ids) => mudarNivel((n) => {
+            const fora = (n.grupos || []).map((g) => ({ ...g, ids: g.ids.filter((i) => !ids.includes(i)) })).filter((g) => g.ids.length > 0);
+            return { ...n, grupos: [...fora, { id: novoId("grupo"), titulo: "Grupo", ids: [...ids] }] };
+          })}
+          onDesagrupar={(ids) => mudarNivel((n) => ({ ...n, grupos: (n.grupos || []).filter((g) => !ids.every((i) => g.ids.includes(i))) }))}
+          onApagar={(ids) => { apagarEtapas(ids); if (selecionada && ids.includes(selecionada)) setSelecionada(null); }}
+          onMudarGrupo={(id, patch) => mudarNivel((n) => ({ ...n, grupos: (n.grupos || []).map((g) => (g.id === id ? { ...g, ...patch } : g)) }))}
           chaveDoAjuste={caminho.join("/")}
         />
         </ProvedorDeMiniaturas>
@@ -266,7 +365,9 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
               clienteDaAgenda={clienteDaAgenda}
               clienteDaMesa={mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : clienteAceleriq?.id || null}
               onMudar={(nova) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (e.id === nova.id ? nova : e)) }))}
-              onRemover={() => { mudarNivel((n) => ({ ...n, etapas: n.etapas.filter((e) => e.id !== etapa.id), setas: n.setas.filter((s) => s.de !== etapa.id && s.para !== etapa.id) })); setSelecionada(null); }}
+              onRemover={() => { apagarEtapas([etapa.id]); setSelecionada(null); }}
+              mapa={mapa}
+              clienteDaIA={mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : clienteAceleriq?.id || null}
               onAbrir={() => abrir(etapa.id)}
               onFechar={() => setSelecionada(null)}
               outras={nivel.etapas.filter((e) => e.id !== etapa.id)}

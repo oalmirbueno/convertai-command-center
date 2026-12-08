@@ -62,7 +62,10 @@ describe("lab-canvas: arrasto do cartão", () => {
     ponteiro(window, "pointerup", 213, 187);
     expect(onMover).toHaveBeenCalledTimes(1);
     const novas = onMover.mock.calls[0][0] as Record<string, { x: number; y: number }>;
-    expect(Object.keys(novas)).toEqual(["anuncio"]);
+    // v4: no primeiro arrasto as etapas que ainda estavam na grade congelam onde estão (só a arrastada muda).
+    expect(Object.keys(novas)).toContain("anuncio");
+    const v0 = container.querySelector('[data-etapa="vendas"]') as HTMLElement;
+    if (novas.vendas) expect(Math.abs(novas.vendas.x - Number(v0.getAttribute("data-x")))).toBeLessThanOrEqual(8);
     expect(novas.anuncio.x % 16).toBe(0);
     expect(novas.anuncio.y % 16).toBe(0);
     expect(Math.abs(novas.anuncio.x - (c0.x + 113))).toBeLessThanOrEqual(8);
@@ -100,8 +103,12 @@ describe("lab-canvas: arrasto do cartão", () => {
     ponteiro(a, "pointerdown", 100, 100);
     ponteiro(window, "pointermove", 160, 100);
     ponteiro(window, "pointerup", 160, 100);
-    const novas = onMover.mock.calls[0][0] as Record<string, unknown>;
-    expect(Object.keys(novas).sort()).toEqual(["anuncio", "organico"]);
+    const novas = onMover.mock.calls[0][0] as Record<string, { x: number; y: number }>;
+    const x = (id: string) => Number((container.querySelector(`[data-etapa="${id}"]`) as HTMLElement).getAttribute("data-x"));
+    // As duas marcadas andam 60 px; as outras ficam paradas.
+    expect(novas.anuncio.x - x("anuncio")).toBeGreaterThan(40);
+    expect(novas.organico.x - x("organico")).toBeGreaterThan(40);
+    expect(Math.abs(novas.vendas.x - x("vendas"))).toBeLessThanOrEqual(8);
   });
 
   it("a roda do mouse dá zoom no canvas e não deixa a página rolar (listener não passivo)", () => {

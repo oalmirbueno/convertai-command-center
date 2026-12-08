@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { ChevronRight, ImagePlus, Plus } from "lucide-react";
-import { ETAPAS } from "../catalogo";
+import { ETAPAS, visualDa } from "../catalogo";
 import { tamanhoDa } from "../layout";
 import { miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
 import { useCaptura, usePertoDaTela } from "../ganchos-de-captura";
@@ -81,6 +81,7 @@ function Sinais({ e, temFilho }: { e: EtapaDoMapa; temFilho: boolean }) {
     <>
       {m ? <span className="truncate text-[13px] text-[#5B6168]">{m.rotulo}: <b className="text-[#111]">{m.valor}</b></span> : null}
       {e.estado ? <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#007A00]"><span className="h-2 w-2 rounded-full bg-[#00A500]" />{e.estado}</span> : null}
+      {e.copy ? <span className="rounded-full bg-[#EDE7FF] px-1.5 text-[11px] font-semibold text-[#5B3CC4]" title="Este nó tem copy aplicada">copy</span> : null}
       {temFilho ? <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#9AA0A6]" aria-label="abre um canvas interno" /> : null}
     </>
   );
@@ -88,8 +89,9 @@ function Sinais({ e, temFilho }: { e: EtapaDoMapa; temFilho: boolean }) {
 
 export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPreco }: { e: EtapaDoMapa; selecionada: boolean; temFilho: boolean; semPreco?: boolean }) {
   const e = semPreco ? { ...etapa, preco: null } : etapa;
-  const def = ETAPAS[e.tipo];
-  const Icone = def.icone;
+  const v = visualDa(e);
+  const def = { ...ETAPAS[e.tipo], cor: v.cor, fundo: v.fundo };
+  const Icone = v.icone;
   const t = tamanhoDa(e);
   const dados = useDadosDasMiniaturas();
   const mini = miniaturaDa(e, dados);
@@ -102,6 +104,20 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     void altura;
     return <Vazia acao={mini.acao} cor={def.cor} fundo={def.fundo} Icone={Icone} />;
   };
+
+  if (e.tipo === "nota") {
+    const ehTexto = e.variante === "texto";
+    return (
+      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante={ehTexto ? "texto" : "nota"}>
+        <div
+          className={`h-full w-full overflow-hidden rounded-[14px] px-3.5 py-3 ${ehTexto ? "border border-dashed border-transparent hover:border-[#C9CED4]" : "border border-[#F0E3A6]"}`}
+          style={{ background: ehTexto ? "transparent" : e.cor ? v.fundo : "#FFF7CC", boxShadow: ehTexto ? (selecionada ? `0 0 0 2px ${VERDE}` : undefined) : anel }}
+        >
+          <p className={`whitespace-pre-wrap break-words leading-snug text-[#2B2F33] ${ehTexto ? "text-[18px] font-semibold" : "text-[14px]"}`}>{e.texto || e.titulo}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (def.forma === "canal") {
     const temImagem = mini.tipo === "criativo";
@@ -128,7 +144,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="pagina">
         <Preco e={e} />
         <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel }}>
-          <div className="h-[112px] shrink-0 overflow-hidden border-b border-[#EEF0F2]">{areaDaMiniatura()}</div>
+          <div className="shrink-0 overflow-hidden border-b border-[#EEF0F2]" style={{ height: Math.round(t.h * 0.57) }}>{areaDaMiniatura()}</div>
           <div className="flex min-h-0 flex-1 flex-col justify-center px-4 py-2">
             <p className="truncate text-[17px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
             <p className="truncate text-[14px] text-[#6B7178]">{e.legenda || def.rotulo}</p>

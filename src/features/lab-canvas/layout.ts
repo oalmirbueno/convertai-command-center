@@ -7,10 +7,14 @@ import type { EtapaDoMapa, NivelDoMapa } from "./tipos";
  * centro do cartão, em px do mundo), sempre alinhada à grade de GRADE px.
  */
 export const TAMANHO = {
-  pagina: { w: 240, h: 196 },
+  pagina: { w: 224, h: 196 },
   canal: { w: 112, h: 112 },
-  bloco: { w: 240, h: 112 },
+  bloco: { w: 224, h: 104 },
 };
+/** Tamanho escolhido no nó (compacto, normal, grande). */
+export const FATOR_DO_TAMANHO = { compacto: 0.8, normal: 1, grande: 1.3 } as const;
+/** Nota e caixa de texto livre. */
+export const TAMANHO_DA_NOTA = { w: 208, h: 136 };
 export const PASSO_X = 300;
 export const PASSO_Y = 216;
 export const MARGEM = 40;
@@ -18,7 +22,9 @@ export const MARGEM = 40;
 export const GRADE = 16;
 
 export function tamanhoDa(e: EtapaDoMapa) {
-  return TAMANHO[ETAPAS[e.tipo].forma];
+  const base = e.tipo === "nota" ? TAMANHO_DA_NOTA : TAMANHO[ETAPAS[e.tipo].forma];
+  const f = FATOR_DO_TAMANHO[e.tamanho || "normal"];
+  return f === 1 ? base : { w: Math.round(base.w * f), h: Math.round(base.h * f) };
 }
 
 export function centroDa(e: EtapaDoMapa) {
@@ -55,11 +61,11 @@ export function limitesDo(nivel: NivelDoMapa) {
 
 /** Escala para caber na área (auto-fit), sem passar de 1 (nunca estica) nem ficar ilegível. */
 /** Menor zoom inicial: abaixo disso o texto dos cartões fica pequeno demais para ler. */
-export const ZOOM_MINIMO_INICIAL = 0.85;
+export const ZOOM_MINIMO_INICIAL = 0.75;
 
 /**
  * Escala inicial: cabe na área (auto-fit), sem passar de 1 (nunca estica). Se caber pediria menos
- * que 85%, fica em 85% e o canvas se move arrastando o fundo (a roda dá zoom).
+ * que 75% (t145u: "usar a tela inteira"), fica em 75% e o canvas se move arrastando o fundo.
  */
 export function escalaParaCaber(area: { w: number; h: number }, mundo: { w: number; h: number }) {
   if (area.w <= 0 || area.h <= 0) return 1;
@@ -100,4 +106,35 @@ export function pontaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa) {
     return { x: p.cx + (dx * (p.h / 2)) / (Math.abs(dy) || 1) * 0.35, y, lado: "v" as const };
   };
   return { de: borda(a, b), para: borda(b, a) };
+}
+
+
+// ------------------------------------------------------------------ distribuição na tela (t145u)
+
+/** Menor passo entre colunas/linhas: abaixo disso os valores nas setas encostam nos cartões. */
+export const PASSO_X_MINIMO = 260;
+export const PASSO_Y_MINIMO = 216;
+const PASSO_X_MAXIMO = 380;
+const PASSO_Y_MAXIMO = 330;
+const BORDA = 64;
+
+export type Grade = { px: number; py: number };
+
+/**
+ * Distribui o funil na área disponível: as etapas que ainda estão na grade (sem x/y) ganham um
+ * passo que estica até preencher a largura E a altura da tela, e a escala fica entre 75% e 100%.
+ * Etapas com posição livre (já arrastadas) ficam onde estão. Devolve o nível com x/y em todas.
+ */
+export function distribuir(nivel: NivelDoMapa, area: { w: number; h: number }): { nivel: NivelDoMapa; grade: Grade; s: number } {
+  const naGrade = nivel.etapas.filter((e) => typeof e.x !== "number" || typeof e.y !== "number");
+  if (!naGrade.length || area.w <= 0 || area.h <= 0) return { nivel, grade: { px: PASSO_X, py: PASSO_Y }, s: 1 };
+  const cols = Math.max(...naGrade.map((e) => e.coluna)) + 1;
+  const rows = Math.max(...naGrade.map((e) => e.linha)) + 1;
+  const largura = (px: number) => cols * px + BORDA * 2;
+  const altura = (py: number) => rows * py + BORDA * 2;
+  const s = Math.max(ZOOM_MINIMO_INICIAL, Math.min(1, area.w / largura(PASSO_X_MINIMO), area.h / altura(PASSO_Y_MINIMO)));
+  const px = Math.round(Math.max(PASSO_X_MINIMO, Math.min(PASSO_X_MAXIMO, (area.w / s - BORDA * 2) / cols)));
+  const py = Math.round(Math.max(PASSO_Y_MINIMO, Math.min(PASSO_Y_MAXIMO, (area.h / s - BORDA * 2) / rows)));
+  const etapas = nivel.etapas.map((e) => (typeof e.x === "number" && typeof e.y === "number" ? e : { ...e, x: MARGEM + e.coluna * px + px / 2, y: MARGEM + e.linha * py + py / 2 }));
+  return { nivel: { ...nivel, etapas }, grade: { px, py }, s };
 }
