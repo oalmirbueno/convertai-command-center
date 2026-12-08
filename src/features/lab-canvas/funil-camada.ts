@@ -54,7 +54,7 @@ export interface SaidaDaCamada {
 }
 
 export const LARGURA_CRM = 248;
-export const ALTURA_CRM = 208;
+export const ALTURA_CRM = 264;
 export const LARGURA_N8N = 248;
 export const ALTURA_N8N = 88;
 export const ALTURA_TITULO_N8N = 32;
