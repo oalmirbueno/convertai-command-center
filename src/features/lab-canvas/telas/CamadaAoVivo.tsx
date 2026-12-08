@@ -196,7 +196,7 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
 export function LegendaDaTrilha({ dados, comFluxos }: { dados: FunilAoVivo; comFluxos: boolean }) {
   const itens: Sistema[] = ["anuncio", "landing", "rafael", "crm", "fechamento"];
   return (
-    <div className="pointer-events-auto absolute left-1/2 top-3 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-xl border border-[#E4E7EA] bg-white px-3.5 py-2 shadow-[0_8px_30px_-14px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-legenda-da-trilha="">
+    <div className="pointer-events-auto absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-xl border border-[#E4E7EA] bg-white px-3.5 py-2 shadow-[0_8px_30px_-14px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-legenda-da-trilha="">
       <span className="text-[12px] font-semibold text-[#111]">Trilha ao vivo</span>
       {itens.map((s) => (
         <span key={s} className="flex items-center gap-1.5 text-[12px] text-[#2B2F33]" data-legenda={s}>
