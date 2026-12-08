@@ -13,6 +13,7 @@ import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono"
 import { lerContaDaAceleriq, lerCriativos, lerSitesDoDono, type AlvoDasFontes } from "../fontes";
 import { ProvedorDeMiniaturas } from "../miniaturas";
 import { ContextoAoVivo, chipsAoVivo, useAoVivo, type AoVivo } from "../ao-vivo";
+import { useFunilAoVivo } from "../funil-ao-vivo";
 import type { DonoDoMapa, EtapaDoMapa, MapaDoLab, NivelDoMapa, TipoDeEtapa, TomDaSeta } from "../tipos";
 import QuadroDoMapa from "./QuadroDoMapa";
 import { organizarNivel } from "../notas";
@@ -190,6 +191,12 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   // Números ao vivo (leitura, a cada 60 s): Mesa Ads, vendas do gateway, Agenda e WhatsApp.
   const aoVivo = useAoVivo({ alvo, clienteId: clienteDaAgenda, ehAceleriq: !!mapa && mapa.dono.tipo === "aceleriq" }, !!mapa && mapa.dono.tipo !== "livre");
 
+  // INF-28: nós ao vivo (CRM, Rafael, n8n) só no primeiro nível dos mapas de funil. Leitura; o produto vem do grupo (lab_grupo_sementes).
+  const funilAoVivo = useFunilAoVivo(projetoId, !!mapa && mapa.tipo !== "projeto" && mapa.dono.tipo !== "livre");
+  const slugDoFunil = funilAoVivo.produto.estado === "ok" ? funilAoVivo.produto.dados : null;
+  const produtoDoFunil = slugDoFunil ? produtoDaAceleriq(slugDoFunil) : null;
+  const nomeDoProduto = produtoDoFunil ? produtoDoFunil.produto.nome.replace(/\s*\([^()]*\)\s*$/, "").trim() || produtoDoFunil.produto.nome : slugDoFunil || "";
+
   const abrir = (id: string) => {
     if (!nivel) return;
     const e = nivel.etapas.find((x) => x.id === id);
@@ -360,6 +367,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         <ProvedorDeMiniaturas value={miniaturas}>
         <QuadroDoMapa
           nivel={nivelVisto || nivel}
+          funil={mapa.tipo !== "projeto" && mapa.dono.tipo !== "livre" && caminho.length === 0 ? { dados: funilAoVivo, produtoNome: nomeDoProduto, slug: slugDoFunil } : undefined}
           selecionada={selecionada}
           onClicar={(id) => { setLateral(null); setSelecionada(id); }}
           onAbrirCanvas={abrir}
