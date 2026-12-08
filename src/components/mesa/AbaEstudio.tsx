@@ -1749,7 +1749,11 @@ export function DetalheDoItem({
                   <SepararEmCamadas
                     className="mt-2"
                     alvo={{ trabalhoId: trabalho.id, ordem: cardSelecionado.ordem, versao: (versaoNaTela as { versao?: number }).versao ?? null }}
-                    ocupado={laminaOcupada(cardSelecionado.ordem)}
+                    ocupado={laminaOcupada(cardSelecionado.ordem) || entregue}
+                    aoSalvarEdicao={() => {
+                      setVersaoVista(null);
+                      atualizar();
+                    }}
                   />
                 ) : null}
               </>

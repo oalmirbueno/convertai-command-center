@@ -244,7 +244,7 @@ export interface ResultadoDasCamadas {
 }
 
 /** Estimativa mostrada no botão (medida em 08/12: ~US$ 0,14 numa foto 1K; 2K sai um pouco mais). */
-export const ESTIMATIVA_DAS_CAMADAS_USD = 0.2;
+export const ESTIMATIVA_DAS_CAMADAS_USD = 0.15;
 
 /**
  * Separar em camadas (08/12): o Nano Banana 3 devolve o fundo refeito e cada
@@ -253,20 +253,45 @@ export const ESTIMATIVA_DAS_CAMADAS_USD = 0.2;
 /** Foto do acervo (Mesa Foto) ou arte de uma lâmina do Estúdio da Mesa. */
 export type AlvoDasCamadas = { clientId: string; imagemId: string } | { trabalhoId: string; ordem: number; versao?: number | null };
 
-export async function separarEmCamadas(alvo: AlvoDasCamadas, resolucao: "1K" | "2K" | "4K" = "2K"): Promise<ResultadoDasCamadas> {
-  const origem = "trabalhoId" in alvo
+const origemDoAlvo = (alvo: AlvoDasCamadas) =>
+  "trabalhoId" in alvo
     ? { trabalho_id: alvo.trabalhoId, ordem: alvo.ordem, ...(alvo.versao ? { versao: alvo.versao } : {}) }
     : { client_id: alvo.clientId, imagem_id: alvo.imagemId };
-  const d = await chamarFuncao("mesa-foto", { acao: "camadas_separar", ...origem, resolucao });
+
+function normalizarCamadas(d: any): CamadaDaImagem[] {
   const lista = Array.isArray(d?.camadas) ? d.camadas : [];
+  return lista.map((c: any) => ({
+    ordem: Number(c?.ordem) || 0,
+    papel: c?.papel === "fundo" ? "fundo" : "camada",
+    imagemId: String(c?.imagem?.id ?? ""),
+    nome: String(c?.imagem?.nome ?? ""),
+    url: typeof c?.url === "string" ? c.url : null,
+  }));
+}
+
+/** Camadas já separadas desta imagem ou lâmina (grupo mais novo), sem custo. */
+export async function camadasExistentes(alvo: AlvoDasCamadas): Promise<{ camadas: CamadaDaImagem[]; origemUrl: string | null }> {
+  const d = await chamarFuncao("mesa-foto", { acao: "camadas_listar", ...origemDoAlvo(alvo) });
+  return { camadas: normalizarCamadas(d), origemUrl: typeof d?.origem_url === "string" ? d.origem_url : null };
+}
+
+/**
+ * Grava a composição do editor de camadas: na lâmina do Estúdio vira a versão
+ * seguinte (mesa-foto camadas_versao_da_lamina); na Mesa Foto, imagem nova no acervo.
+ */
+export async function salvarComposicaoDasCamadas(alvo: AlvoDasCamadas, imagemDataUrl: string): Promise<{ versao: number | null; url: string | null }> {
+  if ("trabalhoId" in alvo) {
+    const d = await chamarFuncao("mesa-foto", { acao: "camadas_versao_da_lamina", trabalho_id: alvo.trabalhoId, ordem: alvo.ordem, imagem: imagemDataUrl });
+    return { versao: num(d?.versao), url: typeof d?.url === "string" ? d.url : null };
+  }
+  const d = await chamarFuncao("mesa-foto", { acao: "camadas_salvar", client_id: alvo.clientId, imagem_id: alvo.imagemId, imagem: imagemDataUrl });
+  return { versao: null, url: typeof d?.url === "string" ? d.url : null };
+}
+
+export async function separarEmCamadas(alvo: AlvoDasCamadas, resolucao: "1K" | "2K" = "1K"): Promise<ResultadoDasCamadas> {
+  const d = await chamarFuncao("mesa-foto", { acao: "camadas_separar", ...origemDoAlvo(alvo), resolucao });
   return {
-    camadas: lista.map((c: any) => ({
-      ordem: Number(c?.ordem) || 0,
-      papel: c?.papel === "fundo" ? "fundo" : "camada",
-      imagemId: String(c?.imagem?.id ?? ""),
-      nome: String(c?.imagem?.nome ?? ""),
-      url: typeof c?.url === "string" ? c.url : null,
-    })),
+    camadas: normalizarCamadas(d),
     grupo: String(d?.grupo ?? ""),
     custoUsd: num(d?.custo_usd) ?? 0,
     saldoUsd: num(d?.saldo_usd),
