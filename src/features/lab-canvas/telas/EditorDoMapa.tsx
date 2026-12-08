@@ -12,6 +12,7 @@ import { filhoDeAnuncios, modeloPorId } from "../templates";
 import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono";
 import { lerContaDaAceleriq, lerCriativos, lerSitesDoDono, type AlvoDasFontes } from "../fontes";
 import { ProvedorDeMiniaturas } from "../miniaturas";
+import { ContextoAoVivo, chipsAoVivo, useAoVivo, type AoVivo } from "../ao-vivo";
 import type { DonoDoMapa, EtapaDoMapa, MapaDoLab, NivelDoMapa, TipoDeEtapa, TomDaSeta } from "../tipos";
 import QuadroDoMapa from "./QuadroDoMapa";
 import PainelDaEtapa from "./PainelDaEtapa";
@@ -179,6 +180,8 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     criativos: (criativosDoDono.data || []).map((c) => c.miniatura).filter((x): x is string => !!x).slice(0, 6),
   }), [sitesDoDono.data, criativosDoDono.data, mapa]);
   const clienteDaAgenda = mapa && mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : mapa && mapa.dono.tipo === "aceleriq" ? clienteAceleriq?.id || null : null;
+  // Números ao vivo (leitura, a cada 60 s): Mesa Ads, vendas do gateway, Agenda e WhatsApp.
+  const aoVivo = useAoVivo({ alvo, clienteId: clienteDaAgenda, ehAceleriq: !!mapa && mapa.dono.tipo === "aceleriq" }, !!mapa && mapa.dono.tipo !== "livre");
 
   const abrir = (id: string) => {
     if (!nivel) return;
@@ -332,8 +335,10 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
             ))}
           </div>
         ) : null}
+        {resumoAberto && mapa.dono.tipo !== "livre" ? <FaixaAoVivo v={aoVivo} /> : null}
       </header>
       <div className="relative min-h-0 flex-1">
+        <ContextoAoVivo.Provider value={mapa.dono.tipo === "livre" ? null : aoVivo}>
         <ProvedorDeMiniaturas value={miniaturas}>
         <QuadroDoMapa
           nivel={nivel}
@@ -376,8 +381,27 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
               onDesligar={(sid) => mudarNivel((n) => ({ ...n, setas: n.setas.filter((s) => s.id !== sid) }))}
             />
         ) : null}
+        </ContextoAoVivo.Provider>
         {lateral ? <PainelLateral mapa={mapa} abaInicial={lateral} onAdicionar={adicionar} onFechar={() => setLateral(null)} /> : null}
       </div>
+    </div>
+  );
+}
+
+function FaixaAoVivo({ v }: { v: AoVivo }) {
+  const chips = chipsAoVivo(v);
+  const hora = v.atualizado ? new Date(v.atualizado).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
+  return (
+    <div className="order-last flex w-full items-center gap-x-4 gap-y-1 overflow-x-auto whitespace-nowrap pb-0.5 text-[13px] text-[#3D4247]" data-ao-vivo="">
+      <span className="flex shrink-0 items-center gap-1.5 font-semibold text-[#007A00]">
+        <span className={`h-2 w-2 rounded-full bg-[#00A500] ${v.buscando ? "animate-ping" : "animate-pulse"}`} aria-hidden="true" />
+        Ao vivo{hora ? <span className="font-normal text-[#4A5057]">· {hora}</span> : null}
+      </span>
+      {v.carregando ? <span className="text-[#4A5057]">lendo as fontes…</span> : chips.map((c) => (
+        c.fonte === "conectar"
+          ? <a key={c.rotulo} href={c.conectar} className="shrink-0 rounded-full border border-dashed border-[#B9BFC6] px-2 py-0.5 text-[12.5px] text-[#3D4247] hover:border-[#111]" title="Sem fonte no painel ainda: abre a tela onde se conecta" data-conectar-fonte={c.rotulo}>{c.rotulo}: conectar</a>
+          : <span key={c.rotulo} className="shrink-0" title={`fonte: ${c.fonte}`} data-chip-vivo={c.rotulo}><span className="text-[#4A5057]">{c.rotulo}:</span> <b className={c.valor && c.valor !== "sem dado" ? "text-[#111]" : "font-normal italic text-[#8A9097]"}>{c.valor ?? "sem dado"}</b></span>
+      ))}
     </div>
   );
 }

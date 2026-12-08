@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, BarChart3, Eye, FolderOpen, Globe, Loader2, Megaphone, Settings2, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, Eye, FolderOpen, Globe, Loader2, Megaphone, Play, Settings2, Sparkles, Trash2, X } from "lucide-react";
 import { CORES_LIVRES, ETAPAS, ICONES_LIVRES, visualDa } from "../catalogo";
 import { lerCampanhas, lerCriativos, lerGruposDeWhatsapp, lerPostsDaAgenda, lerResultados, lerSitesDoDono, sugerirLinks, numeroNaTela, type AlvoDasFontes } from "../fontes";
 import type { EtapaDoMapa, MapaDoLab, MetricaDaEtapa, SetaDoMapa, TomDaSeta } from "../tipos";
 import { useState } from "react";
 import Janela from "./Janela";
 import GeradorDeCopy from "./GeradorDeCopy";
+import AcoesDoFunil from "./AcoesDoFunil";
+import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import ImagemNitida from "./ImagemNitida";
 import PreviaDoSite, { normalizarLink } from "./PreviaDoSite";
 
@@ -325,6 +327,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
     { id: "conteudo", rotulo: "Conteúdo", Icone: Eye },
     { id: "copy", rotulo: "Copy com IA", Icone: Sparkles },
     { id: "numeros", rotulo: "Números", Icone: BarChart3 },
+    { id: "acoes", rotulo: "Rodar", Icone: Play },
     { id: "configurar", rotulo: "Configurar", Icone: Settings2 },
   ];
 
@@ -371,6 +374,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
         {aba === "numeros" ? (
           <div className="grid grid-cols-12 gap-5" data-aba-numeros="">
             <section className="col-span-12 lg:col-span-7">
+              <NumerosAoVivo e={e} />
               <Titulo texto="Números do fluxo (somente leitura)" />
               <Metricas lista={metricas} />
               {r && r.ate ? <p className="mt-2 text-[12px] text-[#4A5057]">Último dia com dado: {r.ate.split("-").reverse().join("/")}. Gasto na moeda da conta.</p> : null}
@@ -378,6 +382,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
             <div className="col-span-12 lg:col-span-5"><Saidas saidas={saidas} outras={outras} /></div>
           </div>
         ) : null}
+        {aba === "acoes" ? <AcoesDoFunil etapa={e} mapa={mapa} clienteId={clienteDaAgenda} mesaAds={mesaAds} onMudar={mudar} onIrParaCopy={() => setAba("copy")} /> : null}
         {aba === "configurar" ? configurar : null}
       </div>
 
@@ -394,7 +399,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
   );
 }
 
-type Aba = "conteudo" | "copy" | "numeros" | "configurar";
+type Aba = "conteudo" | "copy" | "numeros" | "acoes" | "configurar";
 
 function Titulo({ texto, extra }: { texto: string; extra?: React.ReactNode }) {
   return <p className="mb-2 flex items-center gap-2 text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#4A5057]">{texto}{extra}</p>;
@@ -460,6 +465,33 @@ function Aparencia({ e, onMudar }: { e: EtapaDoMapa; onMudar: (p: Partial<EtapaD
       <div className="mt-2 inline-flex rounded-full border border-[#E4E7EA] bg-white p-0.5" role="radiogroup" aria-label="Tamanho">
         {(["compacto", "normal", "grande"] as const).map((t) => <button key={t} type="button" role="radio" aria-checked={(e.tamanho || "normal") === t} onClick={() => onMudar({ tamanho: t === "normal" ? undefined : t })} className={`h-8 rounded-full px-3 text-[12.5px] capitalize ${(e.tamanho || "normal") === t ? "bg-[#111] font-semibold text-white" : "text-[#2B2F33]"}`}>{t}</button>)}
       </div>
+    </div>
+  );
+}
+
+function NumerosAoVivo({ e }: { e: EtapaDoMapa }) {
+  const v = useNumerosAoVivo();
+  const m = metricaAoVivo(e, v);
+  if (!v || !m) return null;
+  const vd = v.vendas;
+  const vendas = vd && vd.estado !== "conectar" && ["checkout", "comprou", "obrigado", "whatsapp_recuperacao"].includes(e.tipo);
+  return (
+    <div className="mb-5" data-numeros-ao-vivo="">
+      <Titulo texto="Ao vivo (atualiza a cada 60 s)" extra={v.buscando ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-label="Lendo" /> : <span className="h-2 w-2 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" />} />
+      {m.fonte === "conectar" ? (
+        <a href={m.conectar} className="flex items-center justify-between rounded-2xl border border-dashed border-[#B9BFC6] bg-white/70 px-4 py-3 text-[14px] text-[#2B2F33] hover:border-[#111]" data-conectar-fonte={m.rotulo}>
+          <span><b>{m.rotulo}</b>: sem fonte no painel ainda. Conectar</span><ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+        </a>
+      ) : vendas && vd ? (
+        <Metricas lista={[
+          { rotulo: "Compras aprovadas", valor: numeroNaTela(vd.compras), fonte: vd.gateways.join(", ") || "vendas" },
+          { rotulo: "Receita", valor: vd.receita === null ? null : `R$ ${numeroNaTela(vd.receita, 2)}`, fonte: vd.gateways.join(", ") || "vendas" },
+          { rotulo: "Pix/boleto gerados", valor: numeroNaTela(vd.pix + vd.boletos), fonte: vd.gateways.join(", ") || "vendas" },
+          { rotulo: "Carrinhos abandonados", valor: numeroNaTela(vd.carrinhos), fonte: vd.gateways.join(", ") || "vendas" },
+          { rotulo: "Reembolsos", valor: numeroNaTela(vd.reembolsos), fonte: vd.gateways.join(", ") || "vendas" },
+          { rotulo: "Vendas lançadas (Mesa Ads)", valor: numeroNaTela(vd.manuais), fonte: "ads_sales" },
+        ]} />
+      ) : <Metricas lista={[m]} />}
     </div>
   );
 }

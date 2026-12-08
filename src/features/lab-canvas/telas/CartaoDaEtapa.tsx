@@ -5,6 +5,7 @@ import { tamanhoDa } from "../layout";
 import { miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
 import { useCaptura, usePertoDaTela } from "../ganchos-de-captura";
 import ImagemNitida from "./ImagemNitida";
+import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import type { EtapaDoMapa } from "../tipos";
 
 /**
@@ -75,11 +76,25 @@ function MiniConversa({ destino, texto }: { destino: string | null; texto: strin
   );
 }
 
+/** Só o número vivo (círculos de canal e o bloco de WhatsApp). */
+function SinalVivo({ e, curto }: { e: EtapaDoMapa; curto?: boolean }) {
+  const m = metricaAoVivo(e, useNumerosAoVivo());
+  if (!m) return null;
+  if (m.fonte === "conectar") return <span className="rounded-full border border-dashed border-[#B9BFC6] bg-white px-1.5 text-[11.5px] text-[#4A5057]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>;
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/90 px-1.5 text-[12px] text-[#4A5057]" title={`${m.rotulo} · fonte: ${m.fonte}`} data-numero-vivo="">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" />{curto ? null : `${m.rotulo}: `}<b className={m.valor ? "text-[#111]" : "font-normal italic text-[#8A9097]"}>{m.valor ?? "sem dado"}</b>
+    </span>
+  );
+}
+
 function Sinais({ e, temFilho }: { e: EtapaDoMapa; temFilho: boolean }) {
-  const m = e.metricas && e.metricas.find((x) => x.valor);
+  const vivo = metricaAoVivo(e, useNumerosAoVivo());
+  const m = vivo || (e.metricas && e.metricas.find((x) => x.valor));
   return (
     <>
-      {m ? <span className="truncate text-[13px] text-[#5B6168]">{m.rotulo}: <b className="text-[#111]">{m.valor}</b></span> : null}
+      {m && m.fonte === "conectar" ? <span className="rounded-full border border-dashed border-[#B9BFC6] px-1.5 text-[11.5px] text-[#4A5057]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>
+        : m ? <span className="flex min-w-0 items-center gap-1 truncate text-[13px] text-[#4A5057]" title={`fonte: ${m.fonte}`} data-numero-vivo={vivo ? "" : undefined}>{vivo ? <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" /> : null}{m.rotulo}: <b className={m.valor ? "text-[#111]" : "font-normal italic text-[#8A9097]"}>{m.valor ?? "sem dado"}</b></span> : null}
       {e.estado ? <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#007A00]"><span className="h-2 w-2 rounded-full bg-[#00A500]" />{e.estado}</span> : null}
       {e.copy ? <span className="rounded-full bg-[#EDE7FF] px-1.5 text-[11px] font-semibold text-[#5B3CC4]" title="Este nó tem copy aplicada">copy</span> : null}
       {temFilho ? <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#9AA0A6]" aria-label="abre um canvas interno" /> : null}
@@ -134,6 +149,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
         <div className="absolute left-1/2 top-full mt-2.5 w-[200px] -translate-x-1/2 text-center">
           <p className="truncate text-[16px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
           {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#6B7178]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#6B7178]">{e.legenda}</p> : null}
+          <div className="mt-0.5 flex justify-center"><SinalVivo e={e} /></div>
         </div>
       </div>
     );
@@ -163,7 +179,8 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           <div className="min-h-0 flex-1 overflow-hidden">{areaDaMiniatura()}</div>
           <div className="flex items-center gap-2 px-3 py-1.5">
             <Icone className="h-4 w-4 shrink-0" style={{ color: def.cor }} aria-hidden="true" />
-            <p className="text-[14px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
+            <p className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-tight text-[#111]">{e.titulo}</p>
+            <SinalVivo e={e} curto />
           </div>
         </div>
       </div>
