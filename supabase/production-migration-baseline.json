@@ -3537,6 +3537,14 @@
       "remote_name": "lab_grupos",
       "remote_statements_sha256": "9674f54f9e520c557343b35f4f5ea36ff746fcbdcaaf1b098dd1d48b09fe5d85",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208222408",
+      "path": "supabase/migrations/20261208222408_funil_conexoes.sql",
+      "local_sha256": "4a70ce484126f9aa5ac6bd6333bd6e4443a405feedb55185749da8b56482718b",
+      "remote_name": "funil_conexoes",
+      "remote_statements_sha256": "8d911ec91b24941d717166688774b4e633032d7dcdc12d49689f5650bb1ea6f6",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
