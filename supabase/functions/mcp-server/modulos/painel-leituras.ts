@@ -18,6 +18,7 @@ import { exigirClienteExistente } from '../../_shared/mcp-client-id-guard.ts';
 import { comNovaTentativa, comPrazo, ErroDaFerramenta, explicarErro } from './robustez.ts';
 import { cortar, detalheDe, escolher, lerCursor, lerLinhas, pagina, tamanhoDaPagina, type Detalhe } from './leitura-enxuta.ts';
 import { lerErrosDoEstudio } from './estudio-erros-regras.ts';
+import { juntarRedes, linksDoCadastro } from '../../_shared/links-do-cliente.ts';
 
 type Objeto = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -201,6 +202,20 @@ export async function panoramaDoCliente(input: { client_id: string; detalhe?: st
       const { linhas } = await lerLinhas(b, 'operator_approvals', ['id', 'status', 'o_que', 'created_at'], (q) =>
         q.eq('client_id', clientId).gte('created_at', `${somarDias(hoje, -30)}T00:00:00Z`).order('created_at', { ascending: false }).limit(60));
       return { por_situacao: contarPor(linhas, 'status'), recentes: linhas.slice(0, completo ? 10 : 3).map((l) => ({ ...l, o_que: cortar(l.o_que, 160) })) };
+    },
+    // MCP 2.57.0 (leva C, t146u): os links do cadastro (profiles.services_config.links), a mesma fonte do Lab e da Mesa.
+    links: async () => {
+      const [{ linhas: perfil }, { linhas: redes }] = await Promise.all([
+        lerLinhas(b, 'profiles', ['services_config'], (q) => q.eq('id', clientId).limit(1)),
+        lerLinhas(b, 'cliente_redes_sociais', ['rede', 'endereco'], (q) => q.eq('client_id', clientId).is('arquivado_em', null).limit(20)),
+      ]);
+      const l = linksDoCadastro(perfil[0]?.services_config);
+      return {
+        produtos: l.produtos.map((p) => ({ nome: p.nome, landing: p.landing || null, checkout: p.checkout || null })),
+        grupos: l.grupos.map((g) => ({ tipo: g.tipo, nome: g.nome, link: g.link })),
+        redes: juntarRedes(l, redes as Array<{ rede: string | null; endereco: string | null }>, []).map((r) => ({ rede: r.rede, link: r.link, origem: r.origem ?? 'cadastro' })),
+        atualizado_em: l.atualizado_em ?? null,
+      };
     },
     sites: async () => {
       const { linhas } = await lerLinhas(b, 'sites', ['id', 'nome', 'tipo', 'etapa', 'atualizado_em'], (q) =>
