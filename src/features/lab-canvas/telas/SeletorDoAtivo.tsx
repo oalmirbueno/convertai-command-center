@@ -14,13 +14,15 @@ interface Props {
   etapa: EtapaDoMapa;
   clienteId: string | null;
   onMudar: (parcial: Partial<EtapaDoMapa>) => void;
+  /** Nó de página já mostra o link na barra de cima: sem repetir. */
+  semLink?: boolean;
 }
 
 const SELECT = "h-11 w-full rounded-xl border border-[#E4E7EA] bg-white px-3 text-[14px] text-[#111] outline-none focus:border-[#111] focus:ring-2 focus:ring-[#00A500]/50";
 
 const dominio = (u: string | null | undefined) => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
 
-export default function SeletorDoAtivo({ etapa: e, clienteId, onMudar }: Props) {
+export default function SeletorDoAtivo({ etapa: e, clienteId, onMudar, semLink }: Props) {
   const tipo = ativoDaEtapa(e.tipo);
   const { links, redes, carregando } = useLinksDoCliente(clienteId);
   if (!tipo) return null;
@@ -74,7 +76,7 @@ export default function SeletorDoAtivo({ etapa: e, clienteId, onMudar }: Props) 
         <p className="text-[13px] text-[#4A5057]">Nada cadastrado ainda. Cadastre uma vez e todo nó puxa daqui.</p>
       )}
       {perdida ? <p className="mt-2 rounded-xl bg-[#FFF6E5] px-3 py-2 text-[12px] text-[#7A5600]">O item escolhido saiu da base. Escolha outro.</p> : null}
-      {vivo && vivo.link ? (
+      {vivo && vivo.link && !semLink ? (
         <div className="mt-2 flex items-center rounded-xl bg-[#F1FBF1] px-3 py-2" data-link-puxado="">
           <span className="min-w-0 flex-1 truncate text-[13px] text-[#0B5D0B]" title={vivo.link}>{vivo.link}</span>
           <button type="button" className="ml-2 rounded-lg p-1 text-[#0B5D0B] hover:bg-white" aria-label="Copiar o link" onClick={() => { void navigator.clipboard?.writeText(vivo.link || "").then(() => toast.success("Link copiado")).catch(() => undefined); }}><Copy className="h-3.5 w-3.5" /></button>

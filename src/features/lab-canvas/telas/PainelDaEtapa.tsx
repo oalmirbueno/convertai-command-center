@@ -11,7 +11,8 @@ import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import ImagemNitida from "./ImagemNitida";
 import PreviaDoSite, { normalizarLink } from "./PreviaDoSite";
 import SeletorDoAtivo from "./SeletorDoAtivo";
-import { ativoDaEtapa } from "../ativos";
+import { ativoDaEtapa, escolhaDaEtapa, linkDaEscolha } from "../ativos";
+import { useLinksDoCliente } from "@/lib/linksDoCliente";
 
 /**
  * Janela da etapa (v4): abre direto no CONTEÚDO (modo uso: a página grande, os criativos,
@@ -118,7 +119,9 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
   const campanhaEscolhida = (e.escolhas && e.escolhas.campanha) || null;
   // Leva C: produto, grupo ou rede da base do cliente (o link vem de lá).
   const temAtivo = !!ativoDaEtapa(e.tipo);
-  const seletorDoAtivo = temAtivo ? <SeletorDoAtivo etapa={e} clienteId={clienteDaIA} onMudar={(p) => onMudar({ ...e, ...p })} /> : null;
+  const base = useLinksDoCliente(temAtivo ? clienteDaIA : null);
+  const ativoVivo = temAtivo ? linkDaEscolha(escolhaDaEtapa(e), base.links, base.redes) : null;
+  const seletorDoAtivo = temAtivo ? <SeletorDoAtivo etapa={e} clienteId={clienteDaIA} onMudar={(p) => onMudar({ ...e, ...p })} semLink={!!def.previa} /> : null;
 
   const campanhas = useQuery({ queryKey: ["lab-canvas", "campanhas", alvo], queryFn: () => lerCampanhas(alvo), enabled: ehAnuncio && temAlvo, staleTime: 60_000 });
   const criativos = useQuery({ queryKey: ["lab-canvas", "criativos", alvo, campanhaEscolhida], queryFn: () => lerCriativos(alvo, campanhaEscolhida), enabled: (ehCriativo || e.tipo === "anuncio") && temAlvo, staleTime: 60_000 });
@@ -266,22 +269,25 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
               <div className="ml-auto max-w-[80%] rounded-2xl rounded-tr-sm bg-[#D9FDD3] px-3.5 py-2.5 text-[14.5px] leading-relaxed text-[#111] shadow-sm">
                 {(e.copy && e.copy.whatsapp) || (e.escolhas && e.escolhas.chat) || <span className="italic text-[#4A5057]">Ainda sem mensagem. Gere em “Copy com IA” ou escreva o roteiro ao lado.</span>}
               </div>
-              <p className="mt-2 text-right text-[11.5px] text-[#4A5057]">{(e.escolhas && e.escolhas.whatsapp) || "número ou grupo não escolhido"}</p>
+              <p className="mt-2 text-right text-[11.5px] text-[#4A5057]">{(ativoVivo && ativoVivo.rotulo) || (e.escolhas && e.escolhas.whatsapp) || "número ou grupo não escolhido"}</p>
             </div>
             <p className="mt-2 text-[12px] text-[#4A5057]">Só anotação do mapa: nada é enviado daqui.</p>
           </section>
           <div className="col-span-12 lg:col-span-5">
             {seletorDoAtivo ? <div className="mb-3">{seletorDoAtivo}</div> : null}
-            <Campo rotulo="Número / grupo de WhatsApp (leitura)">
-              <select className={CAMPO} value={(e.escolhas && e.escolhas.whatsapp) || ""} onChange={(v) => escolher("whatsapp", v.target.value)}>
-                <option value="">{grupos.isLoading ? "Lendo…" : "Escolha um dos que o painel já lista"}</option>
-                {(grupos.data || []).map((g) => <option key={`${g.clienteId}:${g.destino}`} value={g.destino}>{g.destino}</option>)}
-              </select>
-            </Campo>
+            {/* Leva C: com grupo da base escolhido, o seletor antigo (destinos do painel) sai da frente. */}
+            {!ativoVivo ? (
+              <Campo rotulo="Número / grupo de WhatsApp (leitura)">
+                <select className={CAMPO} value={(e.escolhas && e.escolhas.whatsapp) || ""} onChange={(v) => escolher("whatsapp", v.target.value)}>
+                  <option value="">{grupos.isLoading ? "Lendo…" : "Escolha um dos que o painel já lista"}</option>
+                  {(grupos.data || []).map((g) => <option key={`${g.clienteId}:${g.destino}`} value={g.destino}>{g.destino}</option>)}
+                </select>
+              </Campo>
+            ) : null}
             <Campo rotulo="Roteiro da recuperação">
               <textarea className={`${CAMPO} h-auto min-h-[96px] py-2.5`} value={(e.escolhas && e.escolhas.chat) || ""} onChange={(v) => escolher("chat", v.target.value)} placeholder="Ex.: 15 min após o abandono, lembrete com o link do checkout" />
             </Campo>
-            {grupos.data && !grupos.data.length ? <Aviso texto="O painel ainda não tem número ou grupo listado." /> : null}
+            {!ativoVivo && grupos.data && !grupos.data.length ? <Aviso texto="O painel ainda não tem número ou grupo listado." /> : null}
           </div>
         </>
       ) : null}
