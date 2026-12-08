@@ -101,7 +101,7 @@ const sortedByVersion = (entries: LedgerEntry[]) =>
   [...entries].sort((left, right) => left.version.localeCompare(right.version));
 
 describe("reviewed project forward-only migration view", () => {
-  it(`emits exactly the ${OBSERVED_COUNT} observed rows as aborting sentinels and runs only the reviewed Corte and Softy migrations, last and with identical bytes`, () => {
+  it(`emits exactly the ${OBSERVED_COUNT} observed rows as aborting sentinels and runs only the reviewed release migrations, last and with identical bytes`, () => {
     const observed = current().document.entries;
     expect(observed).toHaveLength(OBSERVED_COUNT);
     expect(observed.slice(-10)).toEqual(LATER_OBSERVED);
@@ -135,6 +135,7 @@ describe("reviewed project forward-only migration view", () => {
       "mcp_project_grants_aditivo",
       "mcp_project_video_upload_aditivo",
       "agenda_respeita_aprovacao_dispensada",
+      "approval_waiver_carousel",
     ]);
     // Canonical contract only: no reissue metadata, hashes pinned to the bytes.
     for (const source of sources) {
