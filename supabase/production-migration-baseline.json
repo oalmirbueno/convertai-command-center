@@ -3513,6 +3513,22 @@
       "remote_name": "crm_plano_nao_pausa_cliente_ativo",
       "remote_statements_sha256": "8abb797b6f3aff53bb28c976098f2b8f33678cb40e0d7fe61d1a4dab8316badd",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208124643",
+      "path": "supabase/migrations/20261208124643_approval_waiver_carousel.sql",
+      "local_sha256": "194e4d5dc5deeec2dfbf8bc290070872c2d8bafd889555240c046e00eaf116c5",
+      "remote_name": "approval_waiver_carousel",
+      "remote_statements_sha256": "b0f312ec688b87ff9775b982ab5b902612b2c00c00d8b0c5fa9c7219cda90b9d",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208144407",
+      "path": "supabase/migrations/20261208144407_crm_admin_vendas_dos_clientes.sql",
+      "local_sha256": "ce01c70154d5d3833e45748e12242cbc4b4a7a96d5a81e8aab79ff7796d0e593",
+      "remote_name": "crm_admin_vendas_dos_clientes",
+      "remote_statements_sha256": "a3ad872a55c54116dcb35da2c3a934cd1c4a1d4cd6c15e21feac559fb475894c",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [

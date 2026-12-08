@@ -44,11 +44,12 @@ describe("project-specific read-only deployment ledger", () => {
       statements_sha256: "cea94125e0e068d62bc72d499e5068195e946136c275b1ddc3b1a67d39324b8d",
     });
     const expected = listProjectLedgerEntries({ projectRef: reviewedProjectRef });
-    expect(expected).toHaveLength(507);
-    expect(expected.slice(-3).map((entry) => entry.version)).toEqual([
+    expect(expected).toHaveLength(508);
+    expect(expected.slice(-4).map((entry) => entry.version)).toEqual([
       "20261204130611",
       "20261204130614",
       "20261204143219",
+      "20261208124643",
     ]);
     // The historical Corte sources and Meta are neither observed nor pending.
     for (const version of ["20261125202100", "20261125202200", "20261125211700"])
