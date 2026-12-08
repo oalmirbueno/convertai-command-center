@@ -124,7 +124,7 @@ export function rotuloLegivel(valor: string, inicio = true): string {
   return inicio ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }
 
-// Sem lookbehind nem \p{} (navegador antigo): o caractere de antes vai no grupo 1 e volta igual.
+// Sem lookbehind nem classes de propriedade Unicode (navegador antigo): o caractere de antes vai no grupo 1 e volta igual.
 const TECNICO = /(^|[^A-Za-z\u00C0-\u00FF0-9@./-])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![A-Za-z\u00C0-\u00FF0-9/])/g;
 
 /** Limpa uma linha para a tela: valores técnicos viram rótulo e "()" vazio some. */
