@@ -10,6 +10,8 @@ import AcoesDoFunil from "./AcoesDoFunil";
 import { metricaAoVivo, useNumerosAoVivo } from "../ao-vivo";
 import ImagemNitida from "./ImagemNitida";
 import PreviaDoSite, { normalizarLink } from "./PreviaDoSite";
+import SeletorDoAtivo from "./SeletorDoAtivo";
+import { ativoDaEtapa } from "../ativos";
 
 /**
  * Janela da etapa (v4): abre direto no CONTEÚDO (modo uso: a página grande, os criativos,
@@ -114,6 +116,9 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
   const ehCriativo = e.tipo === "criativo";
   const ehWhats = e.tipo === "whatsapp_recuperacao" || e.tipo === "whatsapp_grupo";
   const campanhaEscolhida = (e.escolhas && e.escolhas.campanha) || null;
+  // Leva C: produto, grupo ou rede da base do cliente (o link vem de lá).
+  const temAtivo = !!ativoDaEtapa(e.tipo);
+  const seletorDoAtivo = temAtivo ? <SeletorDoAtivo etapa={e} clienteId={clienteDaIA} onMudar={(p) => onMudar({ ...e, ...p })} /> : null;
 
   const campanhas = useQuery({ queryKey: ["lab-canvas", "campanhas", alvo], queryFn: () => lerCampanhas(alvo), enabled: ehAnuncio && temAlvo, staleTime: 60_000 });
   const criativos = useQuery({ queryKey: ["lab-canvas", "criativos", alvo, campanhaEscolhida], queryFn: () => lerCriativos(alvo, campanhaEscolhida), enabled: (ehCriativo || e.tipo === "anuncio") && temAlvo, staleTime: 60_000 });
@@ -169,6 +174,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
       {def.previa ? (
         <>
           <div className="col-span-12 xl:col-span-9" data-bloco-da-previa="">
+            {seletorDoAtivo ? <div className="mb-3">{seletorDoAtivo}</div> : null}
             <div className="mb-3">{campoDoLink}</div>
             {url ? <PreviaDoSite url={url} /> : e.url ? <p className="rounded-xl bg-[#FFF6E5] px-3 py-2 text-[13px] text-[#7A5600]">Não entendi este link. Use algo como aceleriq.com ou https://…</p> : <div className="flex h-[min(52dvh,460px)] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#C9CED4] bg-white/60 text-center text-[14px] text-[#4A5057]"><Globe className="h-7 w-7" aria-hidden="true" />Cole o link acima para ver a página aqui, grande.</div>}
           </div>
@@ -265,6 +271,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
             <p className="mt-2 text-[12px] text-[#4A5057]">Só anotação do mapa: nada é enviado daqui.</p>
           </section>
           <div className="col-span-12 lg:col-span-5">
+            {seletorDoAtivo ? <div className="mb-3">{seletorDoAtivo}</div> : null}
             <Campo rotulo="Número / grupo de WhatsApp (leitura)">
               <select className={CAMPO} value={(e.escolhas && e.escolhas.whatsapp) || ""} onChange={(v) => escolher("whatsapp", v.target.value)}>
                 <option value="">{grupos.isLoading ? "Lendo…" : "Escolha um dos que o painel já lista"}</option>
@@ -279,6 +286,7 @@ export default function PainelDaEtapa({ etapa: e, temFilho, alvo, clienteDaAgend
         </>
       ) : null}
 
+      {seletorDoAtivo && !def.previa && !ehWhats ? <div className="col-span-12 xl:col-span-6">{seletorDoAtivo}</div> : null}
       {!def.previa && !ehAnuncio && !ehCriativo && !ehWhats ? (
         <>
           <section className="col-span-12 lg:col-span-7"><CopyAplicada copy={e.copy} onGerar={() => setAba("copy")} grande /></section>

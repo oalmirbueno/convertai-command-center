@@ -117,7 +117,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   client: any;
-  initialSection?: "accounts" | null;
+  initialSection?: "accounts" | "links" | null;
   initialProjectId?: string | null;
   /** Foto de reserva (Instagram ou logo dos arquivos) quando o cadastro nao tem. */
   fotoFallback?: Foto | null;
@@ -176,6 +176,7 @@ export default function EditClientDrawer({
   // Link com ?section=accounts abre direto na parte de contas.
   useEffect(() => {
     if (open && initialSection === "accounts") setAba("contas");
+    if (open && initialSection === "links") setAba("links");
   }, [client?.id, initialSection, open, setAba]);
 
   // Celular: a ficha ocupa a tela toda por cima da barra do topo e da de baixo

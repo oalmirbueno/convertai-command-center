@@ -1804,7 +1804,7 @@ export default function Clients() {
         onClose={closeClientDrawer}
         client={editClient}
         fotoFallback={editClient ? fotoDe({ id: String(editClient.id), nome: editClient.company_name || editClient.full_name, avatar_url: editClient.avatar_url }) : null}
-        initialSection={searchParams.get("section") === "accounts" ? "accounts" : null}
+        initialSection={searchParams.get("section") === "accounts" ? "accounts" : searchParams.get("section") === "links" ? "links" : null}
         initialProjectId={searchParams.get("project")}
       />
       {isAdmin && <BriefingLinkModal open={briefingOpen} onClose={() => setBriefingOpen(false)} />}

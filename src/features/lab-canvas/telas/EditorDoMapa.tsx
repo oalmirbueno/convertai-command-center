@@ -17,6 +17,8 @@ import type { DonoDoMapa, EtapaDoMapa, MapaDoLab, NivelDoMapa, TipoDeEtapa, TomD
 import QuadroDoMapa from "./QuadroDoMapa";
 import PainelDaEtapa from "./PainelDaEtapa";
 import PainelLateral from "./PainelLateral";
+import { useLinksDoCliente } from "@/lib/linksDoCliente";
+import { nivelComLinksVivos } from "../ativos";
 
 /**
  * Editor do mapa (canvas branco do Laboratório). Tela inteira: barra de cima
@@ -180,6 +182,10 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     criativos: (criativosDoDono.data || []).map((c) => c.miniatura).filter((x): x is string => !!x).slice(0, 6),
   }), [sitesDoDono.data, criativosDoDono.data, mapa]);
   const clienteDaAgenda = mapa && mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : mapa && mapa.dono.tipo === "aceleriq" ? clienteAceleriq?.id || null : null;
+  // Leva C: os nós ligados a um ativo da base mostram o link de hoje (mudou no cadastro, muda aqui).
+  const clienteDaIA = mapa ? (mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : clienteAceleriq?.id || null) : null;
+  const linksDaBase = useLinksDoCliente(clienteDaIA);
+  const nivelVisto = useMemo(() => (nivel ? nivelComLinksVivos(nivel, linksDaBase.links, linksDaBase.redes) : null), [nivel, linksDaBase.links, linksDaBase.redes]);
   // Números ao vivo (leitura, a cada 60 s): Mesa Ads, vendas do gateway, Agenda e WhatsApp.
   const aoVivo = useAoVivo({ alvo, clienteId: clienteDaAgenda, ehAceleriq: !!mapa && mapa.dono.tipo === "aceleriq" }, !!mapa && mapa.dono.tipo !== "livre");
 
@@ -268,7 +274,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
     );
   }
 
-  const etapa = selecionada ? nivel.etapas.find((e) => e.id === selecionada) || null : null;
+  const etapa = selecionada ? (nivelVisto || nivel).etapas.find((e) => e.id === selecionada) || null : null;
   const valorDoDono = mapa.dono.tipo === "aceleriq" ? `aceleriq:${mapa.dono.produtoId || ""}` : mapa.dono.tipo === "cliente" ? `cliente:${mapa.dono.clienteId}` : "livre";
   const EstadoIcone = estado === "salvando" ? Loader2 : estado === "salvo" ? Check : estado === "erro" ? RefreshCw : Cloud;
 
@@ -341,7 +347,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         <ContextoAoVivo.Provider value={mapa.dono.tipo === "livre" ? null : aoVivo}>
         <ProvedorDeMiniaturas value={miniaturas}>
         <QuadroDoMapa
-          nivel={nivel}
+          nivel={nivelVisto || nivel}
           selecionada={selecionada}
           onClicar={(id) => { setLateral(null); setSelecionada(id); }}
           onAbrirCanvas={abrir}
@@ -372,7 +378,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
               onMudar={(nova) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (e.id === nova.id ? nova : e)) }))}
               onRemover={() => { apagarEtapas([etapa.id]); setSelecionada(null); }}
               mapa={mapa}
-              clienteDaIA={mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : clienteAceleriq?.id || null}
+              clienteDaIA={clienteDaIA}
               onAbrir={() => abrir(etapa.id)}
               onFechar={() => setSelecionada(null)}
               outras={nivel.etapas.filter((e) => e.id !== etapa.id)}
