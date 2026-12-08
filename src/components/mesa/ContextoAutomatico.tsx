@@ -468,6 +468,7 @@ export type AbaDoContexto =
   | "ctx-documentos"
   | "ctx-cerebro"
   | "ctx-plano"
+  | "ctx-links"
   | "ctx-perfis"
   | "ctx-mcp"
   | "ctx-detalhes";
@@ -481,6 +482,7 @@ const TODAS_AS_ABAS: AbaDoContexto[] = [
   "ctx-documentos",
   "ctx-cerebro",
   "ctx-plano",
+  "ctx-links",
   "ctx-perfis",
   "ctx-mcp",
   "ctx-detalhes",

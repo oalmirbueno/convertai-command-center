@@ -64,6 +64,7 @@ import { agentConversationsTool, agentHandoffTool } from './mcp-agentes-das-mesa
 import { browserActTool, browserSessionTool } from '../mcp-server/modulos/mcp-navegador.ts';
 import { navegadorDoPcTool } from '../mcp-server/modulos/mcp-navegador-do-pc.ts';
 import { FERRAMENTAS_DO_PAINEL_INTEIRO, ligarCatalogo } from '../mcp-server/modulos/painel-inteiro.ts';
+import { FERRAMENTAS_DO_LAB_CANVAS } from '../mcp-server/modulos/lab-canvas.ts';
 import { FERRAMENTAS_DE_ANUNCIOS } from '../mcp-server/modulos/anuncios-registro.ts';
 import { FERRAMENTAS_DE_WORKSPACE_E_PERFIS } from '../mcp-server/modulos/workspace-e-perfis.ts';
 import { FERRAMENTAS_DA_CENTRAL } from '../mcp-server/modulos/central-de-skills.ts';
@@ -5096,6 +5097,8 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   getContentTool, searchContentTool, processingStatusTool,
   // MCP 2.17: o painel inteiro (panoramas, Mês, Estúdio, Site, Laboratório, base, membros, guia).
   ...FERRAMENTAS_DO_PAINEL_INTEIRO,
+  // MCP 2.57.0: canvas do Laboratório (mapas, números ao vivo, editar etapas/conexões, copy com IA).
+  ...FERRAMENTAS_DO_LAB_CANVAS,
   // MCP 2.19: ações feitas nos anúncios e boletim do período (modulos/anuncios-registro.ts).
   ...FERRAMENTAS_DE_ANUNCIOS,
   ...FERRAMENTAS_DE_WORKSPACE_E_PERFIS,

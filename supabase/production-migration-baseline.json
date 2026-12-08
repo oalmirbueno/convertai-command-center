@@ -3531,8 +3531,16 @@
       "remote_hash_mode": "supabase_cli_split"
     },
     {
-      "version": "20261208154407",
-      "path": "supabase/migrations/20261208154407_alcada_automatica.sql",
+      "version": "20261208193628",
+      "path": "supabase/migrations/20261208193628_lab_grupos.sql",
+      "local_sha256": "2c6290a85176547fa7cdcf62ca5e4cdc13ebab73e5c5958829c4a4e146579e7b",
+      "remote_name": "lab_grupos",
+      "remote_statements_sha256": "9674f54f9e520c557343b35f4f5ea36ff746fcbdcaaf1b098dd1d48b09fe5d85",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261208203628",
+      "path": "supabase/migrations/20261208203628_alcada_automatica.sql",
       "local_sha256": "84bc33d7e620a7adb0013825326785a30602f5881e05428dd0b5b5387622cea9",
       "remote_name": "alcada_automatica",
       "remote_statements_sha256": "a5d4043f0144bdc821a94804cc65c54b67d44668537a4c768621d3d53db63eaf",

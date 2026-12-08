@@ -66,7 +66,7 @@ const OUTRAS_AREAS: Record<string, string> = {
 };
 
 /** Laboratório (19/10/2026): o nome das abas, com acento. */
-const ABAS_DO_LABORATORIO: Record<string, string> = { inicio: "Início", projetos: "Projetos", estudio: "Estúdio livre", logos: "Logos", arquivos: "Arquivos" };
+const ABAS_DO_LABORATORIO: Record<string, string> = { inicio: "Início", projetos: "Projetos", funis: "Funis", estudio: "Estúdio livre", logos: "Logos", arquivos: "Arquivos" };
 
 const ABAS_DA_MESA: Record<string, string> = {
   contexto: "Contexto",

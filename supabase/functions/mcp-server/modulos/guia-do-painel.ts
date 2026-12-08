@@ -50,7 +50,7 @@ export const FERRAMENTAS_POR_AREA: Record<string, string[]> = {
   mesa_ads: ['aceleriq_mesa_ads_contexto', 'aceleriq_mesa_ads_saude', 'aceleriq_mesa_ads_briefing_salvar', 'aceleriq_mesa_ads_oferta_salvar', 'aceleriq_mesa_ads_oferta_do_contexto', 'aceleriq_mesa_ads_plano_gerar', 'aceleriq_mesa_ads_criativos_produzir', 'aceleriq_mesa_ads_arte_gerar', 'aceleriq_mesa_ads_entregar_ao_gestor', 'aceleriq_mesa_campanha_acao', 'aceleriq_ads_registrar_acao', 'aceleriq_ads_boletim'],
   mesa_foto: ['aceleriq_mesa_foto_contexto'],
   mesa_site: ['aceleriq_mesa_site'],
-  laboratorio: ['aceleriq_laboratorio'],
+  laboratorio: ['aceleriq_laboratorio', 'aceleriq_lab_canvas_mapas', 'aceleriq_lab_canvas_numeros', 'aceleriq_lab_canvas_editar', 'aceleriq_lab_canvas_gerar_copy'],
   financeiro: FIN,
   financeiro_cfo: FIN,
   cofre: ['aceleriq_vault_overview', 'aceleriq_acesso_usar', 'aceleriq_acesso_pedir', 'aceleriq_acesso_estado'],

@@ -103,7 +103,7 @@ const panoramaDoClienteTool = leitura(
   {
     name: 'aceleriq_panorama_do_cliente',
     title: 'Panorama do cliente numa chamada',
-    description: 'COMECE POR AQUI quando o assunto for um cliente: numa chamada só traz perfil e plano, projetos, tarefas abertas e atrasadas, campanhas do Mês, Estúdio (entregas), stories, Dia Prioritário, dossiê atual, pedidos, anúncios ativos, aprovações da Execução e sites. Cada parte tem prazo próprio: a que falhar vem em `faltou` e o resto chega igual. Substitui umas 10 leituras. Guardado por 30 s.',
+    description: 'COMECE POR AQUI quando o assunto for um cliente: numa chamada só traz perfil e plano, projetos, tarefas abertas e atrasadas, campanhas do Mês, Estúdio (entregas), stories, Dia Prioritário, dossiê atual, pedidos, anúncios ativos, aprovações da Execução, sites e links do cadastro (produtos com landing e checkout, grupos e comunidades, redes). Cada parte tem prazo próprio: a que falhar vem em `faltou` e o resto chega igual. Substitui umas 10 leituras. Guardado por 30 s.',
     scopes: LEITURA_CLIENTES,
     cacheSeg: 30,
   },

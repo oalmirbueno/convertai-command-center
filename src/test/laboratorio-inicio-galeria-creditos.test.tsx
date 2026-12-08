@@ -91,7 +91,8 @@ function funcao(o: { templates?: unknown[]; creditos?: Creditos; trocas?: Record
 
 const chamadas = (acao: string) => m.chamar.mock.calls.filter((c) => c[0] === "laboratorio" && c[1].acao === acao).map((c) => c[1]);
 
-function montarPagina(inicio = "/laboratorio") {
+// INF-24: o Início antigo (caixa de pedido, perguntas guiadas, galeria de fluxos) ficou em ?classico=1.
+function montarPagina(inicio = "/laboratorio?classico=1") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>

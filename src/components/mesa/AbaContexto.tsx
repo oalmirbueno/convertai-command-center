@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { Brain, Instagram, Pencil, Plug, Route, SlidersHorizontal } from "lucide-react";
+import { Brain, Instagram, Link2, Pencil, Plug, Route, SlidersHorizontal } from "lucide-react";
 import AgenteDeContexto from "./AgenteDeContexto";
 import ContextoAutomatico, { ehAbaDoContexto, type AbaDeFora, type AbaDoContexto } from "./ContextoAutomatico";
 import CerebroDoCliente from "./CerebroDoCliente";
@@ -25,6 +25,8 @@ import { botao, juntar } from "@/components/sistema/estilos";
 const PerfisDoInstagram = lazy(() => import("@/components/perfis/PerfisDoInstagram"));
 // Área MCP (26/09): o que chegou pelo MCP e o que vale para o planejamento. Carrega só ao abrir a aba.
 const ContextoMcp = lazy(() => import("./ContextoMcp"));
+// Leva C (t146u): os links do cadastro do cliente (produtos, grupos, redes). Mesma fonte do Lab e dos agentes.
+const LinksEAtivos = lazy(() => import("@/components/clientes/LinksEAtivos"));
 
 const PARTES = [
   { valor: "marca", rotulo: "Marca", dica: "Paleta, logo, estilo e regras." },
@@ -135,6 +137,12 @@ export default function AbaContexto() {
       ajuda: "Começo do cliente, caminho e stack, pacote para LLM externo, identidade visual e organizar arquivos.",
     },
     {
+      valor: "ctx-links",
+      rotulo: "Links e ativos",
+      icone: <Link2 className="h-4 w-4" />,
+      ajuda: "Produtos com landing e checkout, grupos e comunidades, Instagram e redes. Vem do cadastro do cliente; a Mesa, o Lab e os agentes leem daqui.",
+    },
+    {
       valor: "ctx-perfis",
       rotulo: "Perfis do Instagram",
       icone: <Instagram className="h-4 w-4" />,
@@ -194,6 +202,13 @@ export default function AbaContexto() {
           {abaAberta === "ctx-plano" && (
             <section id="ctx-plano" aria-label="Plano do cliente" className="min-w-0">
               <ContextoPlanoDoCliente onPedirAoAgente={pedirAoAgente} />
+            </section>
+          )}
+          {abaAberta === "ctx-links" && (
+            <section id="ctx-links" aria-label="Links e ativos" className="min-w-0">
+              <Suspense fallback={<Carregando forma="lista" linhas={3} rotulo="Carregando os links" />}>
+                <LinksEAtivos clientId={clientId} />
+              </Suspense>
             </section>
           )}
           {abaAberta === "ctx-perfis" && (
