@@ -206,6 +206,8 @@ const VAO = 32;
 /** Próxima linha da grade (para o canto de cima à esquerda ficar sempre na grade). */
 const naGrade = (v: number) => Math.ceil(v / 16) * 16;
 const VAO_DA_SECAO = 64;
+/** Vão entre cartões da mesma coluna do funil (cabe a seta com o rótulo). */
+const VAO_DO_FUNIL = 80;
 const INICIO = { x: 64, y: 96 };
 
 const ORDEM_DO_FUNIL: ChaveDaSecao[] = ["criativos", "landing", "esteira"];
@@ -222,29 +224,35 @@ export function organizarNivel(nivel: NivelDoMapa): NivelDoMapa {
   const notas = nivel.etapas.filter((e) => e.tipo === "nota");
   const ordenar = (a: EtapaDoMapa, b: EtapaDoMapa) => a.coluna - b.coluna || a.linha - b.linha || centroDa(a).cx - centroDa(b).cx || centroDa(a).cy - centroDa(b).cy;
 
-  // Faixa do funil.
+  // Faixa do funil: colunas pela coluna do modelo, centradas na altura da coluna mais alta (as setas
+  // que pulam uma coluna passam pelo vão do meio em vez de cortar um cartão).
+  type Coluna = { x: number; larg: number; membros: EtapaDoMapa[]; altura: number };
+  const colunasDoFunil: Coluna[] = [];
   let x = INICIO.x;
-  let fundoDoFunil = INICIO.y;
+  const alturaDe = (e: EtapaDoMapa) => tamanhoDa(e).h + (ETAPAS[e.tipo].forma === "canal" ? 56 : 0);
   for (const chave of ORDEM_DO_FUNIL) {
     const membros = funil.filter((e) => secaoDa(e) === chave).sort(ordenar);
     if (!membros.length) continue;
-    // Colunas pela coluna do modelo; dentro da coluna, de cima para baixo pela linha.
     const colunas = [...new Set(membros.map((e) => e.coluna))].sort((a, b) => a - b);
     for (const c of colunas) {
       const daColuna = membros.filter((e) => e.coluna === c).sort(ordenar);
       const larg = Math.max(...daColuna.map((e) => tamanhoDa(e).w));
-      let y = INICIO.y;
-      for (const e of daColuna) {
-        const t = tamanhoDa(e);
-        const abaixo = ETAPAS[e.tipo].forma === "canal" ? 56 : 0;
-        novas.set(e.id, { x: x + larg / 2, y: y + t.h / 2 });
-        y = naGrade(y + t.h + abaixo + VAO);
-      }
-      fundoDoFunil = Math.max(fundoDoFunil, y);
+      const altura = daColuna.reduce((t, e) => t + alturaDe(e), 0) + VAO_DO_FUNIL * (daColuna.length - 1);
+      colunasDoFunil.push({ x, larg, membros: daColuna, altura });
       x = naGrade(x + larg + VAO * 2);
     }
     x = naGrade(x + VAO_DA_SECAO - VAO);
   }
+  const maisAlta = Math.max(0, ...colunasDoFunil.map((c) => c.altura));
+  for (const c of colunasDoFunil) {
+    let y = naGrade(INICIO.y + (maisAlta - c.altura) / 2);
+    for (const e of c.membros) {
+      const t = tamanhoDa(e);
+      novas.set(e.id, { x: c.x + c.larg / 2, y: y + t.h / 2 });
+      y = naGrade(y + alturaDe(e) + VAO_DO_FUNIL);
+    }
+  }
+  const fundoDoFunil = INICIO.y + maisAlta + 16;
 
   // Colunas das notas.
   x = INICIO.x;

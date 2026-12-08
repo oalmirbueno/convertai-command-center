@@ -30,8 +30,8 @@ export function AbrirEmNovaAba({ url, className, rotulo = "Abrir em nova aba" }:
 export function AvisoDeBloqueio({ url, motivo, compacto, extra }: { url: string; motivo?: string; compacto?: boolean; extra?: ReactNode }) {
   const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
   return (
-    <div className={`absolute inset-0 flex flex-col items-center justify-center bg-white text-center ${compacto ? "gap-1.5 p-2" : "gap-2.5 p-5"}`} data-quadro-bloqueado={motivo || ""} role="note">
-      <ShieldAlert className={compacto ? "h-5 w-5 text-[#3D4247]" : "h-6 w-6 text-[#3D4247]"} aria-hidden="true" />
+    <div className={`absolute inset-0 flex flex-col items-center justify-center bg-white text-center ${compacto ? "gap-1.5 px-2 pb-8 pt-2" : "gap-2.5 p-5"}`} data-quadro-bloqueado={motivo || ""} role="note">
+      {compacto ? null : <ShieldAlert className="h-6 w-6 text-[#3D4247]" aria-hidden="true" />}
       <p className={`${compacto ? "text-[12px]" : "text-[14px]"} font-semibold leading-snug text-[#111]`}>{host} não abre aqui dentro</p>
       {compacto ? null : <p className="max-w-[360px] text-[13px] leading-snug text-[#4A5057]">{motivoDoBloqueio(motivo)}</p>}
       <AbrirEmNovaAba url={url} className={compacto ? "inline-flex items-center gap-1 rounded-full bg-[#111] px-2.5 py-1 text-[12px] font-semibold text-white" : undefined} />
