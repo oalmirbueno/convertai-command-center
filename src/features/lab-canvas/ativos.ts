@@ -31,7 +31,8 @@ export function etapaComLinkVivo(e: EtapaDoMapa, links: LinksDoCliente, redes: R
   const a = escolhaDaEtapa(e);
   if (!a) return e;
   const vivo = linkDaEscolha(a, links, redes);
-  if (!vivo || !vivo.link || vivo.link === e.url) return e;
+  const igual = (a?: string | null, b?: string | null) => String(a || "").replace(/\/+$/, "") === String(b || "").replace(/\/+$/, "");
+  if (!vivo || !vivo.link || igual(vivo.link, e.url)) return e;
   return { ...e, url: vivo.link };
 }
 
