@@ -73,6 +73,14 @@ import {
   type ParteDoContexto,
   tetoDoContexto,
 } from "./contexto-completo-regras.ts";
+import { juntarRedes, linksDoCadastro, linksParaPrompt } from "./links-do-cliente.ts";
+
+function blocoDosLinks(perfil: Record<string, unknown> | null, redes: Array<{ rede: string | null; endereco: string | null }>): string | null {
+  const links = linksDoCadastro(perfil ? perfil.services_config : null);
+  const todas = juntarRedes(links, redes, []);
+  const txt = linksParaPrompt(links, todas, 1500);
+  return txt.trim() ? txt : null;
+}
 
 export const TTL_DO_CONTEXTO_COMPLETO_MS = 90_000;
 export const MAX_MARCAS_NO_CACHE = 40;
@@ -170,8 +178,10 @@ async function lerTudo(db: Banco, clientId: string, alvo: AlvoDoContexto): Promi
   const marcas = marca ? await seguro<MarcaLeve[]>("as marcas", () => marcasDoCliente(s, clientId), []) : [];
   const idsDasMarcas = marcas.map((m) => m.id);
 
-  const [perfil, kitBruto, fontes, dossie, leituraDoCerebro, referenciasDaMemoria, briefing, estrategia, decisoes, instagram, referencias, acervo] = await Promise.all([
-    seguro("o nome do cliente", async () => verificar(await s.from("profiles").select("company_name, full_name").eq("id", clientId).maybeSingle() as unknown as Resposta) as Record<string, unknown> | null, null),
+  const [perfil, redesDaMesa, kitBruto, fontes, dossie, leituraDoCerebro, referenciasDaMemoria, briefing, estrategia, decisoes, instagram, referencias, acervo] = await Promise.all([
+    seguro("o nome do cliente", async () => verificar(await s.from("profiles").select("company_name, full_name, services_config").eq("id", clientId).maybeSingle() as unknown as Resposta) as Record<string, unknown> | null, null),
+    // Leva C: as redes cadastradas pela Mesa Instagram entram nos links (só leitura).
+    seguro("as redes do cliente", async () => ((verificar(await s.from("cliente_redes_sociais").select("rede, endereco").eq("client_id", clientId).is("arquivado_em", null).limit(20) as unknown as Resposta) as Array<{ rede: string | null; endereco: string | null }> | null) ?? []), [] as Array<{ rede: string | null; endereco: string | null }>),
     seguro("o kit", async () => verificar(await s.from("cliente_kit_marca").select("paleta, logo_file_id, logo_path, logo_alt_path, logo_alt_file_id, estilo, regras, contexto").eq("client_id", clientId).maybeSingle() as unknown as Resposta) as Record<string, unknown> | null, null),
     seguro("as fontes", async () => {
       const r = await s.from("cliente_fontes").select(marca ? "nome, papel, marca_id" : "nome, papel").eq("client_id", clientId) as unknown as Resposta;
@@ -271,6 +281,8 @@ async function lerTudo(db: Banco, clientId: string, alvo: AlvoDoContexto): Promi
     referencias: { referencias: referencias as number, acervo: acervo.total, categorias: acervo.cats },
     // As diretrizes vêm do contexto JÁ pela herança: a outra marca só tem as dela.
     diretrizes: temDiretrizes(normalizarDiretrizes(contexto.diretrizes)) ? normalizarDiretrizes(contexto.diretrizes) : null,
+    // Leva C (t146u): links do cadastro (fonte única com o Lab e a aba Links e ativos). A outra marca não herda.
+    links: !marca || marca.principal ? blocoDosLinks(perfil, redesDaMesa) : null,
     avisos,
     lido_em: new Date().toISOString(),
   };

@@ -68,3 +68,22 @@ describe("links do cliente (leva C)", () => {
     expect(linkDaEscolha({ tipo: "grupo", id: "x" }, depois)).toBeNull();
   });
 });
+
+import { itensUsados, montarBlocoDoPacote, pacoteVazio } from "../../supabase/functions/_shared/contexto-completo-regras";
+import { linksDoCadastro as _ldc, linksParaPrompt as _lpp } from "../../supabase/functions/_shared/links-do-cliente";
+
+describe("links no contexto completo da marca (Mesa e agentes)", () => {
+  it("o bloco leva os links do cadastro e a linha Usando diz", () => {
+    const links = _ldc({ links: { versao: 1, produtos: [{ id: "p1", nome: "Curso X", landing: "https://cursox.com.br", checkout: "https://pay.hotmart.com/abc" }], grupos: [], redes: [] } });
+    const p = { ...pacoteVazio("c1", "Cliente"), links: _lpp(links, [], 1500) };
+    const bloco = montarBlocoDoPacote(p, { teto: 6000 } as never);
+    expect(bloco).toContain("LINKS E ATIVOS DO CLIENTE");
+    expect(bloco).toContain("https://cursox.com.br");
+    expect(bloco).toContain("https://pay.hotmart.com/abc");
+    expect(itensUsados(p).map((i) => i.rotulo)).toContain("links do cadastro");
+  });
+  it("sem links nada muda", () => {
+    const p = pacoteVazio("c1", "Cliente");
+    expect(montarBlocoDoPacote(p, { teto: 6000 } as never)).not.toContain("LINKS E ATIVOS");
+  });
+});
