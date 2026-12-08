@@ -129,8 +129,13 @@ export interface OfertaDoMapa {
   entregas: string[];
 }
 
+/** Leva E (INF-26): o mesmo canvas serve para Projetos e para Funis; o tipo só decide em que aba o mapa aparece. Sem tipo = funil. */
+export type TipoDoMapa = "projeto" | "funil";
+
 export interface MapaDoLab {
   formato: "lab-canvas-v1";
+  /** Em que aba o mapa aparece (sem o campo, vale "funil"). Guardado no próprio mapa: sem DDL. */
+  tipo?: TipoDoMapa;
   modelo: string;
   nome: string;
   dono: DonoDoMapa;

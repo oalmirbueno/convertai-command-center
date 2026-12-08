@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
-import { FORMATO as FORMATO_DO_MAPA } from "@/features/lab-canvas/persistencia";
+import { FORMATO as FORMATO_DO_MAPA, mapaDoCanvas } from "@/features/lab-canvas/persistencia";
+import type { DonoDoMapa, NivelDoMapa, TipoDoMapa } from "@/features/lab-canvas/tipos";
+import type { CanvasDoLab } from "@/lib/laboratorio/nos";
 import { normalizarRegistro } from "./modelo";
 import { FORMATO_DOS_GRUPOS, type RegistroDeGrupos } from "./tipos";
 
@@ -104,4 +106,43 @@ export async function lerIdsDosMapas(): Promise<Set<string> | null> {
   const { data, error } = await db().from("lab_projetos").select("id, formato:canvas->nos->0->dados->>formato").eq("status", "ativo").limit(1000);
   if (error || !Array.isArray(data)) return null;
   return new Set(data.filter((l: { formato?: unknown }) => l.formato === FORMATO_DO_MAPA).map((l: { id: unknown }) => String(l.id)));
+}
+
+export interface ResumoDoMapa {
+  tipo: TipoDoMapa;
+  /** Mapa do Lab canvas (lab-canvas-v1): etapas e setas para a miniatura real, e o dono para a logo. */
+  raiz?: NivelDoMapa;
+  dono?: DonoDoMapa;
+  /** Projeto antigo do Laboratório (nós e ligações), para a prévia real do grafo. */
+  canvasLegado?: CanvasDoLab;
+}
+
+/**
+ * Tipo de cada projeto (em que aba aparece), sem DDL:
+ * 1) `mapa.tipo` dentro do canvas (mapas do Lab canvas; o editor troca);
+ * 2) `lab_projetos.config.tipo` (projetos antigos e arquivados; gravado pelo admin sem mexer no canvas);
+ * 3) padrão: mapa = funil, projeto antigo = projeto.
+ */
+export function tipoDoProjeto(canvas: unknown, config: unknown): { tipo: TipoDoMapa; mapa: ReturnType<typeof mapaDoCanvas> } {
+  const mapa = mapaDoCanvas(canvas as never);
+  const bruto = mapa ? ((canvas as { nos: Array<{ dados?: { mapa?: { tipo?: unknown } } }> }).nos.find((n) => n?.dados?.mapa)?.dados?.mapa?.tipo) : undefined;
+  const doConfig = config && typeof config === "object" ? (config as { tipo?: unknown }).tipo : undefined;
+  const tipo: TipoDoMapa = bruto === "projeto" || bruto === "funil" ? bruto : doConfig === "projeto" || doConfig === "funil" ? doConfig : mapa ? "funil" : "projeto";
+  return { tipo, mapa };
+}
+
+/** Leva E: tipo e desenho de cada projeto ativo. null se o banco não deixou ler. */
+export async function lerResumosDosMapas(): Promise<Map<string, ResumoDoMapa> | null> {
+  const { data, error } = await db().from("lab_projetos").select("id, canvas, config").eq("status", "ativo").limit(500);
+  if (error || !Array.isArray(data)) return null;
+  const fora = new Map<string, ResumoDoMapa>();
+  for (const l of data as Array<{ id: unknown; canvas: unknown; config: unknown }>) {
+    const { tipo, mapa } = tipoDoProjeto(l.canvas, l.config);
+    if (mapa) fora.set(String(l.id), { tipo, raiz: mapa.raiz, dono: mapa.dono });
+    else {
+      const c = l.canvas as CanvasDoLab | null;
+      fora.set(String(l.id), { tipo, canvasLegado: c && Array.isArray(c.nos) ? c : undefined });
+    }
+  }
+  return fora;
 }

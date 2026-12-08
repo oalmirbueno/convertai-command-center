@@ -42,7 +42,6 @@ const AbaInicio = lazyComPreCarga("laboratorio/inicio", () => import("@/componen
 const AbaProjetos = lazy(() => import("@/components/laboratorio/AbaProjetos"));
 // INF-24 (07/12/2026): Início novo, branco, com intake estilo Typeform e o canvas de mapas. O antigo fica em ?classico=1.
 const InicioDoLab = lazy(() => import("@/features/lab-canvas/telas/InicioDoLab"));
-const AbaFunis = lazy(() => import("@/features/grupos-de-projetos/AbaFunis"));
 const AbaLogos = lazy(() => import("@/components/laboratorio/AbaLogos"));
 const AbaArquivos = lazy(() => import("@/components/laboratorio/AbaArquivos"));
 const EstudioLivre = lazy(() => import("@/components/laboratorio/estudio-livre/EstudioLivre"));
@@ -175,7 +174,7 @@ export default function Laboratorio() {
         {aba === "inicio" && classico && <AbaInicio clienteId={clienteId} onCliente={mudarCliente} clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} />}
         {aba === "inicio" && !classico && <InicioDoLab clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} onClassico={() => ir("inicio", { classico: "1" })} />}
         {aba === "projetos" && <AbaProjetos projetoAberto={projeto} onAbrir={abrirProjeto} clienteId={clienteId} clientes={clientes} telaCheia={cheia} onTelaCheia={setCheia} creditos={noCanvas ? <ChipDeCreditos /> : null} />}
-        {aba === "funis" && <AbaFunis clientes={clientes} onAbrir={abrirProjeto} />}
+        {aba === "funis" && <AbaProjetos tipo="funil" projetoAberto={null} onAbrir={abrirProjeto} clienteId={clienteId} clientes={clientes} />}
         {/* 19/10 (dono): o Estúdio começa Livre, sem o cliente lembrado das outras abas; o cliente se escolhe nele. */}
         {aba === "estudio" && <EstudioLivre />}
         {aba === "logos" && <AbaLogos clienteId={clienteId} onCliente={mudarCliente} clientes={clientes} onVerArquivos={() => ir("arquivos")} />}
