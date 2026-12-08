@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { Archive, Copy, FolderOpen, Loader2, Plus, SearchX, Trash2, Workflow } from "lucide-react";
 import { CampoDeBusca, Carregando, EstadoDeErro, SeletorCompacto, botao, espaco, juntar, texto, useEstadoDaTela, type OpcaoCompacta } from "@/components/sistema";
 import { textoDoErro } from "@/lib/mesa/api";
-import { arquivarProjeto, chaveDosProjetos, criarProjeto, listarProjetos, type ProjetoDoLab } from "@/lib/laboratorio/api";
+import { arquivarProjeto, chaveDosProjetos, criarProjeto, ehProjetoDeSistema, listarProjetos, type ProjetoDoLab } from "@/lib/laboratorio/api";
+import ListaAgrupada from "@/features/grupos-de-projetos/ListaAgrupada";
 import { duplicarProjeto } from "@/lib/laboratorio/duplicar";
 import EditorDoProjeto from "./EditorDoProjeto";
 import AbridorDoProjeto from "@/features/lab-canvas/telas/AbridorDoProjeto";
@@ -39,7 +40,7 @@ function simples(v: string): string {
 export function filtrarProjetos(lista: ProjetoDoLab[], busca: string, filtro: FiltroDeProjetos, clientes: ClienteDoLab[] = []): ProjetoDoLab[] {
   const termo = simples(busca.trim());
   return lista
-    .filter((p) => p.status === "ativo")
+    .filter((p) => p.status === "ativo" && !ehProjetoDeSistema(p.nome))
     .filter((p) => (filtro === "livres" ? !p.client_id : filtro && filtro !== "todos" ? p.client_id === filtro : true))
     .filter((p) => !termo || simples(`${p.nome} ${nomeDoCliente(clientes, p.client_id, p.cliente_nome || "Livre")}`).indexOf(termo) >= 0)
     .sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
@@ -130,7 +131,7 @@ export default function AbaProjetos({
   };
 
   const todos = q.data || [];
-  const ativos = todos.filter((p) => p.status === "ativo");
+  const ativos = todos.filter((p) => p.status === "ativo" && !ehProjetoDeSistema(p.nome));
   const opcoes = opcoesDoFiltro(todos, clientes);
   // Filtro guardado de um cliente que não tem mais projeto: volta para Todos.
   const filtroValido = opcoes.some((o) => o.valor === filtro) ? filtro : "todos";
@@ -195,22 +196,25 @@ export default function AbaProjetos({
               }
             />
           ) : (
-            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-grade-de-projetos="">
-              {visiveis.map((p) => (
+            <ListaAgrupada
+              vista="projetos"
+              itens={visiveis.map((p) => ({ id: p.id, nome: p.nome, busca: p.cliente_nome || "", p }))}
+              classeDaGrade="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+              renderItem={({ p }, { itensDeMover }) => (
                 <CartaoDeProjeto
-                  key={p.id}
                   projeto={p}
                   clientes={clientes}
                   onAbrir={() => onAbrir(p.id)}
                   acoes={[
                     { rotulo: "Abrir", icone: <FolderOpen className="h-4 w-4" />, aoEscolher: () => onAbrir(p.id) },
                     { rotulo: ocupado === p.id ? "Duplicando…" : "Duplicar", icone: <Copy className="h-4 w-4" />, aoEscolher: () => void duplicar(p) },
-                    { rotulo: "Arquivar", icone: <Archive className="h-4 w-4" />, aoEscolher: () => void arquivar(p) },
+                    ...itensDeMover,
+                    { rotulo: "Arquivar", icone: <Archive className="h-4 w-4" />, aoEscolher: () => void arquivar(p), separadorAntes: true },
                     { rotulo: "Excluir projeto", icone: <Trash2 className="h-4 w-4" />, perigo: true, aoEscolher: () => setExcluir({ id: p.id, nome: p.nome }) },
                   ]}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </>
       )}

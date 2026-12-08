@@ -399,6 +399,16 @@ export async function listarProjetos(): Promise<ProjetoDoLab[]> {
   return valores(data && data.projetos).map((p) => normalizarProjeto(p)).filter(Boolean) as ProjetoDoLab[];
 }
 
+/** Só os arquivados (a lista normal vem sem eles). Chave: chaveDosProjetosArquivados. */
+export const chaveDosProjetosArquivados = ["laboratorio", "projetos", "arquivados"] as const;
+export async function listarProjetosArquivados(): Promise<ProjetoDoLab[]> {
+  const data = await chamar("projetos_listar", { arquivados: true });
+  return (valores(data && data.projetos).map((p) => normalizarProjeto(p)).filter(Boolean) as ProjetoDoLab[]).filter((p) => p.status === "arquivado" && !ehProjetoDeSistema(p.nome));
+}
+
+/** Projetos que o painel guarda para si (ex.: os grupos, INF-26): nunca aparecem nas listas. */
+export const ehProjetoDeSistema = (nome: string) => nome.startsWith("[sistema]");
+
 export async function criarProjeto(a: { nome: string; client_id: string | null; contexto?: string; canvas?: CanvasDoLab }): Promise<ProjetoDoLab> {
   return projetoDa(await chamar("projeto_criar", a));
 }
@@ -428,6 +438,11 @@ export async function salvarProjeto(p: { id: string; nome: string; canvas: Canva
 
 export async function arquivarProjeto(projetoId: string): Promise<void> {
   await chamar("projeto_arquivar", { projeto_id: projetoId });
+}
+
+/** Desfaz o arquivar (projeto_arquivar com arquivar: false): o projeto volta para as listas. */
+export async function desarquivarProjeto(projetoId: string): Promise<void> {
+  await chamar("projeto_arquivar", { projeto_id: projetoId, arquivar: false });
 }
 
 /**

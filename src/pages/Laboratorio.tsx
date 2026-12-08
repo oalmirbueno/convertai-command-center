@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Brush, FolderOpen, Home, Maximize2, Minimize2, Palette, Workflow } from "lucide-react";
+import { Brush, FolderOpen, Home, Maximize2, Minimize2, Palette, Route, Workflow } from "lucide-react";
 import CabecalhoDePagina from "@/components/sistema/CabecalhoDePagina";
 import Etapas, { type ItemDeEtapa } from "@/components/sistema/Etapas";
 import { Carregando } from "@/components/sistema/Estados";
@@ -42,6 +42,7 @@ const AbaInicio = lazyComPreCarga("laboratorio/inicio", () => import("@/componen
 const AbaProjetos = lazy(() => import("@/components/laboratorio/AbaProjetos"));
 // INF-24 (07/12/2026): Início novo, branco, com intake estilo Typeform e o canvas de mapas. O antigo fica em ?classico=1.
 const InicioDoLab = lazy(() => import("@/features/lab-canvas/telas/InicioDoLab"));
+const AbaFunis = lazy(() => import("@/features/grupos-de-projetos/AbaFunis"));
 const AbaLogos = lazy(() => import("@/components/laboratorio/AbaLogos"));
 const AbaArquivos = lazy(() => import("@/components/laboratorio/AbaArquivos"));
 const EstudioLivre = lazy(() => import("@/components/laboratorio/estudio-livre/EstudioLivre"));
@@ -49,6 +50,7 @@ const EstudioLivre = lazy(() => import("@/components/laboratorio/estudio-livre/E
 export const ABAS_DO_LABORATORIO = [
   { valor: "inicio", rotulo: "Início" },
   { valor: "projetos", rotulo: "Projetos" },
+  { valor: "funis", rotulo: "Funis" },
   { valor: "estudio", rotulo: "Estúdio livre" },
   { valor: "logos", rotulo: "Logos" },
   { valor: "arquivos", rotulo: "Arquivos" },
@@ -59,6 +61,7 @@ type Aba = (typeof ABAS_DO_LABORATORIO)[number]["valor"];
 const ICONES: Record<Aba, JSX.Element> = {
   inicio: <Home className="h-4 w-4" />,
   projetos: <Workflow className="h-4 w-4" />,
+  funis: <Route className="h-4 w-4" />,
   estudio: <Palette className="h-4 w-4" />,
   logos: <Brush className="h-4 w-4" />,
   arquivos: <FolderOpen className="h-4 w-4" />,
@@ -67,6 +70,7 @@ const ICONES: Record<Aba, JSX.Element> = {
 const AJUDAS: Record<Aba, string> = {
   inicio: "Escreva o pedido: o agente monta o projeto no canvas, sem gerar nada. Você confere e roda com o custo à vista.",
   projetos: "Cada projeto é um canvas de nós. Ligue os nós, ajuste no inspetor e rode um nó ou tudo, sempre vendo o custo antes.",
+  funis: "Os mapas de funil por grupo (Caixa, Produtos próprios…). Só admin cria, renomeia e move os grupos.",
   estudio: "Arte rápida e carrossel sem passar pela Mesa do cliente.",
   logos: "Gera variações de logo; o Jev escolhe a melhor e explica por quê.",
   arquivos: "Tudo o que o Laboratório gera, em Livres ou na pasta do cliente.",
@@ -171,6 +175,7 @@ export default function Laboratorio() {
         {aba === "inicio" && classico && <AbaInicio clienteId={clienteId} onCliente={mudarCliente} clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} />}
         {aba === "inicio" && !classico && <InicioDoLab clientes={clientes} onAbrirProjeto={(id) => abrirProjeto(id)} onClassico={() => ir("inicio", { classico: "1" })} />}
         {aba === "projetos" && <AbaProjetos projetoAberto={projeto} onAbrir={abrirProjeto} clienteId={clienteId} clientes={clientes} telaCheia={cheia} onTelaCheia={setCheia} creditos={noCanvas ? <ChipDeCreditos /> : null} />}
+        {aba === "funis" && <AbaFunis clientes={clientes} onAbrir={abrirProjeto} />}
         {/* 19/10 (dono): o Estúdio começa Livre, sem o cliente lembrado das outras abas; o cliente se escolhe nele. */}
         {aba === "estudio" && <EstudioLivre />}
         {aba === "logos" && <AbaLogos clienteId={clienteId} onCliente={mudarCliente} clientes={clientes} onVerArquivos={() => ir("arquivos")} />}

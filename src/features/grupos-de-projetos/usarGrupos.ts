@@ -7,14 +7,23 @@ import { apagarGrupo, criarGrupo, criarSugeridos, moverVarios, registrarSemente,
 import { atualizarRegistro, chaveDosGrupos, lerRegistro } from "./repositorio";
 import type { RegistroDeGrupos } from "./tipos";
 
+/** Sem o provedor de login (telas de teste, vitrines) ninguém é admin: a lista só mostra. */
+function usePapelAdmin(): boolean {
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return useAuth().profile?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Os grupos na tela: lê o registro (React Query), mostra na hora e grava em seguida.
  * Só admin altera: para os outros `podeEditar` é falso e as ações recusam sem tocar no banco.
  * Cada ação devolve o texto do erro (ou null quando deu certo) para a janela mostrar junto do campo.
  */
 export function useGrupos() {
-  const { profile } = useAuth();
-  const podeEditar = profile?.role === "admin";
+  const podeEditar = usePapelAdmin();
   const cliente = useQueryClient();
   const q = useQuery({ queryKey: chaveDosGrupos, queryFn: lerRegistro, staleTime: 30_000 });
   const registro: RegistroDeGrupos = q.data ?? registroVazio();

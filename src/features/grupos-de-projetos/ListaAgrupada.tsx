@@ -123,7 +123,7 @@ export default function ListaAgrupada<T extends ItemAgrupavel>({ vista, itens, b
     podeEditar && s.grupo ? "Arraste um projeto para cá ou use “Mover para” no menu do cartão." : "Nenhum projeto aqui.";
 
   const grade = (lista: T[]) => (
-    <div className={classeDaGrade} data-grade-do-grupo="">
+    <div className={classeDaGrade} data-grade-do-grupo="" data-grade-de-projetos={vista === "projetos" ? "" : undefined}>
       {lista.map((item) => (
         <div
           key={item.id}
