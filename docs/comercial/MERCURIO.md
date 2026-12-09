@@ -76,3 +76,22 @@ Agenda e voz: `aceleriq_comercial_horarios`, `aceleriq_comercial_marcar_reuniao`
 Ferramentas novas: `aceleriq_comercial_entrada_nova` (quem chamou sozinho vira lead), `aceleriq_comercial_cobrar` (Pix no
 Asaas, valor da tabela), `aceleriq_comercial_repasses` e `aceleriq_comercial_repasse_marcar` (aviso no WhatsApp da
 Aceleriq). O repasse para onboarding só nasce quando o Asaas confirma o pagamento.
+
+
+## Produto do lead (INF-28, 08/12/2026, em prévia)
+
+O Rafael marca `commercial_leads.produto_slug` durante a conversa, pelo mesmo tool que já registra a mensagem
+(`aceleriq_comercial_registrar_mensagem`), com três campos opcionais: `produto`, `produto_evidencia`, `produto_motivo_troca`.
+Nenhum tool novo (os nomes vivem em allowlists no banco; tool novo pediria DDL).
+
+Regra (`supabase/functions/_shared/produto-do-lead.ts`, a mesma lista do check constraint e do `funis-completos.json`):
+
+1. Só id exato de produto (21 ids). Apelido curto (`gmn`) é recusado.
+2. Lead sem produto + evidência (8 letras ou mais; em mensagem de entrada o próprio texto vale) = marca.
+3. Lead com produto: o mesmo = nada; outro = só troca com `produto_motivo_troca` (15 letras ou mais). Sem motivo nunca sobrescreve.
+4. A gravação é condicional (`is null` / `eq <produto lido>`), então duas conversas ao mesmo tempo não se atropelam.
+5. Falhou ou recusou: a mensagem é registrada do mesmo jeito; o motivo volta em `produto` na resposta.
+6. Cada marca ou troca deixa uma linha em `commercial_lead_events` (kind `agente`), com a evidência e, na troca, o motivo.
+
+No painel: selo com o nome do produto no card do funil e a linha "Produto:" no bloco do agente no lead.
+Proposta do nó n8n: `docs/comercial/rafael-produto/n8n-no-marcar-produto.json` (não importado).

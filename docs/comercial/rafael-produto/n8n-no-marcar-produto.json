@@ -1,0 +1,43 @@
+{
+  "_aviso": "Proposta INF-28 (08/12/2026). NAO IMPORTAR no n8n sem aprovacao do Almir. Alterar no n8n de producao nao foi feito.",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// PROPOSTA (INF-28) - nó novo entre \"Registrar entradas\" e \"Gravar entradas no painel\" no ACQ-07 (e igual no ACQ-06/08).\n// Só acrescenta produto + evidência ao pedido de registrar a mensagem de ENTRADA do lead. Não chama ninguém, não grava nada:\n// quem decide (só se vazio, id válido, sem sobrescrever) é o MCP (aceleriq_comercial_registrar_mensagem).\n// Marca só quando a mensagem cita UM único produto. Dois ou mais produtos citados = ambíguo = não marca.\nconst norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/\\s+/g, ' ');\nconst PRODUTOS = {\n  'automacao-sob-medida': /\\bautomacao (sob medida|com ia|de processos|de atendimento)\\b|\\bn8n\\b/,\n  'google-meu-negocio': /google meu negocio|\\bgmn\\b|perfil (da empresa )?no google|google maps/,\n  'trafego-pago': /trafego pago|gestao de trafego|\\bmeta ads\\b|\\bgoogle ads\\b/,\n  'sitebolt': /\\bsitebolt\\b/,\n  'sistemas-web': /\\bsistemas? web\\b|\\bsistema sob medida\\b/,\n  'sites-cinematograficos': /\\bsites? cinematograficos?\\b/,\n  'agentes-ia-expediente': /\\bexpediente\\b|assistente virtual|atendente virtual|agente de ia/,\n  'social-media': /social media|redes sociais|gestao de redes/,\n  'aplicativos': /\\baplicativos?\\b|\\bapp sob medida\\b/,\n  'video-com-ia': /video com ia|\\breels\\b/,\n  'cliente-de-volta': /cliente de volta|reativar clientes|recuperar clientes/,\n  'email-profissional': /e-?mail profissional/,\n  'crm': /\\bcrm\\b/,\n  'aceleriq-os': /\\baceleriq os\\b/,\n  'aceleriq-clinica': /\\baceleriq clinica\\b/,\n  'ja-limpo': /\\bja limpo\\b/,\n  'email-automatico-kiwify': /e-?mail automatico (pelo )?kiwify/,\n  'aceleriq-de-bolso': /\\baceleriq de bolso\\b/,\n  'gatum': /\\bgatum\\b/,\n};\nfunction produtoDoTexto(texto) {\n  const t = norm(texto);\n  const achados = [];\n  for (const id of Object.keys(PRODUTOS)) {\n    const m = t.match(PRODUTOS[id]);\n    if (m) achados.push({ id, trecho: t.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).trim() });\n  }\n  return achados.length === 1 ? achados[0] : null;\n}\nreturn $input.all().map((i) => {\n  const p = i.json;\n  const a = p.argumentos || {};\n  if (p.ferramenta !== 'aceleriq_comercial_registrar_mensagem' || a.direcao !== 'entrada') return i;\n  const achado = produtoDoTexto(a.texto);\n  if (!achado) return i;\n  return { json: Object.assign({}, p, { argumentos: Object.assign({}, a, { produto: achado.id, produto_evidencia: achado.trecho }) }), pairedItem: i.pairedItem };\n});"
+      },
+      "id": "inf28-marcar-produto",
+      "name": "Marcar produto na entrada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "PROPOSTA INF-28. NAO IMPORTADO. Ligar: Registrar entradas -> este no -> Gravar entradas no painel. Exige o CONTRATO da ponte (AcqF00) aceitar produto, produto_evidencia e produto_motivo_troca em aceleriq_comercial_registrar_mensagem."
+    }
+  ],
+  "connections": {
+    "Registrar entradas": {
+      "main": [
+        [
+          {
+            "node": "Marcar produto na entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar produto na entrada": {
+      "main": [
+        [
+          {
+            "node": "Gravar entradas no painel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

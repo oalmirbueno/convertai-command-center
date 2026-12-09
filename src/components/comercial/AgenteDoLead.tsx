@@ -15,6 +15,7 @@ import {
   type Lead,
 } from "@/lib/comercial";
 
+import { rotuloDoProduto } from "@/lib/comercial/produto";
 /**
  * O agente no lead (25/10/2026): a chave "Mercúrio atende este lead", o que ele levantou com prova (gravado)
  * e o que espera a equipe (sugestão: Confirmar grava no campo do lead, da empresa ou da qualificação;
@@ -109,6 +110,15 @@ export default function AgenteDoLead({ lead, aoMudar }: { lead: Lead; aoMudar: (
           Com a chave ligada, o Mercúrio conversa com este lead, registra a conversa e avisa na Caixa quando ele avançar ou fechar. Desligue para a equipe seguir sozinha.
         </AjudaRecolhida>
       </div>
+
+      <p className="min-w-0 text-[13px]" data-produto-do-lead={lead.produto_slug || ""}>
+        <span className="text-muted-foreground">Produto:</span>{" "}
+        {rotuloDoProduto(lead.produto_slug) ? (
+          <span className="font-medium text-foreground">{rotuloDoProduto(lead.produto_slug)}</span>
+        ) : (
+          <span className={texto.auxiliar}>ainda sem produto. O Rafael marca quando o lead disser de qual fala.</span>
+        )}
+      </p>
 
       <section className="min-w-0" aria-label="Sugestões do agente">
         <h3 className={juntar(texto.tituloSecao, "mb-1")}>Para confirmar {sugestoes.length > 0 ? `(${sugestoes.length})` : ""}</h3>

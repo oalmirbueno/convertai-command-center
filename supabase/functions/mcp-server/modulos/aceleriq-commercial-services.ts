@@ -24,6 +24,7 @@ import {
   type Evidencia,
 } from '../../_shared/comercial-evidencia.ts';
 
+import { decidirProduto, type DecisaoDoProduto } from '../../_shared/produto-do-lead.ts';
 export const ETAPAS_DO_FUNIL = ['novo', 'contato', 'diagnostico', 'proposta', 'negociacao', 'ganho', 'perdido'] as const;
 export const CLASSES_DO_LEAD = ['cliente_atual', 'upsell', 'novo_prospect'] as const;
 export const ORIGENS_DO_LEAD = ['indicacao', 'instagram', 'quiz', 'prospeccao', 'evento', 'site', 'manual', 'checkout', 'maquina_de_leads'] as const;
@@ -541,7 +542,32 @@ export async function comercialFila(input: { operador?: string; limit?: number }
 }
 
 /** Registra uma mensagem da conversa do lead (entrada ou saida). Idempotente por id_externo. */
-export async function comercialRegistrarMensagem(input: { lead_id: string; direcao: 'entrada' | 'saida'; texto: string; canal?: string; enviada_em?: string; id_externo?: string; operador?: string }, ctx: AuthContext) {
+/**
+ * INF-28: o Rafael marca o produto do lead durante a conversa. Nunca derruba o registro da mensagem: se não der para marcar,
+ * volta o motivo em `produto` (e no log do lead só entra o que realmente mudou). Regra em _shared/produto-do-lead.ts.
+ */
+async function marcarProdutoDoLead(lead: Record<string, unknown>, input: { produto?: string; produto_evidencia?: string; produto_motivo_troca?: string; direcao: string; operador?: string }, textoDaMensagem: string, avisos: string[]) {
+  const evidencia = (input.produto_evidencia && input.produto_evidencia.trim()) || (input.direcao === 'entrada' ? textoDaMensagem.slice(0, 300) : '');
+  const d: DecisaoDoProduto = decidirProduto({ atual: lead.produto_slug, sugerido: input.produto, evidencia, motivoDaTroca: input.produto_motivo_troca });
+  const base = { acao: d.acao, produto: d.produto, codigo: d.codigo, mensagem: d.mensagem, marcado: false };
+  if (d.acao !== 'marcar' && d.acao !== 'trocar') return base;
+  const quem = slugDoOperador(input.operador) || 'mercurio';
+  const anterior = typeof lead.produto_slug === 'string' ? lead.produto_slug : null;
+  // Só grava se o lead ainda está como o serviço leu (nulo para marcar; o produto antigo para trocar): sem corrida entre duas conversas.
+  let q = db().from('commercial_leads').update({ produto_slug: d.produto }).eq('id', lead.id);
+  q = d.acao === 'marcar' ? q.is('produto_slug', null) : q.eq('produto_slug', anterior as string);
+  const { data, error } = await comPrazo(q.select('id'));
+  if (error) { avisos.push(`commercial_leads.produto_slug: ${error.message}`); return { ...base, acao: 'recusar' as const, codigo: 'ja_marcado_sem_motivo' as const, mensagem: 'Nao consegui gravar o produto agora.' }; }
+  if (!Array.isArray(data) || data.length === 0) return { ...base, acao: 'recusar' as const, mensagem: 'O produto do lead mudou enquanto isso: nada foi sobrescrito.' };
+  const nota = d.acao === 'marcar'
+    ? `${quem} marcou o produto ${d.produto} (evidencia: ${evidencia.slice(0, 200)}).`
+    : `${quem} trocou o produto de ${String(anterior)} para ${d.produto}. Motivo: ${String(input.produto_motivo_troca).trim().slice(0, 200)}. Evidencia: ${evidencia.slice(0, 160)}.`;
+  const { error: e } = await db().from('commercial_lead_events').insert({ lead_id: lead.id, kind: 'agente', note: nota });
+  if (e) avisos.push(`commercial_lead_events: ${e.message}`);
+  return { ...base, marcado: true };
+}
+
+export async function comercialRegistrarMensagem(input: { lead_id: string; direcao: 'entrada' | 'saida'; texto: string; canal?: string; enviada_em?: string; id_externo?: string; operador?: string; produto?: string; produto_evidencia?: string; produto_motivo_troca?: string }, ctx: AuthContext) {
   soDaCasa(ctx);
   const lead = await exigirLead(input.lead_id);
   if (input.direcao !== 'entrada' && input.direcao !== 'saida') throw new Error('direcao: entrada ou saida.');
@@ -601,8 +627,10 @@ export async function comercialRegistrarMensagem(input: { lead_id: string; direc
     if (e2) avisos.push(`commercial_leads.qualificacao: ${e2.message}`);
     await db().from('commercial_lead_events').insert({ lead_id: lead.id, kind: 'agente', note: 'Pediu para nao ser mais contatado: o agente nao envia mais mensagens (LGPD).' });
   }
+  const produto = input.produto ? await marcarProdutoDoLead(lead, input, corpo, avisos) : null;
   return {
     mensagem: data, registrada: true, primeiro_contato: primeiroContato,
+    ...(produto ? { produto } : {}),
     ...(pediuParaParar ? { pediu_para_parar: true, aviso: 'O lead pediu para parar: nao responda vendendo. No maximo confirme com educacao que nao vai mais mandar mensagem.' } : {}),
     ...(avisos.length ? { warnings: avisos } : {}),
   };

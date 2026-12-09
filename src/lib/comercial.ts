@@ -223,6 +223,8 @@ export interface Lead {
   /** 25/10/2026: quem atende (slug do agente, 'mercurio') e desde quando. Nulo = a equipe. */
   agente_slug?: string | null;
   agente_desde?: string | null;
+  /** INF-28: produto do lead (id em funis-completos.json), marcado pelo Rafael ou pela equipe. Nulo = sem produto. */
+  produto_slug?: string | null;
   /** 25/10/2026: a campanha da Meta de onde veio (tirada de origem_clique pelo banco). */
   ads_campaign_id?: string | null;
 }

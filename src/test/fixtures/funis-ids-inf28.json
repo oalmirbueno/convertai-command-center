@@ -1,0 +1,107 @@
+[
+ {
+  "id": "trafego-pago",
+  "nome": "Tráfego pago (Pulso, Ritmo e Potência)",
+  "slug_painel": "trafego"
+ },
+ {
+  "id": "sitebolt",
+  "nome": "SiteBolt (site de 1 página em 48 h)",
+  "slug_painel": "sitebolt"
+ },
+ {
+  "id": "sistemas-web",
+  "nome": "Sistemas web sob medida",
+  "slug_painel": "sistemas"
+ },
+ {
+  "id": "automacao-sob-medida",
+  "nome": "Automação sob medida (n8n)",
+  "slug_painel": "automacao"
+ },
+ {
+  "id": "sites-cinematograficos",
+  "nome": "Sites cinematográficos premium",
+  "slug_painel": "sites-premium"
+ },
+ {
+  "id": "agentes-ia-expediente",
+  "nome": "Expediente (assistente virtual de atendimento no WhatsApp e Instagram)",
+  "slug_painel": "expediente"
+ },
+ {
+  "id": "google-meu-negocio",
+  "nome": "Google Meu Negócio (Perfil da Empresa)",
+  "slug_painel": "gmn"
+ },
+ {
+  "id": "social-media",
+  "nome": "Social media",
+  "slug_painel": "social"
+ },
+ {
+  "id": "aplicativos",
+  "nome": "Aplicativos sob medida",
+  "slug_painel": "apps"
+ },
+ {
+  "id": "video-com-ia",
+  "nome": "Vídeo (Reels e anúncio)",
+  "slug_painel": "video"
+ },
+ {
+  "id": "cliente-de-volta",
+  "nome": "Cliente de Volta",
+  "slug_painel": "cdv"
+ },
+ {
+  "id": "email-profissional",
+  "nome": "E-mail profissional",
+  "slug_painel": "email"
+ },
+ {
+  "id": "crm",
+  "nome": "CRM Aceleriq",
+  "slug_painel": "crm"
+ },
+ {
+  "id": "aceleriq-os",
+  "nome": "Aceleriq OS (painel do cliente)",
+  "slug_painel": "os"
+ },
+ {
+  "id": "atrai",
+  "nome": "Atrai (mês de conteúdo pronto)",
+  "slug_painel": "atrai"
+ },
+ {
+  "id": "aceleriq-clinica",
+  "nome": "Aceleriq Clínica (nome a aprovar)",
+  "slug_painel": "clinica"
+ },
+ {
+  "id": "ja-limpo",
+  "nome": "Já Limpo (marketplace de diaristas)",
+  "slug_painel": "jalimpo"
+ },
+ {
+  "id": "email-automatico-kiwify",
+  "nome": "E-mail automático pelo Kiwify",
+  "slug_painel": "email-kiwify"
+ },
+ {
+  "id": "aceleriq-de-bolso",
+  "nome": "Aceleriq de Bolso (estúdio de criativos estáticos)",
+  "slug_painel": "bolso"
+ },
+ {
+  "id": "gatum",
+  "nome": "GATUM (@gatumpet)",
+  "slug_painel": "gatum"
+ },
+ {
+  "id": "modelo-funil-generico",
+  "nome": "Modelo genérico de funil (para clientes)",
+  "slug_painel": "modelo-funil"
+ }
+]

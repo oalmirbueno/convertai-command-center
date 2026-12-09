@@ -53,6 +53,7 @@ import {
   type Temperatura,
 } from "./temperatura";
 
+import { rotuloDoProduto } from "@/lib/comercial/produto";
 /**
  * O funil, arrastável de ponta a ponta.
  *
@@ -612,6 +613,11 @@ function Cartao({
               <span className="ml-1.5 inline-flex h-5 shrink-0 items-center rounded-full bg-muted px-1.5 text-[11px] font-medium leading-none text-foreground" title="O Mercúrio atende este lead" data-selo-mercurio="">
                 <Bot className="mr-0.5 h-3 w-3" aria-hidden="true" />
                 Mercúrio
+              </span>
+            )}
+            {rotuloDoProduto(lead.produto_slug) && (
+              <span className="ml-1.5 inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full bg-muted px-1.5 text-[11px] font-medium leading-none text-foreground" title={`Produto do lead: ${rotuloDoProduto(lead.produto_slug)}`} data-selo-produto={lead.produto_slug || ""}>
+                {rotuloDoProduto(lead.produto_slug)}
               </span>
             )}
             {ehTrafegoPago(lead) && (
