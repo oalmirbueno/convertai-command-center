@@ -247,7 +247,7 @@ describe("5. prompt priorizado, proibições e anexos limitados", () => {
     const tipos = ["selo", "identidade", "identidade", "fonte", "fonte", "capa", "logo", "referencia_equipe", "referencia_equipe", "referencia_equipe", "elemento", "foto_cliente"] as const;
     const plano = anexosDaLamina(tipos.map((tipo, i) => ({ tipo, i })), { base: false });
     // Dono, 02/10: o selo da campanha vai ao gerador logo depois da logo (nada colado por cima).
-    expect(plano.map((c) => c.tipo)).toEqual(["foto_cliente", "elemento", "referencia_equipe", "referencia_equipe", "logo", "selo"]);
+    expect(plano.map((c) => c.tipo)).toEqual(["foto_cliente", "elemento", "logo", "selo", "referencia_equipe", "referencia_equipe"]);
     const comBase = anexosDaLamina(tipos.map((tipo) => ({ tipo })), { base: true });
     expect(comBase).toHaveLength(5);
     const miolo = anexosDaLamina([{ tipo: "fonte" as const }, { tipo: "fonte" as const }, { tipo: "capa" as const }], { base: false });
@@ -333,14 +333,15 @@ describe("6. Refinar texto: 3 opções com técnica, sem laço", () => {
 // ------------------------------------------------------------ 3. referência na hora
 
 describe("3. referência na hora: arrastar, arquivo, colar imagem ou link", () => {
-  it("regras: link colado, a nova entra por último e passa de 2 sai a mais antiga", () => {
+  it("regras: link colado, a nova entra por último e passa de 3 sai a mais antiga (04/12/2026)", () => {
     expect(ehLinkColado("https://br.pinterest.com/pin/123/")).toBe(true);
     expect(ehLinkColado("https://www.behance.net/gallery/1/x")).toBe(true);
     expect(ehLinkColado("olha isso https://x.com")).toBe(false);
     expect(ehLinkColado("texto qualquer")).toBe(false);
     expect(juntarReferenciaNaHora([], "a")).toEqual({ ids: ["a"], saiu: null });
     expect(juntarReferenciaNaHora(["a"], "b")).toEqual({ ids: ["a", "b"], saiu: null });
-    expect(juntarReferenciaNaHora(["a", "b"], "c")).toEqual({ ids: ["b", "c"], saiu: "a" });
+    expect(juntarReferenciaNaHora(["a", "b"], "c")).toEqual({ ids: ["a", "b", "c"], saiu: null });
+    expect(juntarReferenciaNaHora(["a", "b", "c"], "d")).toEqual({ ids: ["b", "c", "d"], saiu: "a" });
     expect(juntarReferenciaNaHora(["a", "b"], "a")).toEqual({ ids: ["b", "a"], saiu: null });
     expect(corpoDoImportarLink(CLIENTE, " https://x.com/a.png ")).toEqual({ acao: "referencias", subacao: "importar_link", client_id: CLIENTE, url: "https://x.com/a.png" });
   });

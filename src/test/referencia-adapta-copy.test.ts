@@ -354,7 +354,7 @@ describe("6. Ligação no servidor, registro e tela", () => {
   it("o bloco entra logo depois do promptDoReplicar e só no replicar", () => {
     expect(servidor).toContain("      replica.prompt,\n      adaptacao ? adaptacao.bloco : \"\",\n      blocoDoRostoAqui,\n      preferencias ?");
     // Só no Estúdio: o criativo de anúncio (Mesa Ads) fica como está.
-    expect(servidor).toContain("const querAdaptar = tentaAdaptar({\n    replicar: replicar && !ads,");
+    expect(servidor).toContain("const querAdaptar = tentaAdaptar({\n    replicar: replicar && !ads && !soltaAComposicao(fidelidade),");
     expect(servidor).toContain("fotosDoCliente: candidatos.filter((c) => !!c.fotoReplicar).length,");
     expect(servidor).toContain("kit: { fontes: marca.fontes, paleta: marca.paleta },");
     expect(servidor).toContain("...(adaptacao ? { adaptacao_da_copy: adaptacao.registro } : {}),");

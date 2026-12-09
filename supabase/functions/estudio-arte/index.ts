@@ -165,6 +165,7 @@ import {
   trechoDaLamina,
   type MarcaParaDirecao,
   anexosDaLamina,
+  MAX_ANEXOS_DA_LAMINA,
   type EscolhaDaLogo,
   escolhaDaLogo,
   logoDaLamina,
@@ -191,11 +192,27 @@ import {
   type FidelidadeDaReferencia,
   fidelidadeDaLamina,
   fidelidadeDaReferencia,
+  MAX_REFERENCIAS_DE_ESTILO,
+  rotuloDaReferenciaDeEstilo,
   rotuloDaReferenciaNaFidelidade,
   serieNaFidelidade,
+  soEstilo,
   soltaAComposicao,
   zonaDaCaixa,
 } from "../_shared/fidelidade-da-referencia.ts";
+import {
+  aplicarCopyLiteral,
+  blocoDoPedidoParaOGerador,
+  copyDoPedido,
+  erroDoTamanhoDoPedido,
+  MAX_CHARS_DO_PEDIDO_INTEGRAL,
+  lerPedidoConfirmado,
+  ordensLiterais,
+  pedidoConfirmadoDaLamina,
+  pedidoIntegral,
+  pedeCaixaNoTexto,
+  type PedidoConfirmado,
+} from "./modulos/pedido-integral.ts";
 import {
   continuidadeDaPrancha,
   ESQUEMA_PRANCHA,
@@ -767,7 +784,7 @@ import { defeitoDaImagem } from "../_shared/defeito-da-imagem.ts";
 import { abrirImagemDaPrancha, camposDaFalhaDaPrancha, type FalhaDaPrancha, lerPranchaComMotivo, MOTIVOS_DO_ARQUIVO } from "./leitura-da-prancha.ts";
 import { PREFLIGHT_CACHE } from "../_shared/cors.ts";
 import { baseDoAgente } from "../_shared/base-do-agente.ts";
-import { CANDIDATAS_DO_PEDIDO, referenciasDoPedido } from "./modulos/referencias-do-pedido.ts";
+import { blocoDasReferenciasDeEstilo, CANDIDATAS_DO_PEDIDO, referenciasDoPedido, referenciasNoTeto } from "./modulos/referencias-do-pedido.ts";
 import { autorizarChamadaInterna } from "../agente-calendario/modulos/refazer-interno.ts";
 import { type EscolhaDaFotoReal, escolherFotoReal } from "../agente-calendario/modulos/midia-da-peca-regras.ts";
 import { lerSaldo } from "../_shared/ia-motor.ts";
@@ -825,7 +842,8 @@ const ALTURA_FINAL = 1350;
 const MAX_CARDS = 20;
 // Uma referência de identidade (arte da própria marca) e uma de técnica: cada
 // imagem anexada custa tokens de entrada no gerador.
-const MAX_REFERENCIAS = 2;
+// 04/12/2026: até 3 (tela, configurar, compositor e anexos alinhados); a 4ª nunca sai calada.
+const MAX_REFERENCIAS = MAX_REFERENCIAS_DE_ESTILO;
 // 17/10: 40 (era 16), para a pasta inteira de referências do Workspace ter chance em cada lâmina.
 const MAX_CANDIDATAS_JEV = 40;
 const MAX_BYTES_IMAGEM = 20 * 1024 * 1024;
@@ -1054,8 +1072,9 @@ type Direcao = {
   origem?: "diretor" | "roteiro";
   /** Referências escolhidas na tela para o conjunto (ids de cliente_referencias; prefixo g: = banco global). */
   referencias_ids?: string[];
-  /** Último pedido feito ao diretor sobre o conjunto (conversa com o diretor). */
+  /** Pedido usado para preparar a direção, antes de eventuais mudanças confirmadas. */
   pedido?: string | null;
+  pedido_confirmado?: PedidoConfirmado;
   /** Protagonista, cenário, luz e tratamento que se repetem em todas as lâminas (a série). */
   fio_visual?: string | null;
   /** Estilo pedido pela equipe na conversa com o diretor (vale em todas as lâminas; entra no prompt). */
@@ -1519,7 +1538,8 @@ const VARIACOES_DE_CENA = [
   "outra hora do dia e outra luz no mesmo cenário, mantendo a paleta da marca",
   "escala dramática: o assunto grande, sangrando pela borda, e muito espaço calmo do outro lado para o texto",
   "cor seletiva: a cena mais neutra e só o elemento principal (ou um bloco atrás dele) na cor de destaque da marca",
-  "painel sólido na cor da marca cobrindo um terço da lâmina, alinhado ao grid, com o texto dentro e o assunto fora dele",
+  // 04/12/2026: sem painel por padrão (caixa só a pedido): a mesma vaga na roda vira respiro com contraste por cor e peso.
+  "um terço da lâmina como respiro limpo da cena, com o texto ali em contraste pela cor e pelo peso das letras e o assunto fora dele",
   "silhueta do assunto sobre cor chapada da paleta, com sombra de contato suave, sem caixa em volta",
 ];
 const VARIACOES_DE_TEXTO = [
@@ -3614,7 +3634,12 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
   const db = servico();
   // Conversa com o diretor: com instrução e trabalho, a direção do mesmo
   // trabalho é refeita a partir do pedido (as versões geradas ficam).
-  const instrucao = texto(corpo.instrucao, 2000);
+  // 04/12/2026: a instrução inteira, com as quebras de linha (era cortada calada em 2.000); acima do teto, erro claro.
+  const instrucao = pedidoIntegral(corpo.instrucao);
+  const erroDaInstrucao = erroDoTamanhoDoPedido(instrucao, MAX_CHARS_DO_PEDIDO_INTEGRAL, "O pedido ao diretor");
+  if (erroDaInstrucao) throw new ErroEstudio(400, "pedido_longo_demais", erroDaInstrucao, { caracteres: instrucao.length, limite: MAX_CHARS_DO_PEDIDO_INTEGRAL });
+  // 04/12/2026: a copy escrita pela equipe (na última ordem; senão no pedido da arte rápida), em bloco separado.
+  const copyPedida = (instrucao ? copyDoPedido(instrucao).copy : null) || (rapida ? rapida.gravada.copy ?? null : null);
   let existente: Trabalho | null = null;
   if (rapida) {
     existente = rapida.existente;
@@ -3864,6 +3889,10 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
       // Fotos reais do cliente: o diretor escolhe por id (imagem_acervo) e a foto entra como está.
       acervo: acervo.map((a) => ({ id: a.id, nome: texto(a.nome, 80), pasta: a.pasta, categoria: a.categoria, descricao: texto(a.descricao, 240) || null })),
       pedido_da_equipe: instrucao || null,
+      // 04/12/2026: só quando a equipe escreveu a copy (sem ela, o contexto é o de sempre).
+      copy_da_equipe: copyPedida
+        ? { texto: copyPedida.texto, literal: copyPedida.literal, regra: copyPedida.literal ? "Literal: é o texto_exato (e os blocos), palavra por palavra; distribua pelas lâminas só pelas marcas que vierem (\"Lâmina 2:\"). Não resuma, não reescreva, não encurte." : "Base do texto da arte: mantenha o sentido e os dados." }
+        : undefined,
       foto_real_sugerida: ((f) => (f && f.modo === "real" ? { imagem_acervo: f.fotos[0].id, nota_de_0_a_3: f.fotos[0].nota, regra: "Foto REAL do cliente que combina com esta peça: use na capa (imagem_acervo da lâmina 1), salvo se o pedido da equipe disser outra coisa." } : null))(await fotoRealP),
       direcao_atual: existente
         ? {
@@ -3951,6 +3980,15 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
           : { ...c, prompt_imagem: promptDaLamina(c, marca, { total: n, carrosselInfinito: direcao.carrossel_infinito, levaLogo: levaLogoFn(c.ordem, n), conceito: direcao.conceito, fioVisual: direcao.fio_visual ?? null }) }
       );
     };
+    // 04/12/2026: copy literal da equipe: vira o texto exato das lâminas (o diretor não reescreve nem encurta).
+    if (copyPedida && copyPedida.literal) {
+      const lit = aplicarCopyLiteral(direcao.cards, copyPedida, blocosDoTexto);
+      if (lit.literais.length) {
+        direcao.cards = lit.cards;
+        refazerPrompts(lit.literais);
+      }
+      if (lit.aviso) avisosDoDiretor = [...avisosDoDiretor, lit.aviso];
+    }
     let capaParaRevisar: string | null = null;
     if (rapida && fidelidadeDaRapida && leituraDaRapida) {
       const pedidasPelaEquipe = laminasPedidas && laminasPedidas !== leituraDaRapida.cards.length ? laminasPedidas : null;
@@ -3965,7 +4003,7 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
           if (!(err instanceof JevErro)) throw err;
         }
       }
-      if (conf.gancho_mantido === false && fidelidadeDaRapida === "identico") {
+      if (conf.gancho_mantido === false && fidelidadeDaRapida === "identico" && !direcao.cards[0]?.texto_literal) {
         const volta = devolverGanchoNaCapa(direcao.cards, leituraDaRapida.gancho);
         if (volta.mudou) {
           direcao.cards = volta.cards;
@@ -3973,7 +4011,7 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
           conf.avisos.push("O gancho original voltou para a capa (Idêntico).");
           conf.gancho_mantido = true;
         }
-      } else if (conf.gancho_mantido === false && fidelidadeDaRapida === "proximo") {
+      } else if (conf.gancho_mantido === false && fidelidadeDaRapida === "proximo" && !direcao.cards[0]?.texto_literal) {
         capaParaRevisar = `perdeu o gancho do original ("${leituraDaRapida.gancho}"): reescreva a capa com o mesmo gancho, adaptado à voz do cliente`;
       }
       avisosDoDiretor = [...avisosDoDiretor, ...conf.avisos];
@@ -3991,11 +4029,13 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
         ...fontesConfirmadas(campanha, rapida ? rapida.documentos : [], marca.nomeCliente, rapida ? null : item),
       ].filter(Boolean);
       const capa = direcao.cards.length ? direcao.cards[0].ordem : 1;
+      // 04/12/2026: a copy literal da equipe não passa pela revisão.
+      const literais = ordensLiterais(direcao.cards);
       const revisao = await revisarConteudo(direcao.cards, {
         conceito: direcao.conceito,
         fatos,
         marca: marca.nomeCliente,
-        pular: fidelidadeDaRapida && fidelidadeDaRapida !== "criativo" && !capaParaRevisar ? [capa] : [],
+        pular: (fidelidadeDaRapida && fidelidadeDaRapida !== "criativo" && !capaParaRevisar ? [capa] : []).concat(literais),
         forcar: capaParaRevisar ? [{ ordem: capa, motivos: [capaParaRevisar] }] : [],
       }, async (sistema, pedido) => {
         const redator = await modeloDoPapel("diretor_arte");
@@ -4080,7 +4120,7 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
   // alternativas, pelas notas do Jev (gancho, clareza do ganho, leitura no celular), antes de qualquer imagem.
   // Fica de fora quando a equipe pediu o texto (instrução ao diretor, fidelidade Idêntico ou Próximo).
   const fidelidadePedida = rapida ? rapida.gravada.fidelidade ?? null : null;
-  if (direcao.origem === "diretor" && direcao.cards.length && !instrucao && fidelidadePedida !== "identico" && fidelidadePedida !== "proximo" && corpo.escolher_capa !== false) {
+  if (direcao.origem === "diretor" && direcao.cards.length && !instrucao && fidelidadePedida !== "identico" && fidelidadePedida !== "proximo" && corpo.escolher_capa !== false && !direcao.cards[0].texto_literal) {
     try {
       const capa = direcao.cards[0];
       const assunto = rapida ? rapida.gravada.pedido : item.tarefa.title;
@@ -4236,7 +4276,7 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
       const comPadrao = referenciasDaPecaComPadrao(padraoDaCampanha, direcao.referencias_ids, direcao.fidelidade_referencia);
       direcao.referencias_ids = comPadrao.referencias_ids;
       direcao.fidelidade_referencia = comPadrao.fidelidade_referencia as typeof direcao.fidelidade_referencia;
-    } else if (!direcao.referencias_ids?.length && campanha.referencias_ids?.length) direcao.referencias_ids = campanha.referencias_ids.slice(0, 4);
+    } else if (!direcao.referencias_ids?.length && campanha.referencias_ids?.length) direcao.referencias_ids = campanha.referencias_ids.slice(0, MAX_REFERENCIAS);
   }
   if (rapida) {
     // Os avisos da conferência ficam na arte (o histórico mostra); os de uma direção anterior saem.
@@ -4301,6 +4341,8 @@ async function prepararItem(ch: Chamador, corpo: Record<string, unknown>, item: 
     return json({ trabalho: atualizado, custo_usd: custo, saldo_usd: saldo, reserva_usada: reserva, modo: direcao.origem ?? modoPedido, miolo_enxuto: mioloEnxuto, miolo_longo: mioloLongo, dividir_em_duas: dividirEmDuas, avisos_do_pedido: avisosDoPedido, ...extraDaRapida, ...extraDoConteudo });
   }
 
+  // 04/12/2026: a ordem que criou esta direção fica no trabalho (a geração leva ao gerador; a próxima direção sem ordem apaga).
+  if (instrucao) direcao.pedido = instrucao;
   const { data: criado, error } = await db
     .from("estudio_trabalhos")
     .insert({
@@ -4582,7 +4624,12 @@ function fidelidadeDoPedido(
   const temReferencia = comLeitura || temFazerIgual || arquivos.some((a) => a.papel === "referencia") || !!(post && usaConteudoDoPost(post.modo));
   if (!temReferencia) return { fidelidade: null, fidelidade_por: null };
   if (daTela) return { fidelidade: daTela, fidelidade_por: "equipe" };
-  return { fidelidade: fidelidadePadrao({ temFazerIgual, pedido }), fidelidade_por: "regra" };
+  const padrao = fidelidadePadrao({ temFazerIgual, pedido });
+  // 04/12/2026: Referência solta é só estilo (não tem conteúdo a seguir): sem fidelidade de conteúdo, a não ser
+  // que o pedido mande fazer igual. Antes virava Próximo pela regra e puxava o gancho e a estrutura dela.
+  const soConteudoDeEstilo = !comLeitura && !temFazerIgual && !(post && usaConteudoDoPost(post.modo));
+  if (soConteudoDeEstilo && padrao !== "identico") return { fidelidade: null, fidelidade_por: null };
+  return { fidelidade: padrao, fidelidade_por: "regra" };
 }
 
 /**
@@ -4692,9 +4739,16 @@ async function escreverPreenchimento(clientId: string, trabalhoId: string, userI
  * Arte rápida: inventário das imagens de referência do pedido (Referência, Fazer igual e as do post), uma
  * chamada de visão guardada pelos caminhos. Falha: segue sem o inventário (como antes), com aviso.
  */
+function pedeFazerIgualNaArteRapida(arte: ArteRapida): boolean {
+  return arte.arquivos.some((a) => a.papel === "arte_para_melhorar") ||
+    fidelidadePadrao({ temFazerIgual: false, pedido: arte.pedido }) === "identico";
+}
+
 async function inventarioDaArteRapida(clientId: string, trabalhoId: string, a: ArteRapida, fotos: ImagemAcervo[], userId: string | null): Promise<{ inventario: InventarioDaReferencia | null; custo: number; aviso?: string }> {
   const alvos: { bucket: string; caminho: string; nome: string }[] = [];
-  for (const arq of a.arquivos.filter((x) => x.papel === "referencia" || x.papel === "arte_para_melhorar")) {
+  // 04/12/2026: Referência é só estilo; o inventário (balões, caixas, selos a reproduzir) é de Fazer igual, ou da
+  // Referência quando o pedido manda fazer igual (Idêntico).
+  for (const arq of a.arquivos.filter((x) => x.papel === "arte_para_melhorar" || (x.papel === "referencia" && pedeFazerIgualNaArteRapida(a)))) {
     const f = arq.imagem_id ? fotos.find((x) => x.id === arq.imagem_id) : null;
     if (f) alvos.push({ bucket: f.storage_bucket || "mesa", caminho: f.storage_path, nome: arq.codigo });
     else if (arq.caminho && arq.caminho.indexOf(`${clientId}/`) === 0 && arq.caminho.indexOf("..") < 0) alvos.push({ bucket: "mesa", caminho: arq.caminho, nome: arq.codigo });
@@ -4745,19 +4799,20 @@ async function preenchimentoNaGeracao(
   card: CardDirecao,
   e: { ordem: number; total: number; ads: boolean; replicar: boolean; fidelidade: FidelidadeDaReferencia; refId: string | null; refImagem: ImagemEntrada | null; userId: string; avisos: string[] },
 ): Promise<{ preenchimento: PreenchimentoDaLamina | null; custo: number }> {
-  if (e.ads) return { preenchimento: null, custo: 0 };
+  // 04/12/2026: a copy literal da equipe não ganha texto de elementos da referência.
+  if (e.ads || card.texto_literal) return { preenchimento: null, custo: 0 };
   const rapida = arteRapidaDa(t.direcao);
   let inventario: InventarioDaReferencia | null = null;
   let custo = 0;
   const deps = { pasta: pastaDasLeituras(t.client_id), lerGuardado: leituraGuardada, guardar: guardarLeitura, sobe: erroQueSobe };
   if (e.replicar) {
-    if (e.fidelidade === "criativa" || !e.refId || !e.refImagem) return { preenchimento: null, custo: 0 };
+    if (soltaAComposicao(e.fidelidade) || !e.refId || !e.refImagem) return { preenchimento: null, custo: 0 };
     const img = e.refImagem;
     const r = await inventarioDasImagens(`ref:${e.refId}`, [img], { ...deps, ler: (sistema, pedido, imgs) => lerInventarioPorVisao(t.client_id, t.id, e.userId, sistema, pedido, imgs) });
     if (r.erro) registrarFalha("estudio-arte: inventário da referência falhou", new Error(r.erro), { trabalho_id: t.id, referencia_id: e.refId });
     inventario = r.inventario;
     custo += r.custoUsd;
-  } else if (rapida && rapida.inventario_da_referencia && rapida.fidelidade !== "criativo") {
+  } else if (rapida?.inventario_da_referencia && rapida.fidelidade !== "criativo" && pedeFazerIgualNaArteRapida(rapida)) {
     inventario = rapida.inventario_da_referencia;
   }
   if (!inventario) return { preenchimento: null, custo };
@@ -4832,6 +4887,9 @@ async function rapidaPreparar(ch: Chamador, corpo: Record<string, unknown>, exis
     const fidelidadeNova = fidelidadeValida(corpo.fidelidade);
     if (fidelidadeNova) gravada = { ...gravada, fidelidade: fidelidadeNova, fidelidade_por: "equipe" };
   } else {
+    // 04/12/2026: o pedido inteiro (multilinha); acima do teto, erro claro em vez de corte calado.
+    const erroDoPedido = erroDoTamanhoDoPedido(pedidoIntegral(corpo.pedido));
+    if (erroDoPedido) throw new ErroEstudio(400, "pedido_longo_demais", erroDoPedido, { caracteres: pedidoIntegral(corpo.pedido).length, limite: MAX_CHARS_DO_PEDIDO_INTEGRAL });
     const pedido = normalizarPedidoDaArteRapida(corpo, clientId);
     if (!pedidoProntoParaIr(pedido.pedido, pedido.arquivos.length, pedido.documentos.length, !!(pedido.post && pedido.post.legenda))) {
       throw new ErroEstudio(400, "pedido_vazio", "Escreva o que precisa ou envie uma imagem ou um arquivo.");
@@ -4889,6 +4947,9 @@ async function rapidaPreparar(ch: Chamador, corpo: Record<string, unknown>, exis
       ...fidelidadeDoPedido(pedido.fidelidade, pedido.pedido, d.arquivos, pedido.post),
       mundo_real: decidirMundoReal(pedido, respostas ? (respostas as Record<string, { noul?: number }>).mundo_real : null, LIMIAR_DO_MUNDO_REAL),
     };
+    // 04/12/2026: a copy que a equipe escreveu no pedido, separada das instruções (literal quando pedida).
+    const copyDoPedidoDaEquipe = copyDoPedido(pedido.pedido).copy;
+    if (copyDoPedidoDaEquipe) gravada = { ...gravada, copy: copyDoPedidoDaEquipe };
     // 21/10/2026: peça da série de uma campanha (Campanhas › Gerar campanha completa): guarda o conteúdo de
     // origem para a campanha achar a peça e continuar de onde parou. Só vale para a campanha desta arte.
     const pecaDaCampanha = pecaDaCampanhaValida(corpo.peca_da_campanha);
@@ -4914,7 +4975,9 @@ async function rapidaPreparar(ch: Chamador, corpo: Record<string, unknown>, exis
   }
   // 22/10/2026 (dono: "balões da referência saem vazios ou com o texto dela"): os elementos com texto das imagens de
   // referência, lidos uma vez e guardados; a cena prevê cada um e a geração escreve o texto novo deles.
-  if (!gravada.inventario_da_referencia) {
+  const vaiReplicarNaRapida = pedeFazerIgualNaArteRapida(gravada);
+  if (!vaiReplicarNaRapida && gravada.inventario_da_referencia) delete gravada.inventario_da_referencia;
+  if (vaiReplicarNaRapida && !gravada.inventario_da_referencia) {
     const inv = await inventarioDaArteRapida(clientId, trabalhoId, gravada, fotosDoAcervo, ch.userId);
     custoJev = arred(custoJev + inv.custo);
     if (inv.aviso) avisos.push(inv.aviso);
@@ -6085,7 +6148,8 @@ type CardDaR5 = CardDirecao & { texto_na_geracao?: unknown; posicao_na_serie?: u
  * manter: nada muda. Sem laço.
  */
 async function textoDaLaminaNaGeracao(t: Trabalho, card: CardDirecao, e: { total: number; userId: string; desligado?: boolean }) {
-  if (e.desligado) return null;
+  // 04/12/2026: a copy literal da equipe não é enxugada na geração.
+  if (e.desligado || card.texto_literal) return null;
   const capaComVersao = card.ordem === 1 && !!versaoAtual(t, 1);
   if (!precisaEnxugarNaGeracao({ card: card as CardDaR5, total: e.total, capaComVersao, ads: ehAds(t) })) return null;
   const vizinha = (o: number) => {
@@ -6321,6 +6385,7 @@ const NOME_DO_ANEXO: Partial<Record<TipoDoAnexo, string>> = {
   fonte: "A amostra da fonte do título",
   fonte_texto: "A amostra da fonte do texto",
   identidade: "A referência da marca",
+  referencia_equipe: "Uma referência de estilo",
   selo: "O selo da campanha",
 };
 
@@ -6404,7 +6469,11 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   const fundoLivre = foto ? undefined : livres.find((f) => f.papel === "fundo");
   const elementos = livres.filter((f) => f.papel === "elemento").slice(0, 2);
   // Referências escolhidas pela equipe: com elas a lâmina replica o layout da referência (fora do contínuo).
+  // 04/12/2026: só num nível escolhido (Idêntica, Próxima, Inspirada, Criativa); no Estilo (o padrão) elas só guiam o estilo.
   const refsDaEquipe = await referenciasDaEquipe(t, card);
+  // 04/12/2026: a 4ª referência em diante (gravada antes do teto de 3) não entra e vira aviso, nunca corte calado.
+  const aviso4a = referenciasNoTeto((card.referencias_ids?.length ? card.referencias_ids : t.direcao.referencias_ids) ?? [], MAX_REFERENCIAS).aviso;
+  if (aviso4a) avisosDaGeracao.push(aviso4a);
   // 29/10/2026 (dono: "gerei a capa, mas a segunda lâmina não seguiu a continuidade"): referência marcada só na
   // CAPA, sem referência do conjunto nem desta lâmina, vale para a série como a do conjunto (caso A da série da
   // capa: guia da identidade, com o que é só da capa fora). Antes a lâmina 2 só via a imagem da capa, e o layout
@@ -6413,10 +6482,13 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     const idsDaCapa = (t.direcao.cards.find((c) => c.ordem === 1)?.referencias_ids) || [];
     if (idsDaCapa.length) refsDaEquipe.push(...(await referenciasPorId(t.client_id, idsDaCapa)).slice(0, MAX_REFERENCIAS));
   }
-  // Frente E (25/09 à noite): fidelidade à referência (Idêntica, o padrão, é o
-  // caminho de sempre) e referência prancha (print com várias artes: vira o
+  // Frente E (25/09 à noite): fidelidade à referência e referência prancha (print com várias artes: vira o
   // quadro desta lâmina; a simples segue igual).
   const fidelidade = fidelidadeDaLamina(card, t.direcao);
+  // 04/12/2026: Estilo (o padrão): as escolhidas saem do replicar (sem molde, prancha, série da capa nem base) e
+  // vão para a lista de estilo, anexadas só como guia de atmosfera, paleta, material e linguagem.
+  const estiloSo = soEstilo(fidelidade);
+  const refsDeEstiloDaEquipe = estiloSo ? refsDaEquipe.splice(0, refsDaEquipe.length) : [];
   const versoesDaLamina = t.cards.filter((c) => c.ordem === ordem).length;
   const quadrosDaPrancha = refsDaEquipe.length ? await quadrosDasPranchas(t, refsDaEquipe, ordem, versoesDaLamina, avisosDaGeracao) : new Map<string, QuadroNaLamina>();
   // Prancha sem quadro para esta lâmina (perfil só com capas, da lâmina 2 em diante): sai desta lâmina, que segue a capa.
@@ -6546,7 +6618,7 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   // imagens por chamada, contando a imagem editada. Da lâmina 2 em diante a
   // CAPA é o guia da série (a lâmina anterior saiu: puxava pose e cena de
   // novo); referência automática só na capa e só uma.
-  type Candidato = { tipo: TipoDoAnexo; rotulo: string; carregar: () => Promise<ImagemEntrada>; ref?: Referencia; fotoReplicar?: { descricao: string; papel: "fundo" | "elemento" } };
+  type Candidato = { tipo: TipoDoAnexo; rotulo: string; carregar: () => Promise<ImagemEntrada>; ref?: Referencia; fotoReplicar?: { descricao: string; papel: "fundo" | "elemento" }; obrigatorio?: boolean };
   const candidatos: Candidato[] = [];
   if (replicar && baseFoto !== null) {
     const b = baseFoto;
@@ -6578,7 +6650,9 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
         tipo: "referencia_equipe",
         rotulo: (rotuloDaReferenciaNaFidelidade(fidelidade, i) || (i === 0
           ? "REFERÊNCIA 1 escolhida pela equipe: o molde desta lâmina (layout, grade, escala e posição de cada bloco)"
-          : "REFERÊNCIA 2 escolhida pela equipe: só o acabamento (luz, textura, tratamento de cor e elementos gráficos)")) + notaDaPrancha(ref),
+          : `REFERÊNCIA ${i + 1} escolhida pela equipe: só o acabamento (luz, textura, tratamento de cor e elementos gráficos)`)) + notaDaPrancha(ref),
+        // 04/12/2026: a referência 1 é a base pedida pela equipe (molde): entra antes das outras quando o teto do modelo aperta.
+        obrigatorio: i === 0,
         carregar: async () => {
           const img = imagensDasRefs[i];
           if (!img) throw new Error("referencia_sem_arquivo");
@@ -6588,6 +6662,34 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
       });
     });
   }
+  // A foto ou fatia continua sendo a base, quando houver. As referências
+  // guiam o acabamento na área que o gerador pode desenhar.
+  const refsDeEstilo = refsDeEstiloDaEquipe;
+  const arteRapidaDaLamina = arteRapidaDa(t.direcao);
+  const refsRapidasPedidas = estiloSo && arteRapidaDaLamina
+    ? arteRapidaDaLamina.arquivos.filter((a) => a.papel === "referencia" && (a.imagem_id || a.caminho))
+    : [];
+  const refsRapidas = refsRapidasPedidas.slice(0, Math.max(0, MAX_REFERENCIAS - refsDeEstilo.length));
+  if (refsRapidas.length < refsRapidasPedidas.length) {
+    avisosDaGeracao.push("Algumas referências da Arte rápida ficaram de fora. O limite da lâmina é de três referências de estilo, incluindo as escolhidas no painel.");
+  }
+  refsDeEstilo.forEach((ref, i) => {
+    candidatos.push({ tipo: "referencia_equipe", rotulo: rotuloDaReferenciaDeEstilo(i), carregar: () => imagemDaReferencia(ref), ref });
+  });
+  refsRapidas.forEach((arq, i) => {
+    candidatos.push({
+      tipo: "referencia_equipe",
+      rotulo: rotuloDaReferenciaDeEstilo(refsDeEstilo.length + i),
+      carregar: async () => {
+        const [foto] = arq.imagem_id ? await imagensDoAcervo(t.client_id, [arq.imagem_id]) : [];
+        if (foto) return await anexoLeve(foto.storage_bucket || "mesa", foto.storage_path, "referencia-de-estilo");
+        if (!arq.imagem_id && arq.caminho && arq.caminho.startsWith(`${t.client_id}/`) && !arq.caminho.includes("..")) {
+          return await anexoLeve("mesa", arq.caminho, "referencia-de-estilo");
+        }
+        throw new Error("referencia_sem_arquivo");
+      },
+    });
+  });
   // Replicar (27/09): cada referência é aberta uma vez (anexo e molde) e o molde
   // (layout medido por visão, guardado) é lido junto com a logo, em paralelo.
   // Frente FS: a referência que não abre (arquivo sumido ou quebrado) fica no log e vira aviso; sem nenhuma, o 409 leva o motivo.
@@ -6629,7 +6731,7 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   // o julgamento e a cena vêm depois do promptDoReplicar. Fora disso: nada muda.
   // Criativo de anúncio (Mesa Ads) fica como está: a tela de lá não tem o interruptor.
   const querAdaptar = tentaAdaptar({
-    replicar: replicar && !ads,
+    replicar: replicar && !ads && !soltaAComposicao(fidelidade),
     direcao: t.direcao,
     copy: copyDaLamina(card),
     fotosDoCliente: candidatos.filter((c) => !!c.fotoReplicar).length,
@@ -6736,6 +6838,8 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     ? { refs: refsDaEquipe, jev: "escolha_da_equipe" }
     : serieDaCapa
     ? { refs: [serieDaCapa.ref], jev: "serie_da_referencia_da_capa" }
+    : refsDeEstilo.length || refsRapidas.length
+    ? { refs: [] as Referencia[], jev: "estilo_da_equipe" }
     : baseFoto
     ? { refs: [] as Referencia[], jev: "foto_real" }
     : ordem > 1 && capa
@@ -6782,6 +6886,9 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   // Imagem editada (foto, fatia ou tela do recorte) é a imagem 1 e empurra os anexos.
   const temBase = (!!baseFoto && !replicar) || !!recorteNaLamina;
   const deslocamento = temBase ? 1 : 0;
+  // 04/12/2026: o teto efetivo da chamada é o menor entre o do estúdio e o do modelo (a base conta); sem vaga,
+  // foto, elementos, logo, selo e a base pedida ficam e a referência sai, com aviso (antes o motor cortava o fim calado).
+  const tetoDeAnexos = Math.min(MAX_ANEXOS_DA_LAMINA, limiteDeReferencias(modeloImagem));
   // Frente R2 (26/09): lâmina normal (sem referência, foto, recorte nem elementos) com rosto
   // escolhido, só quando a direção pede pessoa (Noul do Jev; falha = sem rosto). Sem rosto:
   // nada é lido e nada muda. A referência automática da marca cede a vaga às fotos do rosto.
@@ -6837,7 +6944,20 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   const indicesDaTipografia: { titulo: number | null; texto: number | null } = { titulo: null, texto: null };
   // Frente R4 (caso A): índice da referência da capa anexada como guia da identidade.
   let indiceDaReferenciaDaSerie: number | null = null;
+  const cabemNoModelo = anexosDaLamina(candidatos, { base: temBase, max: tetoDeAnexos });
+  if (replicar && fidelidade === "identica" && candidatos.some((c) =>
+    (c.obrigatorio || c.tipo === "foto_cliente" || c.tipo === "elemento" || c.tipo === "logo") && !cabemNoModelo.includes(c)
+  )) {
+    throw new ErroEstudio(409, "modelo_sem_vaga_para_replicar", "O modelo escolhido não comporta a referência de Fazer igual e a foto ou a logo da lâmina. Escolha um modelo que aceite mais imagens.");
+  }
+  const refsQueNaoCouberam = candidatos.filter((c) => c.tipo === "referencia_equipe" && cabemNoModelo.indexOf(c) < 0);
+  if (refsQueNaoCouberam.length) {
+    avisosDaGeracao.push(`${refsQueNaoCouberam.length === 1 ? "Uma referência não coube" : `${refsQueNaoCouberam.length} referências não couberam`} nesta lâmina: o modelo recebe até ${limiteDeReferencias(modeloImagem)} imagens e a foto, a logo e a base pedida vêm antes. Tire uma referência ou gere com um modelo que aceite mais imagens.`);
+  }
+  if (tetoDeAnexos < MAX_ANEXOS_DA_LAMINA) candidatos.splice(0, candidatos.length, ...cabemNoModelo);
   const escolhidosDaLamina = anexosDaLamina(candidatos, { base: temBase });
+  // Índices das referências de estilo anexadas (bloco próprio no prompt normal).
+  const indicesDeEstilo: number[] = [];
   // Replicar (26/09, "tem que ser quase idêntico à referência"): a referência 1
   // vira a IMAGEM 1, a que o gerador EDITA; assim o layout dela fica e só trocam
   // texto, logo, cores e assunto. Os outros anexos vêm depois, na mesma numeração.
@@ -6853,7 +6973,7 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
       // aviso, porque muda a arte (logo, capa ou referência que não entra).
       if (erroQueSobe(e)) throw e;
       const motivo = registrarFalha("estudio-arte: anexo da lâmina não abriu", e, { trabalho_id: t.id, ordem, tipo: c.tipo });
-      if (c.tipo !== "referencia_equipe") avisosDaGeracao.push(`${NOME_DO_ANEXO[c.tipo] ?? "Um anexo"} não abriu (${motivo}) e ficou de fora desta lâmina.`);
+      if (c.tipo !== "referencia_equipe" || estiloSo) avisosDaGeracao.push(`${NOME_DO_ANEXO[c.tipo] ?? "Um anexo"} não abriu (${motivo}) e ficou de fora desta lâmina.`);
       continue;
     }
     rotulos.push(c.rotulo);
@@ -6871,7 +6991,8 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     if (c.tipo === "identidade" && imagemDaSerie) indiceDaReferenciaDaSerie = indice;
     if (c.ref) idsReferencias.push(c.ref.id);
     if (c.fotoReplicar) fotosReplicar.push({ indice, ...c.fotoReplicar });
-    if (c.tipo === "referencia_equipe" && c.ref) {
+    if (c.tipo === "referencia_equipe" && estiloSo) indicesDeEstilo.push(indice);
+    else if (c.tipo === "referencia_equipe" && c.ref) {
       const k = refsDaEquipe.indexOf(c.ref);
       refsNoPrompt.push({ indice, molde: k >= 0 ? moldes[k] ?? null : null, id: c.ref.id });
     }
@@ -6984,6 +7105,17 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   // Pedir "a logo anexada" sem o anexo faz o gerador inventar uma: sem a imagem, a lâmina vai sem logo.
   const logoNaChamada = indiceDaLogo !== null;
 
+  // 04/12/2026: o pedido da equipe (o que criou a peça, sem a copy, que é o texto exato) e a última ordem ao
+  // diretor chegam ao gerador como instrução, nas duas rotas (normal e replicar). Só deste trabalho: a ordem de
+  // outro pedido ou o ajuste de outra lâmina não entram, e uma direção refeita sem ordem apaga a anterior.
+  const pedidoDaPeca = copyDoPedido(arteRapidaDaLamina?.pedido ?? t.direcao.pedido ?? "").instrucoes;
+  const revisaoDoPedido = arteRapidaDaLamina ? copyDoPedido(t.direcao.pedido ?? "").instrucoes : "";
+  const confirmada = pedidoConfirmadoDaLamina(card.pedido_confirmado, t.direcao.pedido_confirmado);
+  const ultimaOrdem = copyDoPedido(confirmada?.texto || "").instrucoes;
+  const blocoDoPedidoAqui = blocoDoPedidoParaOGerador({ pedido: pedidoDaPeca, revisao: revisaoDoPedido, ultimaOrdem, copyLiteral: !!card.texto_literal });
+  // Caixa, painel, faixa ou tarja atrás do texto só quando o pedido, a última ordem ou o kit pedem (sem isso, respiro).
+  const caixaPedida = pedeCaixaNoTexto(ultimaOrdem, revisaoDoPedido, pedidoDaPeca, marca.regras);
+
   // Direção com layout: o prompt é recomposto agora, com o kit atual da marca.
   marca.temLogo = logoNaChamada;
   const base = card.layout
@@ -7003,6 +7135,7 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
       anuncio: quadro.formato ? { formato: quadro.formato, tom: t.direcao.tom } : null,
       // Post orgânico em 3:4, 1:1 ou 9:16: quadro e margens do formato.
       post: quadro.post,
+      caixaPedida,
     })
     : [card.prompt_imagem, quadro.formato ? direcaoCriativaParaImagem({ formato: quadro.formato, sobrio: t.direcao.tom === "sobrio", fotoFixa: !!resumoDoFundo }) : ""].filter(Boolean).join("\n\n");
   // Estilo pedido na conversa com o diretor: entra em todas as lâminas, depois da campanha.
@@ -7058,6 +7191,9 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     // Frente RO, fase 2: o que a equipe mandou NUNCA fazer (aprendido na conversa e nos ajustes).
     blocoDoEvitarAprendido,
     blocoDoEstiloPedido(t.direcao.estilo_pedido),
+    // 04/12/2026: as referências de estilo da equipe (só estilo, nunca layout) e o pedido integral, só como instrução.
+    blocoDasReferenciasDeEstilo(indicesDeEstilo),
+    blocoDoPedidoAqui,
     preferencias,
     // Frente AP: o que funcionou nas entregas deste cliente e, na capa, não repetir a composição das últimas capas entregues.
     dasEntregas.bloco,
@@ -7130,6 +7266,10 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     ...(seloAqui ? { selo_da_campanha: seloAqui } : {}),
     // 17/10: os elementos reais que foram ao gerador (nada é colado; o ajuste parte da imagem que já os tem).
     ...(elementosReais.length ? { elementos_reais: { tipo: tipoDoReal, nomes: elementosReais.map((l) => l.nome || "") } } : {}),
+    // 04/12/2026: referências só de estilo (nível Estilo, sem replicar) e o pedido da equipe que foi ao gerador.
+    ...(indicesDeEstilo.length ? { fidelidade_referencia: "estilo", referencias_de_estilo: indicesDeEstilo.length } : {}),
+    ...(blocoDoPedidoAqui ? { pedido_no_gerador: true } : {}),
+    ...(card.texto_literal ? { texto_literal: true } : {}),
   };
 
   // 0) Replicar a referência escolhida pela equipe (27/09): prompt PRÓPRIO, sem
@@ -7154,7 +7294,7 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     // Frente R3: texto decorativo de fundo da referência (palavra gigante, marca d'água) vira um termo
     // da copy desta lâmina (Choice do Jev entre candidatos, guardado). Sem decorativo no molde: null.
     const termoDaLamina = await termoDecorativoDaLamina(
-      { molde: refsNoPrompt[0].molde, card, total, conceito: t.direcao.conceito, criativa: fidelidade === "criativa" },
+      { molde: card.texto_literal ? null : refsNoPrompt[0].molde, card, total, conceito: t.direcao.conceito, criativa: fidelidade === "criativa" },
       depsDaAdaptacao(t, null, ch.userId),
     );
     const replica = promptDoReplicar({
@@ -7209,13 +7349,15 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
       replica.prompt,
       adaptacao ? adaptacao.bloco : "",
       blocoDoRostoAqui,
-      preferencias ? `As regras abaixo, aprendidas com o cliente, valem desde que não mudem o layout da referência.\n${preferencias}` : "",
+      preferencias ? (soltaAComposicao(fidelidade) ? preferencias : `As regras abaixo, aprendidas com o cliente, valem desde que não mudem o layout da referência.\n${preferencias}`) : "",
+      // 04/12/2026: o pedido integral e a última ordem também no replicar (só instrução; o layout segue o nível escolhido).
+      blocoDoPedidoAqui,
       // 29/10/2026: a referência é o estilo; cada elemento do assunto dela troca pelo tema e pelo nicho. Com duas
       // ou mais, combina o melhor de cada uma (a grade continua a da primeira). Anúncio fica como está.
-      ads ? "" : blocoDaTrocaPeloTema({ tema: temaDoConteudo(t.direcao), cliente: marca.nomeCliente, temCopy: !!copyDaLamina(card) }),
-      ads ? "" : blocoDaCombinacao({ indices: refsNoPrompt.map((r) => r.indice) }),
+      ads || soltaAComposicao(fidelidade) ? "" : blocoDaTrocaPeloTema({ tema: temaDoConteudo(t.direcao), cliente: marca.nomeCliente, temCopy: !!copyDaLamina(card) }),
+      ads || soltaAComposicao(fidelidade) ? "" : blocoDaCombinacao({ indices: refsNoPrompt.map((r) => r.indice) }),
       // Frente AP: padrões das entregas, sem mexer no layout da referência (sem a linha da variedade: aqui manda a referência).
-      dasEntregas.bloco ? `Os padrões abaixo, das entregas deste cliente, valem desde que não mudem o layout da referência.\n${dasEntregas.bloco}` : "",
+      dasEntregas.bloco ? (soltaAComposicao(fidelidade) ? dasEntregas.bloco : `Os padrões abaixo, das entregas deste cliente, valem desde que não mudem o layout da referência.\n${dasEntregas.bloco}`) : "",
       variedade ? variedade.bloco : "",
       // Frente AG: a navegação do carrossel também no modo replicar (a referência não traz a nossa).
       blocoDaNavegacaoAqui,
@@ -7324,7 +7466,7 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
         ? `EDITE a imagem 1: ela é a cena desta lâmina, parte de um panorama que atravessa o carrossel, e já está pronta. Escreva só o texto${regraDaLogo ? " e a logo" : ""} por cima, nas áreas indicadas. Mantenha a mesma cena, luz, pessoas e objetos, na mesma posição e escala. Não mude nada nas faixas das bordas esquerda e direita (${Math.round(INTERIOR_DA_LAMINA.x0 * 100)}% de cada lado): elas emendam com as lâminas vizinhas.`
         : `EDITE a imagem 1 (foto real do cliente). Desenhe SÓ dentro destas áreas: ${areas.map(descreverArea).join("; ")}. Fora delas a foto fica exatamente como está.`,
       NAO_REENQUADRAR,
-      SEM_CAIXA_ATRAS_DO_TEXTO,
+      caixaPedida ? "Use a caixa ou faixa pedida somente na área editável do texto. Preserve a cena e as emendas fora dela." : SEM_CAIXA_ATRAS_DO_TEXTO,
       baseComCampanha,
       regrasDeRender(t, cardComElementos(card), legendas, regraDaLogo, false, panorama),
     ].join("\n\n");
@@ -9923,10 +10065,13 @@ async function referencias(ch: Chamador, corpo: Record<string, unknown>) {
 
 const ID_REFERENCIA = /^(g:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function idsDeReferencia(v: unknown): string[] | undefined {
+function idsDeReferencia(v: unknown, avisos?: string[]): string[] | undefined {
   if (v === undefined) return undefined;
   if (!Array.isArray(v)) throw new ErroEstudio(400, "referencias_invalidas", "Referências em formato inválido.");
-  return [...new Set(v.map((x) => texto(x, 80)).filter((x) => ID_REFERENCIA.test(x)))].slice(0, 4);
+  // 04/12/2026: até 3 (eram 4 guardadas e 2 usadas, sem aviso); a 4ª em diante fica de fora e a resposta avisa.
+  const noTeto = referenciasNoTeto([...new Set(v.map((x) => texto(x, 80)).filter((x) => ID_REFERENCIA.test(x)))], MAX_REFERENCIAS);
+  if (noTeto.aviso && avisos) avisos.push(noTeto.aviso);
+  return noTeto.entram;
 }
 
 /** Fotos trazidas pela equipe: só do bucket mesa deste cliente, 1 fundo e até 2 elementos. */
@@ -9976,7 +10121,8 @@ async function configurar(ch: Chamador, corpo: Record<string, unknown>) {
   const cardPedido = (corpo.card && typeof corpo.card === "object" ? corpo.card : null) as Record<string, unknown> | null;
   if (!conjunto && !cardPedido) throw new ErroEstudio(400, "nada_para_configurar", "Nada para mudar.");
 
-  const refsConjunto = conjunto ? idsDeReferencia(conjunto.referencias_ids) : undefined;
+  const avisosDasReferencias: string[] = [];
+  const refsConjunto = conjunto ? idsDeReferencia(conjunto.referencias_ids, avisosDasReferencias) : undefined;
   // Logo do kit para o conjunto (null ou "auto": a que contrasta com o fundo).
   let logoConjunto: EscolhaDaLogo | undefined;
   if (conjunto && conjunto.logo_escolhida !== undefined) {
@@ -9988,7 +10134,7 @@ async function configurar(ch: Chamador, corpo: Record<string, unknown>) {
   let fidelidadeConjunto: FidelidadeDaReferencia | null | undefined;
   if (conjunto && conjunto.fidelidade_referencia !== undefined) {
     fidelidadeConjunto = conjunto.fidelidade_referencia === null ? null : fidelidadeDaReferencia(conjunto.fidelidade_referencia);
-    if (conjunto.fidelidade_referencia !== null && !fidelidadeConjunto) throw new ErroEstudio(400, "fidelidade_invalida", "Fidelidade inválida. Use identica, proxima, inspirada ou criativa.");
+    if (conjunto.fidelidade_referencia !== null && !fidelidadeConjunto) throw new ErroEstudio(400, "fidelidade_invalida", "Fidelidade inválida. Use estilo, identica, proxima, inspirada ou criativa.");
   }
   let pranchaPedida: { refId: string; papeis: PapelDoQuadro[] | null } | undefined;
   if (conjunto && conjunto.prancha && typeof conjunto.prancha === "object") {
@@ -10038,7 +10184,7 @@ async function configurar(ch: Chamador, corpo: Record<string, unknown>) {
       // Só fotos do acervo deste cliente.
       imagens = (await imagensDoAcervo(t.client_id, (cardPedido.imagens_ids as unknown[]).map((x) => texto(x, 64)))).map((a) => a.id).slice(0, 1);
     }
-    refsCard = idsDeReferencia(cardPedido.referencias_ids);
+    refsCard = idsDeReferencia(cardPedido.referencias_ids, avisosDasReferencias);
     if (cardPedido.fotos_livres !== undefined) fotosLivres = lerFotosLivres(cardPedido.fotos_livres, t.client_id);
     if (cardPedido.logo !== undefined) {
       logoCard = cardPedido.logo === null ? null : escolhaDaLogo(cardPedido.logo);
@@ -10046,7 +10192,7 @@ async function configurar(ch: Chamador, corpo: Record<string, unknown>) {
     }
     if (cardPedido.fidelidade_referencia !== undefined) {
       fidelidadeCard = cardPedido.fidelidade_referencia === null ? null : fidelidadeDaReferencia(cardPedido.fidelidade_referencia);
-      if (cardPedido.fidelidade_referencia !== null && !fidelidadeCard) throw new ErroEstudio(400, "fidelidade_invalida", "Fidelidade inválida. Use identica, proxima, inspirada ou criativa.");
+      if (cardPedido.fidelidade_referencia !== null && !fidelidadeCard) throw new ErroEstudio(400, "fidelidade_invalida", "Fidelidade inválida. Use estilo, identica, proxima, inspirada ou criativa.");
     }
     if (cardPedido.uso_do_acervo !== undefined) {
       usoAcervoCard = cardPedido.uso_do_acervo === null ? null : lerUso(cardPedido.uso_do_acervo);
@@ -10107,7 +10253,7 @@ async function configurar(ch: Chamador, corpo: Record<string, unknown>) {
       },
     };
   });
-  return json({ trabalho: gravado });
+  return json({ trabalho: gravado, ...(avisosDasReferencias.length ? { avisos_das_referencias: avisosDasReferencias } : {}) });
 }
 
 // ------------------------------------------------------------- reabrir
@@ -10176,6 +10322,38 @@ async function reabrir(ch: Chamador, corpo: Record<string, unknown>) {
  */
 const REFERENCIA_DA_CONVERSA = "estudio_trabalho";
 const MAX_HISTORICO_CONVERSA = 12;
+
+function pedidoDoAnexo(anexos: unknown): PedidoConfirmado | null {
+  const anexo = Array.isArray(anexos) && anexos.find((a) => a?.tipo === "pedido_para_geracao");
+  return anexo ? lerPedidoConfirmado(anexo.pedido) : null;
+}
+
+/** A mensagem inteira só pode acompanhar mudanças de um alvo inequívoco. */
+function alvoDasMudancas(mudancas: MudancaProposta[]): "conjunto" | number | null {
+  const alvos = new Set(mudancas.map((m) => m.alvo === "conjunto" ? "conjunto" as const : m.ordem));
+  return alvos.size === 1 ? [...alvos][0] : null;
+}
+
+function confirmarPedidoNaDirecao(
+  direcao: Direcao,
+  pedido: PedidoConfirmado | null,
+  alvo: "conjunto" | number[],
+): Direcao {
+  if (!pedido) return direcao;
+  if (alvo === "conjunto") {
+    return (direcao.pedido_confirmado?.em ?? 0) > pedido.em ? direcao : { ...direcao, pedido_confirmado: pedido };
+  }
+  const afetam = direcao.cards.filter((card) => alvo.includes(card.ordem) &&
+    (pedidoConfirmadoDaLamina(card.pedido_confirmado, direcao.pedido_confirmado)?.em ?? 0) <= pedido.em);
+  const literais = aplicarCopyLiteral(afetam, copyDoPedido(pedido.texto).copy, blocosDoTexto).cards;
+  return {
+    ...direcao,
+    cards: direcao.cards.map((card) => {
+      const mudou = literais.find((c) => c.ordem === card.ordem);
+      return mudou ? { ...mudou, pedido_confirmado: pedido } : card;
+    }),
+  };
+}
 
 type ResultadoDaAplicacao = { direcao: Direcao; afetadas: number[]; fundoApagado: boolean; textoMudou: number[] };
 
@@ -10311,7 +10489,11 @@ function apelidosDasFotos(arte: ArteRapida | null, acervo: ImagemAcervo[]) {
  */
 async function conversar(ch: Chamador, corpo: Record<string, unknown>) {
   const t = await trabalhoComAcesso(ch, texto(corpo.trabalho_id, 64));
-  const mensagem = limparTexto(corpo.mensagem, 2000);
+  // 04/12/2026: a mensagem inteira, multilinha (era cortada calada em 2.000); acima do teto, erro claro.
+  const mensagem = pedidoIntegral(corpo.mensagem);
+  const erroDaMensagem = erroDoTamanhoDoPedido(mensagem, MAX_CHARS_DO_PEDIDO_INTEGRAL, "A mensagem");
+  if (erroDaMensagem) throw new ErroEstudio(400, "pedido_longo_demais", erroDaMensagem, { limite: MAX_CHARS_DO_PEDIDO_INTEGRAL });
+  const pedidoAtual = { texto: mensagem, em: Date.now() };
   // Frente RO, fase 2: imagens anexadas na conversa (colar, arrastar, acervo, câmera), com o papel ou em Automático.
   const anexosDaConversa = normalizarAnexos(corpo.imagens, t.client_id);
   if (!mensagem && !anexosDaConversa.length) throw new ErroEstudio(400, "mensagem_vazia", "Escreva o que você quer mudar ou perguntar ao diretor.");
@@ -10682,7 +10864,7 @@ async function conversar(ch: Chamador, corpo: Record<string, unknown>) {
     throw new ErroEstudio(502, "conversa_vazia", "O diretor não respondeu desta vez. Tente de novo ou pergunte de outro jeito.", { uso_id: r.usoId, custo_usd: r.custoUsd });
   }
   // Frente RO, fase 2: numa ordem clara, o que não custa é feito agora (com Desfazer); o que custa vira o plano.
-  const execucao = await executarOQueNaoCusta(ch, t, { mudancas, acaoProposta, entendimento, perguntar: !!pergunta });
+  const execucao = await executarOQueNaoCusta(ch, t, { mudancas, acaoProposta, entendimento, perguntar: !!pergunta, pedido: pedidoAtual });
   // Frente SPP: "pronto" sem nada feito agora ganha o aviso (sem refazer); o método vira a linha "Método:".
   const fechado = await fecharComMetodo(servico(), { usoId: r.usoId, metodo: await spP, resposta, declarados: bruto.metodos_usados, acaoFeita: !!execucao.feitoAgora });
   if (resposta) resposta = fechado.resposta;
@@ -10710,6 +10892,7 @@ async function conversar(ch: Chamador, corpo: Record<string, unknown>) {
       conteudo: resposta || (pergunta ? pergunta.pergunta : "Seguem as mudanças que eu sugiro."),
       anexos: anexosDaRespostaDoDiretor([
         { tipo: "mudancas", mudancas, avisos, memoria: memoriaNova || null, em_foco: emFoco, aplicadas: execucao.aplicadas },
+        ...(!pergunta && mensagem ? [{ tipo: "pedido_para_geracao", pedido: pedidoAtual }] : []),
         ...(execucao.livre ? [execucao.livre] : []),
         ...(execucao.plano ? [execucao.plano] : []),
         ...(pergunta ? [pergunta] : []),
@@ -10842,7 +11025,7 @@ function itensDasMudancas(mudancas: MudancaProposta[], t: Trabalho): ItemDaAcaoD
 async function executarOQueNaoCusta(
   ch: Chamador,
   t: Trabalho,
-  e: { mudancas: MudancaProposta[]; acaoProposta: AcaoDoAgente | null; entendimento: Entendimento; perguntar: boolean },
+  e: { mudancas: MudancaProposta[]; acaoProposta: AcaoDoAgente | null; entendimento: Entendimento; perguntar: boolean; pedido: PedidoConfirmado },
 ): Promise<{ livre: AcaoDoAgente | null; plano: PlanoDoDiretor | null; aplicadas: string[]; feitoAgora: boolean }> {
   const { livre: doModelo, comCusto } = separarDoPlano(e.acaoProposta);
   const comArte = new Set(t.cards.map((v) => v.ordem));
@@ -10855,7 +11038,12 @@ async function executarOQueNaoCusta(
       ...base,
       itens: itensDasMudancas(e.mudancas, t).concat(base.itens),
       resumo: base.resumo || (e.mudancas.length === 1 ? `Vou aplicar: ${e.mudancas[0].titulo}.` : `Vou aplicar ${e.mudancas.length} mudanças.`),
-      contexto: { ...(base.contexto || {}), trabalho_id: t.id, mudancas: e.mudancas },
+      contexto: {
+        ...(base.contexto || {}),
+        trabalho_id: t.id,
+        mudancas: e.mudancas,
+        ...(e.mudancas.length === 1 && !doModelo && !comCusto.length ? { pedido_confirmado: e.pedido } : {}),
+      },
     };
     const pode = podeExecutarDireto(junta, regrasDoDiretor(t as unknown as TrabalhoParaAcoes), { pedidoClaro: true, maxItens: 12 });
     if (pode.direto) {
@@ -10968,12 +11156,31 @@ async function aplicarMudancas(ch: Chamador, corpo: Record<string, unknown>) {
     throw new ErroEstudio(400, "mudancas_invalidas", avisos[0] || "Nenhuma das mudanças pôde ser aplicada.", { avisos });
   }
 
-  // mutarTrabalho pode reler e refazer: vale a aplicação sobre a direção que foi gravada.
+  const mensagemId = texto(corpo.mensagem_id, 64);
+  const conversaId = UUID.test(mensagemId) ? await conversaDoTrabalho(t, ch.userId, false) : null;
+  const { data: respostaDoDiretor } = conversaId
+    ? await servico().from("agente_mensagens").select("id, conversa_id, client_id, papel, conteudo, anexos, criado_em")
+      .eq("id", mensagemId).eq("conversa_id", conversaId).eq("client_id", t.client_id).eq("papel", "agente").maybeSingle()
+    : { data: null };
+  const linha = respostaDoDiretor as LinhaDaMensagem | null;
+  const proposta = Array.isArray(linha?.anexos) ? linha.anexos.find((a) => a?.tipo === "mudancas") : null;
+  const sugeridas: MudancaProposta[] = Array.isArray(proposta?.mudancas) ? proposta.mudancas : [];
+  const jaAprovadas: string[] = Array.isArray(proposta?.aplicadas) ? proposta.aplicadas : [];
+  const alvoUnico = alvoDasMudancas(sugeridas);
+  const todasAprovadas = sugeridas.length > 0 && sugeridas.every((a) => jaAprovadas.includes(a.id) ||
+    mudancas.some((m) => m.id === a.id && m.alvo === a.alvo && m.ordem === a.ordem));
+  const guardado = pedidoDoAnexo(linha?.anexos);
+  const pedido = todasAprovadas && alvoUnico !== null ? guardado : null;
+  const alvo = alvoUnico === "conjunto" ? alvoUnico : alvoUnico === null ? [] : [alvoUnico];
+  if (guardado && !pedido) {
+    avisos.push("Esta conversa reúne mudanças pendentes ou de alvos diferentes. A geração recebe as mudanças confirmadas, e o pedido inteiro fica na conversa.");
+  }
+
+  // A mudança aprovada e seu pedido entram juntos, antes de Refazer.
   let r: ResultadoDaAplicacao = { direcao: t.direcao, afetadas: [], fundoApagado: false, textoMudou: [] };
   const gravado = await mutarTrabalho(t.id, (x) => {
     r = aplicarNaDirecao<Direcao>(x.direcao, mudancas);
-    // 02/10: o diretor reescreveu a headline da capa da arte rápida: o nome da arte acompanha.
-    return { direcao: comTituloDaArte(r.direcao) };
+    return { direcao: comTituloDaArte(confirmarPedidoNaDirecao(r.direcao, pedido, alvo)) };
   });
   const ordensValidas = new Set(gravado.direcao.cards.map((c) => c.ordem));
   const regerar = corpo.regerar === true
@@ -10983,42 +11190,34 @@ async function aplicarMudancas(ch: Chamador, corpo: Record<string, unknown>) {
       : [];
 
   // Marca a resposta do diretor como aplicada e leva o que ela ensinou para a memória.
-  const mensagemId = texto(corpo.mensagem_id, 64);
-  if (UUID.test(mensagemId)) {
-    const conversaId = await conversaDoTrabalho(t, ch.userId, false);
-    const { data } = conversaId
-      ? await servico().from("agente_mensagens").select("id, conversa_id, client_id, papel, conteudo, anexos, criado_em").eq("id", mensagemId).eq("conversa_id", conversaId).maybeSingle()
-      : { data: null };
-    const linha = data as LinhaDaMensagem | null;
-    if (linha && linha.papel === "agente") {
-      const anexos = (Array.isArray(linha.anexos) ? linha.anexos : []) as Record<string, unknown>[];
-      let memoria: string | null = null;
-      const novos = anexos.map((a) => {
-        if (!a || a.tipo !== "mudancas") return a;
-        const ja = Array.isArray(a.aplicadas) ? (a.aplicadas as string[]) : [];
-        if (!a.memorizada && typeof a.memoria === "string" && a.memoria.trim()) memoria = a.memoria.trim();
-        return { ...a, aplicadas: [...new Set([...ja, ...mudancas.map((m) => m.id)])], aplicadas_em: new Date().toISOString(), memorizada: a.memorizada || !!memoria };
+  if (linha && conversaId) {
+    const anexos = (Array.isArray(linha.anexos) ? linha.anexos : []) as Record<string, unknown>[];
+    let memoria: string | null = null;
+    const novos = anexos.map((a) => {
+      if (!a || a.tipo !== "mudancas") return a;
+      const ja = Array.isArray(a.aplicadas) ? (a.aplicadas as string[]) : [];
+      if (!a.memorizada && typeof a.memoria === "string" && a.memoria.trim()) memoria = a.memoria.trim();
+      return { ...a, aplicadas: [...new Set([...ja, ...mudancas.map((m) => m.id)])], aplicadas_em: new Date().toISOString(), memorizada: a.memorizada || !!memoria };
+    });
+    await servico().from("agente_mensagens").update({ anexos: novos }).eq("id", linha.id);
+    if (memoria) {
+      // Frente H: pelo cérebro do cliente (reforço em vez de duplicar; o contraditório aposenta o antigo).
+      await gravarNoCerebro(servico(), {
+        client_id: t.client_id,
+        area: "arte",
+        categoria: "preferencia",
+        texto: texto(memoria, 300),
+        motivo: "conversa no estúdio, aplicada",
+        fonte: "estudio_conversa",
+        criado_por: ch.userId,
+        referencia_id: t.id,
       });
-      await servico().from("agente_mensagens").update({ anexos: novos }).eq("id", linha.id);
-      if (memoria) {
-        // Frente H: pelo cérebro do cliente (reforço em vez de duplicar; o contraditório aposenta o antigo).
-        await gravarNoCerebro(servico(), {
-          client_id: t.client_id,
-          area: "arte",
-          categoria: "preferencia",
-          texto: texto(memoria, 300),
-          motivo: "conversa no estúdio, aplicada",
-          fonte: "estudio_conversa",
-          criado_por: ch.userId,
-          referencia_id: t.id,
-        });
-      }
-      await gravarMensagens(conversaId!, t.client_id, [{
-        papel: "sistema",
-        conteudo: `Aplicado: ${mudancas.map((m) => m.titulo).join("; ")}.${regerar.length ? ` Refazendo ${regerar.length === 1 ? `a lâmina ${regerar[0]}` : `as lâminas ${regerar.join(", ")}`}.` : ""}`,
-        anexos: [{ tipo: "aplicadas", mensagem_id: linha.id, ids: mudancas.map((m) => m.id), regerar }],
-      }]);
     }
+    await gravarMensagens(conversaId!, t.client_id, [{
+      papel: "sistema",
+      conteudo: `Aplicado: ${mudancas.map((m) => m.titulo).join("; ")}.${regerar.length ? ` Refazendo ${regerar.length === 1 ? `a lâmina ${regerar[0]}` : `as lâminas ${regerar.join(", ")}`}.` : ""}`,
+      anexos: [{ tipo: "aplicadas", mensagem_id: linha.id, ids: mudancas.map((m) => m.id), regerar }],
+    }]);
   }
 
   return json({
@@ -11195,6 +11394,7 @@ async function executarItemDoDiretor(trabalhoId: string, item: ItemDaAcaoDoAgent
       const lista = (acao && acao.contexto && Array.isArray((acao.contexto as { mudancas?: unknown }).mudancas) ? (acao.contexto as { mudancas: MudancaProposta[] }).mudancas : []);
       const m = lista.find((x) => x && x.id === item.para);
       if (!m) throw new Error("A mudança não está mais na proposta. Peça de novo ao diretor.");
+      const pedido = lerPedidoConfirmado(acao?.contexto?.pedido_confirmado);
       let desfazer: Record<string, unknown> = {};
       await mutarTrabalho(trabalhoId, (x) => {
         exigirTrabalhoAberto(x);
@@ -11203,9 +11403,10 @@ async function executarItemDoDiretor(trabalhoId: string, item: ItemDaAcaoDoAgent
           if (!card) throw new Error(`A lâmina ${m.ordem} não existe mais.`);
           desfazer = { alvo: "lamina", ordem: m.ordem, card_antes: card };
         } else {
-          desfazer = { alvo: "conjunto", conceito: x.direcao.conceito ?? null, fio_visual: x.direcao.fio_visual ?? null, estilo_pedido: x.direcao.estilo_pedido ?? null };
+          desfazer = { alvo: "conjunto", conceito: x.direcao.conceito ?? null, fio_visual: x.direcao.fio_visual ?? null, estilo_pedido: x.direcao.estilo_pedido ?? null, pedido_antes: x.direcao.pedido_confirmado, pedido_depois: pedido?.em };
         }
-        return { direcao: aplicarNaDirecao<Direcao>(x.direcao, [m]).direcao };
+        const direcao = aplicarNaDirecao<Direcao>(x.direcao, [m]).direcao;
+        return { direcao: comTituloDaArte(confirmarPedidoNaDirecao(direcao, pedido, m.alvo === "conjunto" ? "conjunto" : [ordem])) };
       });
       return { desfazer };
     }
@@ -11378,6 +11579,9 @@ async function desfazerItemDoDiretor(trabalhoId: string, r: ResultadoDoItem) {
             conceito: typeof d.conceito === "string" ? d.conceito : x.direcao.conceito,
             fio_visual: typeof d.fio_visual === "string" ? d.fio_visual : null,
             estilo_pedido: typeof d.estilo_pedido === "string" ? d.estilo_pedido : null,
+            ...(d.pedido_depois !== undefined && x.direcao.pedido_confirmado?.em === d.pedido_depois
+              ? { pedido_confirmado: lerPedidoConfirmado(d.pedido_antes) ?? undefined }
+              : {}),
           },
         };
       });
@@ -11518,6 +11722,31 @@ async function planoPasso(ch: Chamador, corpo: Record<string, unknown>) {
     novo = planoComPasso(plano, m);
   } catch (e) {
     throw new ErroEstudio(409, "plano_fechado", e instanceof Error ? e.message : "O plano não aceita mais este passo.");
+  }
+  const passo = m.estado === "executando" && novo.confirmado_em
+    ? novo.passos.find((p) => p.id === m.passo_id && p.estado === "executando")
+    : null;
+  const proposta = anexos.find((a) => a?.tipo === "mudancas");
+  const sugeridas: MudancaProposta[] = Array.isArray(proposta?.mudancas) ? proposta.mudancas : [];
+  const aplicadas: string[] = Array.isArray(proposta?.aplicadas) ? proposta.aplicadas : [];
+  const alvo = alvoDasMudancas(sugeridas);
+  const ordensDoPlano = new Set(novo.passos.filter((p) => p.operacao === "refazer" || p.operacao === "variacoes").map((p) => p.ordem));
+  const escopoConfirmado = sugeridas.length
+    ? sugeridas.every((m) => aplicadas.includes(m.id)) && (alvo === "conjunto" || alvo === passo?.ordem)
+    : ordensDoPlano.size === 1;
+  const pedido = escopoConfirmado ? pedidoDoAnexo(anexos) : null;
+  if (pedido && passo && passo.ordem !== null &&
+      (passo.operacao === "refazer" || passo.operacao === "variacoes") && linha.conversa_id) {
+    const { data: conversa, error: erroConversa } = await servico().from("agente_conversas").select("referencia_id")
+      .eq("id", linha.conversa_id).eq("client_id", linha.client_id).eq("agente", "diretor_arte")
+      .eq("referencia_tipo", REFERENCIA_DA_CONVERSA).maybeSingle();
+    if (erroConversa || !conversa?.referencia_id) throw new ErroEstudio(409, "trabalho_do_plano_indisponivel", "O trabalho deste plano não está disponível.");
+    const trabalho = await trabalhoComAcesso(ch, conversa.referencia_id);
+    const ordem = passo.ordem;
+    await mutarTrabalho(trabalho.id, (x) => {
+      exigirTrabalhoAberto(x);
+      return { direcao: comTituloDaArte(confirmarPedidoNaDirecao(x.direcao, pedido, [ordem])) };
+    });
   }
   anexos[i] = novo as unknown as Record<string, unknown>;
   const { error: erroGravar } = await servico().from("agente_mensagens").update({ anexos }).eq("id", linha.id).eq("client_id", linha.client_id);
