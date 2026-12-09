@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import ImagemComZoom from "./ImagemComZoom";
@@ -24,6 +24,8 @@ export type ImagemAmpliavel = {
   legenda?: string;
   /** Largura dividida pela altura, quando já se sabe (4:5 = 0,8). Sem ela, vale 4:5 até a imagem carregar. */
   proporcao?: number;
+  /** Fundo só do quadro da imagem (ex.: xadrez da logo). Sem ele, o fundo padrão do quadro. */
+  fundoDoQuadro?: CSSProperties;
 };
 
 /** 4:5, a proporção das lâminas. */
@@ -82,7 +84,7 @@ function ImagemGrande({
     );
   }
   if (!url) return <div className="animate-pulse rounded-lg bg-secondary/60" style={caixa} />;
-  return <ImagemComZoom src={url} alt={imagem.titulo || "Imagem"} largura={tamanho.largura} altura={tamanho.altura} onProporcao={onProporcao} />;
+  return <ImagemComZoom src={url} alt={imagem.titulo || "Imagem"} largura={tamanho.largura} altura={tamanho.altura} onProporcao={onProporcao} fundoDoQuadro={imagem.fundoDoQuadro} />;
 
 }
 
