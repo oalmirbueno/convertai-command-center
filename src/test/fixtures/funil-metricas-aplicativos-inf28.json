@@ -1,0 +1,101 @@
+{
+ "escopo": "leads com produto_slug = aplicativos",
+ "gerado_em": "2026-12-08T23:05:00.846049+00:00",
+ "fluxos_n8n": [],
+ "leads_total": 0,
+ "produto_slug": "aplicativos",
+ "qualificados": {
+  "regra": "chegou em diagnóstico (etapa atual ou histórico em commercial_lead_events: diagnóstico, proposta, negociação ou ganho) ou julgamento do ACQ-07 com intencao = interessado",
+  "total": 0,
+  "por_diagnostico": 0,
+  "por_interessado_acq07": 0
+ },
+ "mapa_etapas_funil": {
+  "upsell": {
+   "leads": 0,
+   "regra": "clientes ganhos"
+  },
+  "entrada": {
+   "leads": 0,
+   "etapas_crm": [
+    "novo",
+    "contato"
+   ]
+  },
+  "downsell": {
+   "leads": 0,
+   "regra": "clientes ganhos"
+  },
+  "principal": {
+   "leads": 0,
+   "etapas_crm": [
+    "diagnostico",
+    "proposta",
+    "negociacao"
+   ]
+  },
+  "resultado": {
+   "ganho": 0,
+   "perdido": 0
+  }
+ },
+ "leads_por_etapa_crm": {
+  "novo": 0,
+  "ganho": 0,
+  "contato": 0,
+  "perdido": 0,
+  "proposta": 0,
+  "negociacao": 0,
+  "diagnostico": 0
+ },
+ "valor_em_negociacao": {
+  "leads": 0,
+  "avulso": 0,
+  "mensal": 0
+ },
+ "alcancaram_etapa_crm": {
+  "novo": 0,
+  "ganho": 0,
+  "contato": 0,
+  "proposta": 0,
+  "negociacao": 0,
+  "diagnostico": 0
+ },
+ "conversao_proxima_etapa": [
+  {
+   "de": "novo",
+   "para": "contato",
+   "taxa": null,
+   "alcancaram_de": 0,
+   "alcancaram_para": 0
+  },
+  {
+   "de": "contato",
+   "para": "diagnostico",
+   "taxa": null,
+   "alcancaram_de": 0,
+   "alcancaram_para": 0
+  },
+  {
+   "de": "diagnostico",
+   "para": "proposta",
+   "taxa": null,
+   "alcancaram_de": 0,
+   "alcancaram_para": 0
+  },
+  {
+   "de": "proposta",
+   "para": "negociacao",
+   "taxa": null,
+   "alcancaram_de": 0,
+   "alcancaram_para": 0
+  },
+  {
+   "de": "negociacao",
+   "para": "ganho",
+   "taxa": null,
+   "alcancaram_de": 0,
+   "alcancaram_para": 0
+  }
+ ]
+}

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
+import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
 import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
+import type { FunilAoVivo, PapelDoFunil } from "../funil-ao-vivo";
+import { montarCamada, unirCaixas, type Retangulo } from "../funil-camada";
 import type { EtapaDoMapa, GrupoDoMapa, NivelDoMapa, SetaDoMapa } from "../tipos";
+import CamadaAoVivo, { LegendaDaTrilha } from "./CamadaAoVivo";
 import CartaoDaEtapa from "./CartaoDaEtapa";
+import JanelaDeLeads from "./JanelaDeLeads";
 import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
 
 /**
@@ -39,6 +43,8 @@ interface Props {
   onMudarGrupo?: (id: string, patch: Partial<GrupoDoMapa>) => void;
   /** INF-27: arrumar o nível em colunas por seção. */
   onOrganizar?: () => void;
+  /** INF-28: nós ao vivo (CRM, Rafael, n8n) por cima do funil. Só no primeiro nível de um mapa de funil; só leitura. */
+  funil?: { dados: FunilAoVivo; produtoNome: string; slug: string | null };
   /** Chave que, quando muda, volta ao "caber na tela" (troca de nível). */
   chaveDoAjuste: string;
 }
@@ -48,6 +54,8 @@ type Arrasto = { ids: string[]; dx: number; dy: number; moveu: boolean };
 type Redimensionando = { id: string; x0: number; y0: number; w: number; h: number };
 type Ligando = { de: string; x0: number; y0: number; x: number; y: number; alvo: string | null };
 const RESERVA_EMBAIXO = 16;
+/** Altura (px da tela) da faixa de legenda da trilha ao vivo, no alto do canvas. */
+const RESERVA_DA_LEGENDA = 56;
 const LADOS = [
   { lado: "cima", cls: "left-1/2 top-0 -translate-x-1/2 -translate-y-1/2" },
   { lado: "direita", cls: "right-0 top-1/2 translate-x-1/2 -translate-y-1/2" },
@@ -71,11 +79,18 @@ export default function QuadroDoMapa(p: Props) {
   const [ligando, setLigando] = useState<Ligando | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
   const [redim, setRedim] = useState<Redimensionando | null>(null);
+  const [aoVivoLigado, setAoVivoLigado] = useState(true);
+  const [leadsAberto, setLeadsAberto] = useState<PapelDoFunil | null>(null);
+  const funil = p.funil || null;
+  const camadaOn = !!funil && aoVivoLigado;
 
   // O funil distribuído na área útil: as etapas da grade esticam até ocupar a tela inteira.
   const util = useMemo(() => ({ w: tam.w, h: Math.max(120, tam.h - RESERVA_EMBAIXO) }), [tam.w, tam.h]);
   const nivel = useMemo(() => distribuir(nivelSalvo, util).nivel, [nivelSalvo, util]);
 
+  const camadaCaixa = useRef<Retangulo | null>(null);
+  const camadaLigada = useRef(false);
+  camadaLigada.current = camadaOn;
   const refs = useRef({ visao, arrasto, nivel, nivelSalvo, marcadas, setaAtiva, p });
   refs.current = { visao, arrasto, nivel, nivelSalvo, marcadas, setaAtiva, p };
   const espera = useRef<number | null>(null);
@@ -95,12 +110,14 @@ export default function QuadroDoMapa(p: Props) {
     const n = refs.current.nivel;
     const el = area.current;
     if (!el || !el.clientWidth) return;
-    const a = { w: el.clientWidth, h: Math.max(120, el.clientHeight - RESERVA_EMBAIXO) };
+    const topo = camadaLigada.current ? RESERVA_DA_LEGENDA : 0;
+    const a = { w: el.clientWidth, h: Math.max(120, el.clientHeight - RESERVA_EMBAIXO - topo) };
     const c0 = caixaDoNivel(n);
-    // Folga em cima para o nome das colunas de seção (INF-27).
-    const c = { x: c0.x - 8, y: c0.y - 40, w: c0.w + 16, h: c0.h + 48 };
+    // Folga em cima para o nome das colunas de seção (INF-27). Com os nós ao vivo ligados, a caixa inclui a faixa deles.
+    const c = unirCaixas({ x: c0.x - 8, y: c0.y - 40, w: c0.w + 16, h: c0.h + 48 }, camadaLigada.current ? camadaCaixa.current : null);
     const s = escalaParaCaber(a, { w: c.w + 24, h: c.h });
-    setVisao({ s, ...posicaoDaVista(a, c, s) });
+    const v = posicaoDaVista(a, c, s);
+    setVisao({ s, x: v.x, y: v.y + topo });
   }, []);
 
   useEffect(() => {
@@ -373,6 +390,14 @@ export default function QuadroDoMapa(p: Props) {
 
   const coresUsadas = Object.entries(COR_DA_SETA);
   const emArrasto = !!(arrasto && arrasto.moveu);
+  // INF-28: a camada ao vivo é calculada a cada render (nunca salva no mapa). Sem produto, só um aviso.
+  const produtoOk = !!funil && funil.dados.produto.estado === "ok" && !!funil.dados.produto.dados;
+  const idsDosFluxos = funil && funil.dados.fluxos && funil.dados.fluxos.estado === "ok" ? funil.dados.fluxos.dados.map((f) => f.fluxoId) : [];
+  const caixaDoFunil = useMemo(() => caixaDoNivel(nivel), [nivel]);
+  const camada = camadaOn ? montarCamada({ etapas: nivel.etapas.map(deslocada), caixa: caixaDoFunil, fluxos: idsDosFluxos, aviso: !produtoOk }) : null;
+  camadaCaixa.current = camada ? camada.caixa : null;
+  const alturaDaCamada = camada && camada.caixa ? Math.round(camada.caixa.h) : 0;
+  useEffect(() => { if (jaAjustou.current && !mexeu.current) ajustar(); }, [camadaOn, alturaDaCamada, ajustar]);
   const tela = (x: number, y: number) => ({ x: visao.x + x * visao.s, y: visao.y + y * visao.s });
 
   // Geometria das setas (usada no SVG e para posicionar o editor).
@@ -481,6 +506,7 @@ export default function QuadroDoMapa(p: Props) {
             return <path d={`M${ligando.x0},${ligando.y0} L${fim.cx},${fim.cy}`} stroke="#00A500" strokeWidth={2.4} strokeDasharray="7 6" fill="none" markerEnd="url(#ponta-verde)" data-ligacao-em-curso="" />;
           })() : null}
         </svg>
+        {camada && funil ? <CamadaAoVivo camada={camada} dados={funil.dados} produtoNome={funil.produtoNome} slug={funil.slug} onAbrirLeads={setLeadsAberto} /> : null}
         {nivel.etapas.map((e0) => {
           const e = deslocada(e0);
           const pos = posicaoDa(e);
@@ -618,6 +644,9 @@ export default function QuadroDoMapa(p: Props) {
         );
       })() : null}
 
+      {camada && funil && camada.ligacoes.length > 0 ? <LegendaDaTrilha dados={funil.dados} comFluxos={idsDosFluxos.length > 0} /> : null}
+      {leadsAberto && funil && funil.slug ? <JanelaDeLeads slug={funil.slug} produto={funil.produtoNome} papel={leadsAberto} onFechar={() => setLeadsAberto(null)} /> : null}
+
       {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}
 
       <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
@@ -627,6 +656,11 @@ export default function QuadroDoMapa(p: Props) {
         {p.onOrganizar ? (
           <button type="button" className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#111] hover:bg-[#F1F3F5]" onClick={organizar} title="Organizar automaticamente em colunas por seção" data-organizar="">
             <LayoutGrid className="h-4 w-4 text-[#00A500]" aria-hidden="true" /> Organizar
+          </button>
+        ) : null}
+        {funil ? (
+          <button type="button" className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold hover:bg-[#F1F3F5] ${aoVivoLigado ? "text-[#007A00]" : "text-[#111]"}`} onClick={() => { setAoVivoLigado(!aoVivoLigado); setLeadsAberto(null); }} aria-pressed={aoVivoLigado} title="CRM, Rafael e n8n ao vivo (só leitura)" data-alternar-ao-vivo="">
+            <Activity className="h-4 w-4" aria-hidden="true" /> Ao vivo
           </button>
         ) : null}
         <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
