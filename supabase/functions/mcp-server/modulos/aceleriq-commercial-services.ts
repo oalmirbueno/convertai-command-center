@@ -24,7 +24,7 @@ import {
   type Evidencia,
 } from '../../_shared/comercial-evidencia.ts';
 
-import { decidirProduto, type DecisaoDoProduto } from '../../_shared/produto-do-lead.ts';
+import { decidirProduto, type DecisaoDoProduto } from './produto-do-lead.ts';
 export const ETAPAS_DO_FUNIL = ['novo', 'contato', 'diagnostico', 'proposta', 'negociacao', 'ganho', 'perdido'] as const;
 export const CLASSES_DO_LEAD = ['cliente_atual', 'upsell', 'novo_prospect'] as const;
 export const ORIGENS_DO_LEAD = ['indicacao', 'instagram', 'quiz', 'prospeccao', 'evento', 'site', 'manual', 'checkout', 'maquina_de_leads'] as const;
@@ -544,7 +544,7 @@ export async function comercialFila(input: { operador?: string; limit?: number }
 /** Registra uma mensagem da conversa do lead (entrada ou saida). Idempotente por id_externo. */
 /**
  * INF-28: o Rafael marca o produto do lead durante a conversa. Nunca derruba o registro da mensagem: se não der para marcar,
- * volta o motivo em `produto` (e no log do lead só entra o que realmente mudou). Regra em _shared/produto-do-lead.ts.
+ * volta o motivo em `produto` (e no log do lead só entra o que realmente mudou). Regra em ./produto-do-lead.ts.
  */
 async function marcarProdutoDoLead(lead: Record<string, unknown>, input: { produto?: string; produto_evidencia?: string; produto_motivo_troca?: string; direcao: string; operador?: string }, textoDaMensagem: string, avisos: string[]) {
   const evidencia = (input.produto_evidencia && input.produto_evidencia.trim()) || (input.direcao === 'entrada' ? textoDaMensagem.slice(0, 300) : '');

@@ -84,7 +84,7 @@ O Rafael marca `commercial_leads.produto_slug` durante a conversa, pelo mesmo to
 (`aceleriq_comercial_registrar_mensagem`), com três campos opcionais: `produto`, `produto_evidencia`, `produto_motivo_troca`.
 Nenhum tool novo (os nomes vivem em allowlists no banco; tool novo pediria DDL).
 
-Regra (`supabase/functions/_shared/produto-do-lead.ts`, a mesma lista do check constraint e do `funis-completos.json`):
+Regra (`supabase/functions/mcp-server/modulos/produto-do-lead.ts`, a mesma lista do check constraint e do `funis-completos.json`):
 
 1. Só id exato de produto (21 ids). Apelido curto (`gmn`) é recusado.
 2. Lead sem produto + evidência (8 letras ou mais; em mensagem de entrada o próprio texto vale) = marca.

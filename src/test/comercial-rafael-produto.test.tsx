@@ -81,7 +81,7 @@ vi.mock("../../supabase/functions/mcp-server/modulos/aceleriq-read-services.ts",
 
 
 import { comercialRegistrarMensagem } from "../../supabase/functions/mcp-server/modulos/aceleriq-commercial-services";
-import { PRODUTOS_DO_LEAD, decidirProduto, normalizarProduto } from "../../supabase/functions/_shared/produto-do-lead";
+import { PRODUTOS_DO_LEAD, decidirProduto, normalizarProduto } from "../../supabase/functions/mcp-server/modulos/produto-do-lead";
 import { ROTULO_DO_PRODUTO, rotuloDoProduto } from "@/lib/comercial/produto";
 import funis from "./fixtures/funis-ids-inf28.json";
 

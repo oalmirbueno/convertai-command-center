@@ -4679,9 +4679,9 @@ const comercialRegistrarMensagemTool = ferramentaDoCrm(
     enviada_em: { type: 'string', description: 'Quando (ISO 8601). Padrao: agora.' },
     id_externo: { type: 'string', description: 'Id da mensagem no canal, para nao duplicar.' },
     operador: { type: 'string', description: 'Slug do agente que escreveu (saida). Padrao: mercurio.' },
-    produto: { type: 'string', description: 'Opcional. Id do produto de que o lead esta falando (ex.: automacao-sob-medida, google-meu-negocio; nunca o apelido curto). Marca o produto do lead SO se ele ainda nao tem produto.' },
-    produto_evidencia: { type: 'string', description: 'O que o lead disse ou de qual anuncio/pagina veio (8 letras ou mais). Numa mensagem de entrada, o proprio texto vale se voce nao mandar.' },
-    produto_motivo_troca: { type: 'string', description: 'Só para trocar um produto ja marcado: o motivo (15 letras ou mais). Sem ele, o produto marcado nunca e sobrescrito.' },
+    produto: { type: 'string', description: 'Id do produto, nunca o apelido curto. So marca lead sem produto.' },
+    produto_evidencia: { type: 'string', description: 'O que o lead disse (8+ letras). Na entrada vale o texto.' },
+    produto_motivo_troca: { type: 'string', description: 'Para trocar produto ja marcado: o motivo (15+ letras).' },
   }, required: ['lead_id', 'direcao', 'texto'], additionalProperties: false },
   comercialRegistrarMensagem,
 );
