@@ -69,6 +69,9 @@ export interface EtapaDoMapa {
   /** Ícone escolhido (chave de ICONES_LIVRES em catalogo.ts). */
   icone?: string | null;
   tamanho?: TamanhoDaEtapa;
+  /** INF-27: largura e altura escolhidas na alça do canto (px do mundo). Sem elas vale o tamanho do tipo. */
+  largura?: number;
+  altura?: number;
   /** Nota / caixa de texto livre (tipo "nota"). */
   texto?: string;
   variante?: "nota" | "texto";
@@ -129,8 +132,13 @@ export interface OfertaDoMapa {
   entregas: string[];
 }
 
+/** Leva E (INF-26): o mesmo canvas serve para Projetos e para Funis; o tipo só decide em que aba o mapa aparece. Sem tipo = funil. */
+export type TipoDoMapa = "projeto" | "funil";
+
 export interface MapaDoLab {
   formato: "lab-canvas-v1";
+  /** Em que aba o mapa aparece (sem o campo, vale "funil"). Guardado no próprio mapa: sem DDL. */
+  tipo?: TipoDoMapa;
   modelo: string;
   nome: string;
   dono: DonoDoMapa;

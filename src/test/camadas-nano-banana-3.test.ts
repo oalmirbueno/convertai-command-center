@@ -22,16 +22,45 @@ describe("Separar em camadas (Nano Banana 3)", () => {
       saldo_usd: 9.5,
       avisos: [],
     });
-    const r = await separarEmCamadas("cli", "img");
-    expect(chamar).toHaveBeenCalledWith("mesa-foto", { acao: "camadas_separar", client_id: "cli", imagem_id: "img", resolucao: "2K" });
+    const r = await separarEmCamadas({ clientId: "cli", imagemId: "img" });
+    expect(chamar).toHaveBeenCalledWith("mesa-foto", { acao: "camadas_separar", client_id: "cli", imagem_id: "img", resolucao: "1K" });
     expect(r.camadas.map((c) => [c.papel, c.imagemId])).toEqual([["fundo", "a"], ["camada", "b"]]);
     expect(r.custoUsd).toBeCloseTo(0.143);
   });
 
+  it("na lâmina do Estúdio manda trabalho, ordem e versão", async () => {
+    chamar.mockResolvedValue({ camadas: [] });
+    await separarEmCamadas({ trabalhoId: "t1", ordem: 2, versao: 3 });
+    expect(chamar).toHaveBeenCalledWith("mesa-foto", { acao: "camadas_separar", trabalho_id: "t1", ordem: 2, versao: 3, resolucao: "1K" });
+  });
+
   it("resposta sem camadas vira lista vazia, sem quebrar", async () => {
     chamar.mockResolvedValue({});
-    const r = await separarEmCamadas("cli", "img", "1K");
+    const r = await separarEmCamadas({ clientId: "cli", imagemId: "img" }, "1K");
     expect(r.camadas).toEqual([]);
     expect(r.saldoUsd).toBeNull();
+  });
+});
+
+import { acertaCamada, caixaDoAlfa } from "@/components/ferramentas/EditorDeCamadas";
+
+describe("Editor de camadas: seleção pelo pixel visível", () => {
+  // 4x4 com só o quadrado do meio (1..2) visível.
+  const dados = new Uint8ClampedArray(4 * 4 * 4);
+  for (const [x, y] of [[1, 1], [2, 1], [1, 2], [2, 2]]) dados[(y * 4 + x) * 4 + 3] = 255;
+  const alfa = { largura: 4, altura: 4, dados };
+
+  it("a caixa cobre só o que aparece", () => {
+    expect(caixaDoAlfa(alfa)).toEqual([0.25, 0.25, 0.75, 0.75]);
+    expect(caixaDoAlfa(null)).toEqual([0, 0, 1, 1]);
+  });
+
+  it("clique no transparente não seleciona; no elemento seleciona, mesmo movido e ampliado", () => {
+    const c = { x: 0, y: 0, s: 1, alfa, caixa: caixaDoAlfa(alfa) };
+    expect(acertaCamada(c, 0.1, 0.1)).toBe(false);
+    expect(acertaCamada(c, 0.5, 0.5)).toBe(true);
+    const movida = { ...c, x: 0.5, y: 0.5, s: 0.5 };
+    expect(acertaCamada(movida, 0.5, 0.5)).toBe(false);
+    expect(acertaCamada(movida, 0.75, 0.75)).toBe(true);
   });
 });

@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { enderecoDaCaptura } from "../capturas";
 import { useCaptura } from "../ganchos-de-captura";
 import { ExternalLink, Image as IconeImagem, Laptop, Loader2, Maximize2, Monitor, ShieldAlert, Smartphone, X } from "lucide-react";
+import PaginaAoVivo from "./PaginaAoVivo";
 
 /**
+ * INF-27: "Ao vivo" é o padrão. A borda do painel (/api/lab/quadro) diz antes se o site deixa abrir em
+ * quadro; se não deixa, aparece o aviso com "Abrir em nova aba" (e a foto fica a um toque), nunca tela vazia.
+ *
  * Prévia da página dentro do nó, de dois jeitos:
  * - Imagem: captura da página (serviço de captura público, só lê a página aberta
  *   ao público). Funciona com qualquer site, inclusive os que proíbem quadro.
@@ -61,26 +65,20 @@ function AbrirEmNovaAba({ url, className }: { url: string; className?: string })
   );
 }
 
-function Quadro({ url, tela, modo, largura }: { url: string; tela: Tela; modo: Modo; largura: number }) {
+function Quadro({ url, tela, modo, largura, onVerFoto }: { url: string; tela: Tela; modo: Modo; largura: number; onVerFoto?: () => void }) {
   const t = TELAS[tela];
   const escala = Math.max(0.1, Math.min(1, largura / t.w));
-  const [estadoVivo, setEstadoVivo] = useState<"carregando" | "ok">("carregando");
-  useEffect(() => setEstadoVivo("carregando"), [url, tela, modo]);
   const foto = useCaptura(modo === "imagem" ? url : null, true, tela);
-  const estado = modo === "imagem" ? (foto.estado === "falhou" ? "erro" : foto.estado) : estadoVivo;
-  const igual = aceitaQuadro(url) && (() => { try { return new URL(url).origin === window.location.origin; } catch { return false; } })();
+  const estado = modo === "imagem" ? (foto.estado === "falhou" ? "erro" : foto.estado) : "ok";
   return (
     <div className="relative mx-auto overflow-hidden rounded-xl border border-[#E4E7EA] bg-[#F6F7F8]" style={{ width: t.w * escala, height: t.h * escala }} data-quadro-da-previa={modo} data-fonte-da-imagem={modo === "imagem" ? enderecoDaCaptura(url, tela) : undefined}>
       {modo === "vivo" ? (
-        <iframe
-          key={`${url}|${tela}`}
-          src={url}
-          title="Prévia ao vivo da página"
-          className="origin-top-left border-0 bg-white"
-          style={{ width: t.w, height: t.h, transform: `scale(${escala})` }}
-          {...(igual ? {} : { sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" })}
-          referrerPolicy="strict-origin-when-cross-origin"
-          onLoad={() => setEstadoVivo("ok")}
+        <PaginaAoVivo
+          url={url}
+          largura={t.w * escala}
+          altura={t.h * escala}
+          tela={tela}
+          extraNoAviso={onVerFoto ? <button type="button" onClick={onVerFoto} className="text-[13px] font-semibold text-[#111] underline underline-offset-2" data-ver-foto="">Ver foto da página</button> : null}
         />
       ) : (
         <>
@@ -103,11 +101,11 @@ function Quadro({ url, tela, modo, largura }: { url: string; tela: Tela; modo: M
 
 export default function PreviaDoSite({ url, minimo }: { url: string; minimo?: boolean }) {
   const [tela, setTela] = useState<Tela>("computador");
-  const [modo, setModo] = useState<Modo>("imagem");
+  const [modo, setModo] = useState<Modo>("vivo");
   const [grande, setGrande] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(520);
-  useEffect(() => { setModo("imagem"); }, [url]);
+  useEffect(() => { setModo("vivo"); }, [url]);
   useEffect(() => {
     const el = caixa.current;
     if (!el) return;
@@ -144,11 +142,11 @@ export default function PreviaDoSite({ url, minimo }: { url: string; minimo?: bo
   return (
     <div ref={caixa} data-previa-do-site="">
       {barra}
-      <Quadro url={url} tela={tela} modo={modo} largura={tela === "celular" ? Math.min(largura, 260) : largura} />
+      <Quadro url={url} tela={tela} modo={modo} largura={tela === "celular" ? Math.min(largura, 260) : largura} onVerFoto={() => setModo("imagem")} />
       <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] leading-snug text-[#6B7178]">
         <span className="flex items-start gap-1.5">
           <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {modo === "vivo" ? "Em branco? O site proíbe quadro (X-Frame-Options): use Imagem ou abra em nova aba." : "Foto da página. Use “Ao vivo” para navegar, se o site deixar."}
+          {modo === "vivo" ? "Página ao vivo: role e clique à vontade. Se o site não deixar abrir aqui, o aviso aparece no lugar." : "Foto da página (pode estar desatualizada). “Ao vivo” abre a página de verdade."}
         </span>
         <AbrirEmNovaAba url={url} className="inline-flex items-center gap-1 font-semibold text-[#111] underline underline-offset-2" />
       </p>
@@ -166,7 +164,7 @@ export default function PreviaDoSite({ url, minimo }: { url: string; minimo?: bo
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-[#F6F7F8] p-4">
-            <Quadro url={url} tela={tela} modo={modo} largura={Math.min(window.innerWidth - 32, TELAS[tela].w)} />
+            <Quadro url={url} tela={tela} modo={modo} largura={Math.min(window.innerWidth - 32, TELAS[tela].w)} onVerFoto={() => setModo("imagem")} />
           </div>
         </div>
       ) : null}

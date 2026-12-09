@@ -90,7 +90,10 @@ describe("Laboratório: Início novo e mapa", () => {
     fireEvent.change(document.querySelector("[data-colar-link]") as HTMLInputElement, { target: { value: "aceleriq.com" } });
     fireEvent.click(document.querySelector("[data-usar-link]") as HTMLElement);
     await waitFor(() => expect(document.querySelector("[data-link-escolhido]")!.textContent).toBe("https://aceleriq.com/"));
-    // A foto vem da rota do próprio painel (worker), que tenta as fontes públicas por dentro.
+    // INF-27: abre ao vivo por padrão (a borda diz se o site deixa; sem resposta, prazo + load).
+    expect(document.querySelector('[data-quadro-da-previa="vivo"] [data-pagina-ao-vivo]')).not.toBeNull();
+    // A foto continua a um toque e vem da rota do próprio painel (worker), que tenta as fontes públicas por dentro.
+    fireEvent.click(document.querySelector("[data-modo-imagem]") as HTMLElement);
     const quadro = document.querySelector('[data-quadro-da-previa="imagem"]') as HTMLElement;
     expect(quadro).not.toBeNull();
     expect(quadro.getAttribute("data-fonte-da-imagem")).toContain("/api/lab/captura?url=https%3A%2F%2Faceleriq.com%2F");

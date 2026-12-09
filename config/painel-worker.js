@@ -8,6 +8,7 @@
  * cache. Agora o pedaço que falta é 404 sem cache, e a próxima tentativa pega o arquivo certo.
  */
 import { capturaDePagina } from "./captura-de-pagina.js";
+import { quadroPermitido } from "./quadro-permitido.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -15,6 +16,11 @@ export default {
     if (new URL(request.url).pathname === "/api/lab/captura") {
       if (request.method !== "GET") return new Response("Método não permitido.", { status: 405 });
       return capturaDePagina(request, env, ctx);
+    }
+    // INF-27: o site deixa abrir no iframe? Lê só os cabeçalhos da página pública.
+    if (new URL(request.url).pathname === "/api/lab/quadro") {
+      if (request.method !== "GET") return new Response("Método não permitido.", { status: 405 });
+      return quadroPermitido(request, env, ctx);
     }
     const resposta = await env.ASSETS.fetch(request);
     if ((resposta.headers.get("content-type") || "").includes("text/html")) {

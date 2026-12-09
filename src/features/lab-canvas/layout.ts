@@ -22,9 +22,27 @@ export const MARGEM = 40;
 export const GRADE = 16;
 
 export function tamanhoDa(e: EtapaDoMapa) {
+  const forma = e.tipo === "nota" ? "nota" : ETAPAS[e.tipo].forma;
   const base = e.tipo === "nota" ? TAMANHO_DA_NOTA : TAMANHO[ETAPAS[e.tipo].forma];
   const f = FATOR_DO_TAMANHO[e.tamanho || "normal"];
-  return f === 1 ? base : { w: Math.round(base.w * f), h: Math.round(base.h * f) };
+  const padrao = f === 1 ? base : { w: Math.round(base.w * f), h: Math.round(base.h * f) };
+  // INF-27: medida da alça de tamanho manda (o círculo do canal continua redondo).
+  const w = typeof e.largura === "number" ? e.largura : padrao.w;
+  const h = typeof e.altura === "number" ? e.altura : padrao.h;
+  if (forma === "canal" && (typeof e.largura === "number" || typeof e.altura === "number")) { const l = Math.max(w, h); return { w: l, h: l }; }
+  return { w, h };
+}
+
+/** Menor tamanho de cada forma na alça (abaixo disso o nome não cabe). */
+export const MINIMO_DA_FORMA = { pagina: { w: 160, h: 140 }, canal: { w: 80, h: 80 }, bloco: { w: 160, h: 72 }, nota: { w: 144, h: 88 } } as const;
+
+/** Medida nova pela alça: encaixa na grade e respeita o mínimo da forma (e o máximo salvo). */
+export function medidaDaAlca(e: EtapaDoMapa, w: number, h: number) {
+  const forma = e.tipo === "nota" ? "nota" : ETAPAS[e.tipo].forma;
+  const min = MINIMO_DA_FORMA[forma];
+  const lim = (v: number, m: number) => Math.max(m, Math.min(1600, encaixar(v)));
+  if (forma === "canal") { const l = lim(Math.max(w, h), min.w); return { largura: l, altura: l }; }
+  return { largura: lim(w, min.w), altura: lim(h, min.h) };
 }
 
 export function centroDa(e: EtapaDoMapa) {

@@ -1,7 +1,7 @@
 # Prompt para o Hermes e o Paperclip — alçada automática
 
 Copie tudo abaixo da linha e envie aos agentes depois que a migration
-`20261208203628_alcada_automatica.sql` estiver aplicada.
+`20261208232631_alcada_automatica.sql` estiver aplicada.
 
 ---
 

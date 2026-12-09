@@ -13,8 +13,10 @@ import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono"
 import { lerContaDaAceleriq, lerCriativos, lerSitesDoDono, type AlvoDasFontes } from "../fontes";
 import { ProvedorDeMiniaturas } from "../miniaturas";
 import { ContextoAoVivo, chipsAoVivo, useAoVivo, type AoVivo } from "../ao-vivo";
+import { useFunilAoVivo } from "../funil-ao-vivo";
 import type { DonoDoMapa, EtapaDoMapa, MapaDoLab, NivelDoMapa, TipoDeEtapa, TomDaSeta } from "../tipos";
 import QuadroDoMapa from "./QuadroDoMapa";
+import { organizarNivel } from "../notas";
 import PainelDaEtapa from "./PainelDaEtapa";
 import PainelLateral from "./PainelLateral";
 import { useLinksDoCliente } from "@/lib/linksDoCliente";
@@ -189,6 +191,12 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   // Números ao vivo (leitura, a cada 60 s): Mesa Ads, vendas do gateway, Agenda e WhatsApp.
   const aoVivo = useAoVivo({ alvo, clienteId: clienteDaAgenda, ehAceleriq: !!mapa && mapa.dono.tipo === "aceleriq" }, !!mapa && mapa.dono.tipo !== "livre");
 
+  // INF-28: nós ao vivo (CRM, Rafael, n8n) só no primeiro nível dos mapas de funil. Leitura; o produto vem do grupo (lab_grupo_sementes).
+  const funilAoVivo = useFunilAoVivo(projetoId, !!mapa && mapa.tipo !== "projeto" && mapa.dono.tipo !== "livre");
+  const slugDoFunil = funilAoVivo.produto.estado === "ok" ? funilAoVivo.produto.dados : null;
+  const produtoDoFunil = slugDoFunil ? produtoDaAceleriq(slugDoFunil) : null;
+  const nomeDoProduto = produtoDoFunil ? produtoDoFunil.produto.nome.replace(/\s*\([^()]*\)\s*$/, "").trim() || produtoDoFunil.produto.nome : slugDoFunil || "";
+
   const abrir = (id: string) => {
     if (!nivel) return;
     const e = nivel.etapas.find((x) => x.id === id);
@@ -301,6 +309,13 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
             </span>
           ))}
         </nav>
+        <span className="inline-flex rounded-full border border-[#E4E7EA] p-0.5" role="group" aria-label="Tipo do mapa (em que aba aparece)" data-tipo-do-mapa={mapa.tipo === "projeto" ? "projeto" : "funil"}>
+          {(["funil", "projeto"] as const).map((t) => (
+            <button key={t} type="button" aria-pressed={(mapa.tipo === "projeto" ? "projeto" : "funil") === t} onClick={() => mudarMapa((m) => ({ ...m, tipo: t }))} className={`h-8 rounded-full px-3 text-[13px] font-medium ${(mapa.tipo === "projeto" ? "projeto" : "funil") === t ? "bg-[#111] text-white" : "text-[#5B6168] hover:bg-[#F1F3F5]"}`} data-trocar-tipo={t}>
+              {t === "funil" ? "Funil" : "Projeto"}
+            </button>
+          ))}
+        </span>
         <label className="flex items-center gap-2 rounded-full border border-[#E4E7EA] py-1 pl-3 pr-1 text-[12.5px] text-[#6B7178]" title="Dono do produto: com a Aceleriq, o canvas se preenche com objetivo, produto, preço e entregas">
           Dono
           <select value={valorDoDono} onChange={(e) => mudarDono(e.target.value)} className="max-w-[220px] rounded-full bg-[#F6F7F8] px-2 py-1.5 text-[13px] font-medium text-[#111] outline-none" aria-label="Dono do produto" data-dono="">
@@ -352,6 +367,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         <ProvedorDeMiniaturas value={miniaturas}>
         <QuadroDoMapa
           nivel={nivelVisto || nivel}
+          funil={mapa.tipo !== "projeto" && mapa.dono.tipo !== "livre" && caminho.length === 0 ? { dados: funilAoVivo, produtoNome: nomeDoProduto, slug: slugDoFunil } : undefined}
           selecionada={selecionada}
           onClicar={(id) => { setLateral(null); setSelecionada(id); }}
           onAbrirCanvas={abrir}
@@ -362,6 +378,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           onApagarSeta={(id) => mudarNivel((n) => ({ ...n, setas: n.setas.filter((s) => s.id !== id) }))}
           onMudarEtapas={(ids, patch) => mudarNivel((n) => ({ ...n, etapas: n.etapas.map((e) => (ids.includes(e.id) ? { ...e, ...patch } : e)) }))}
           onDuplicar={duplicar}
+          onOrganizar={() => mudarNivel(organizarNivel)}
           onAgrupar={(ids) => mudarNivel((n) => {
             const fora = (n.grupos || []).map((g) => ({ ...g, ids: g.ids.filter((i) => !ids.includes(i)) })).filter((g) => g.ids.length > 0);
             return { ...n, grupos: [...fora, { id: novoId("grupo"), titulo: "Grupo", ids: [...ids] }] };

@@ -13,6 +13,8 @@ export const ID_DO_NO_DO_MAPA = "mapa_do_funil";
 export const FORMATO = "lab-canvas-v1" as const;
 const MAX_ETAPAS_POR_NIVEL = 60;
 const MAX_PROFUNDIDADE = 4;
+const MEDIDA_MINIMA = 64;
+const MEDIDA_MAXIMA = 1600;
 
 export function canvasDoMapa(mapa: MapaDoLab): CanvasDoLab {
   return {
@@ -67,10 +69,19 @@ function etapaValida(b: unknown): EtapaDoMapa | null {
     cor: typeof o.cor === "string" && /^#[0-9a-fA-F]{6}$/.test(o.cor) ? o.cor : null,
     icone: texto(o.icone, 40) || null,
     tamanho: o.tamanho === "compacto" || o.tamanho === "grande" ? o.tamanho : undefined,
+    largura: medidaValida(o.largura),
+    altura: medidaValida(o.altura),
     texto: texto(o.texto, 4000),
     variante: o.variante === "texto" ? "texto" : o.variante === "nota" ? "nota" : undefined,
     copy: copyValida(o.copy),
   };
+}
+
+/** INF-27: largura/altura da alça de tamanho, entre 64 e 1600 px. */
+function medidaValida(v: unknown): number | undefined {
+  const n = Number(v);
+  if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return undefined;
+  return Math.max(MEDIDA_MINIMA, Math.min(MEDIDA_MAXIMA, Math.round(n)));
 }
 
 function copyValida(v: unknown): CopyDaEtapa | undefined {
@@ -143,6 +154,7 @@ export function mapaDoCanvas(canvas: CanvasDoLab | null | undefined): MapaDoLab 
   const of = (bruto.oferta && typeof bruto.oferta === "object" ? bruto.oferta : {}) as Record<string, unknown>;
   return {
     formato: FORMATO,
+    ...(bruto.tipo === "projeto" || bruto.tipo === "funil" ? { tipo: bruto.tipo as "projeto" | "funil" } : {}),
     modelo: texto(bruto.modelo, 60) || "livre",
     nome: texto(bruto.nome, 120) || raiz.titulo,
     dono,
@@ -175,3 +187,6 @@ export function trocarNivel(raiz: NivelDoMapa, caminho: string[], novo: NivelDoM
   if (!filho) return raiz;
   return { ...raiz, filhos: { ...raiz.filhos, [primeiro]: trocarNivel(filho, resto, novo) } };
 }
+
+/** Leva E: tipo do mapa (sem o campo = funil). */
+export const tipoDoMapa = (m: { tipo?: unknown } | null | undefined): "projeto" | "funil" => (m && m.tipo === "projeto" ? "projeto" : "funil");

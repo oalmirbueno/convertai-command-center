@@ -47,8 +47,8 @@ const temporaryRoots: string[] = [];
 const LEGACY = 96;
 const ATTESTATIONS = 2;
 const ALIASES = 12;
-const FORWARD = 443;
-const CLI_SPLIT = 438;
+const FORWARD = 444;
+const CLI_SPLIT = 439;
 const RUNNER_EXACT = 5;
 const UNALIASED = FORWARD - ALIASES;
 const LEDGER_ROWS = LEGACY + FORWARD;
@@ -87,7 +87,8 @@ const FORWARDS_AFTER_20261119233000 = [
   "20261208124643", // Carrossel com dispensa explícita de aprovação
   "20261208144407", // Admin acompanha as vendas do CRM de cada cliente
   "20261208193628", // Grupos do Laboratório e dos Funis (lab_grupos, INF-26)
-  "20261208203628", // Alçada automática (#117)
+  "20261208222631", // INF-28: produto no lead, vínculo fluxo↔produto e funil_metricas
+  "20261208232631", // Alçada automática (#117)
 ];
 
 function temporaryRoot() {
