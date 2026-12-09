@@ -4669,6 +4669,7 @@ const comercialRegistrarMensagemTool = ferramentaDoCrm(
     lead_id: UUID, direcao: z.enum(['entrada', 'saida']), texto: z.string().min(1).max(8000),
     canal: z.enum(CANAIS_DA_MENSAGEM).optional(), enviada_em: z.string().min(10).max(40).optional(),
     id_externo: z.string().max(200).optional(), operador: OPERADOR,
+    produto: z.string().max(60).optional(), produto_evidencia: z.string().max(400).optional(), produto_motivo_troca: z.string().max(300).optional(),
   }).strict(),
   { type: 'object', properties: {
     lead_id: { type: 'string', description: 'UUID do lead (opportunity_id).' },
@@ -4678,6 +4679,9 @@ const comercialRegistrarMensagemTool = ferramentaDoCrm(
     enviada_em: { type: 'string', description: 'Quando (ISO 8601). Padrao: agora.' },
     id_externo: { type: 'string', description: 'Id da mensagem no canal, para nao duplicar.' },
     operador: { type: 'string', description: 'Slug do agente que escreveu (saida). Padrao: mercurio.' },
+    produto: { type: 'string', description: 'Id do produto, nunca o apelido curto. So marca lead sem produto.' },
+    produto_evidencia: { type: 'string', description: 'O que o lead disse (8+ letras). Na entrada vale o texto.' },
+    produto_motivo_troca: { type: 'string', description: 'Para trocar produto ja marcado: o motivo (15+ letras).' },
   }, required: ['lead_id', 'direcao', 'texto'], additionalProperties: false },
   comercialRegistrarMensagem,
 );
