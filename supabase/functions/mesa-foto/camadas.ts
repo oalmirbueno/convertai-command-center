@@ -34,7 +34,8 @@ export function promptDasCamadas(pedido?: string): string {
   const extra = limpo(String(pedido ?? ""), 400);
   return [
     "Decompose the layers in this image.",
-    "Return the clean background first (fill in what was behind the objects), then each distinct object and each text block as a separate transparent PNG layer, same size and position as in the original.",
+    "Return the clean background first (fill in what was behind the objects), then each distinct object and each text block as a separate transparent PNG layer.",
+    "Every layer must have exactly the same canvas size and aspect ratio as the input image, with each element at exactly the same position and scale it has in the input, so that stacking the layers reproduces the input image. Do not crop, recenter, rescale or rearrange anything.",
     "Keep every pixel of the subjects exactly as in the original: do not redraw, restyle, retouch or add anything.",
     extra ? `Layer guidance from the user: ${extra}` : "",
   ].filter(Boolean).join(" ");
@@ -125,6 +126,8 @@ export function acoesDasCamadas(f: FerramentasDaMesa) {
       : await origemDoAcervo(ch, corpo);
 
     const entrada = await f.baixarReduzida(img.storage_bucket, img.storage_path, LADO_DA_ENTRADA, img.nome);
+    const medida = img.largura && img.altura ? { largura: img.largura, altura: img.altura } : dimensoesDoCabecalho(entrada.bytes);
+    const tamanhoDaOrigem = medida ? `${medida.largura}x${medida.altura}` : "1088x1360";
     const grupo = crypto.randomUUID();
     const saida = await chamarImagem({
       clientId,
@@ -132,7 +135,8 @@ export function acoesDasCamadas(f: FerramentasDaMesa) {
       prompt: promptDasCamadas(corpo.pedido as string | undefined),
       referencias: [entrada],
       qualidade: "alta",
-      tamanho: img.largura && img.altura ? `${img.largura}x${img.altura}` : "1024x1024",
+      // Proporção da origem SEMPRE (08/12: sem ela a lâmina 4:5 saía em 1:1 e o modelo recompunha tudo fora do lugar).
+      tamanho: tamanhoDaOrigem,
       resolucao: lerResolucaoDasCamadas(corpo.resolucao),
       mesmoModelo: true,
       referencia: { tipo: "camadas", id: grupo },

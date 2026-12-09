@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as PointerDoReact } from "react";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Loader2, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, Eye, EyeOff, Layers, Loader2, RotateCcw, Save, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -21,7 +21,8 @@ import { type AlvoDasCamadas, type CamadaDaImagem, salvarComposicaoDasCamadas } 
 type Transformacao = { x: number; y: number; s: number; visivel: boolean; excluida: boolean };
 type Alfa = { largura: number; altura: number; dados: Uint8ClampedArray } | null;
 type Caixa = [number, number, number, number];
-type CamadaNoEditor = CamadaDaImagem & Transformacao & { chave: string; img: HTMLImageElement | null; alfa: Alfa; caixa: Caixa };
+/** base: largura e altura da camada no quadro (fração) quando s = 1, encaixada na proporção dela sem esticar. */
+type CamadaNoEditor = CamadaDaImagem & Transformacao & { chave: string; img: HTMLImageElement | null; alfa: Alfa; caixa: Caixa; base: [number, number] };
 type Retrato = { chave: string; t: Transformacao }[];
 
 const LADO_DO_ALFA = 256;
@@ -47,13 +48,41 @@ export function caixaDoAlfa(alfa: Alfa): Caixa {
 }
 
 /** O ponto (frações do quadro) cai num pixel visível desta camada? */
-export function acertaCamada(c: Pick<CamadaNoEditor, "x" | "y" | "s" | "alfa" | "caixa">, px: number, py: number): boolean {
-  const u = (px - c.x) / c.s;
-  const v = (py - c.y) / c.s;
+export function acertaCamada(c: Pick<CamadaNoEditor, "x" | "y" | "s" | "alfa" | "caixa"> & { base?: [number, number] }, px: number, py: number): boolean {
+  const [bw, bh] = c.base ?? [1, 1];
+  const u = (px - c.x) / (c.s * bw);
+  const v = (py - c.y) / (c.s * bh);
   if (u < 0 || v < 0 || u >= 1 || v >= 1) return false;
   if (!c.alfa) return u >= c.caixa[0] && u <= c.caixa[2] && v >= c.caixa[1] && v <= c.caixa[3];
   const { largura: w, altura: h, dados } = c.alfa;
   return dados[(Math.floor(v * h) * w + Math.floor(u * w)) * 4 + 3] > LIMIAR_DO_ALFA;
+}
+
+/**
+ * Encaixa a camada no quadro sem esticar (08/12: camadas 1:1 sobre lâmina 4:5
+ * apareciam deformadas e fora do lugar). Mesma proporção: ocupa o quadro todo.
+ */
+export function encaixe(proporcaoDaCamada: number, proporcaoDoQuadro: number): { x: number; y: number; base: [number, number] } {
+  if (!(proporcaoDaCamada > 0) || !(proporcaoDoQuadro > 0) || Math.abs(proporcaoDaCamada / proporcaoDoQuadro - 1) < 0.02) return { x: 0, y: 0, base: [1, 1] };
+  if (proporcaoDaCamada > proporcaoDoQuadro) {
+    const h = proporcaoDoQuadro / proporcaoDaCamada;
+    return { x: 0, y: (1 - h) / 2, base: [1, h] };
+  }
+  const w = proporcaoDaCamada / proporcaoDoQuadro;
+  return { x: (1 - w) / 2, y: 0, base: [w, 1] };
+}
+
+/** Baixa um arquivo de outra origem (URL assinada): o atributo download sozinho só abre a aba. */
+export async function baixarArquivo(url: string, nome: string) {
+  const blob = url.startsWith("data:") ? await (await fetch(url)).blob() : await (await fetch(url, { mode: "cors" })).blob();
+  const local = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = local;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(local), 4000);
 }
 
 function carregar(url: string): Promise<HTMLImageElement> {
@@ -108,6 +137,8 @@ export function EditorDeCamadas({
   const [quadro, setQuadro] = useState({ largura: 480, altura: 600 });
   const [tamanhoFinal, setTamanhoFinal] = useState<{ largura: number; altura: number } | null>(null);
   const palco = useRef<HTMLDivElement | null>(null);
+  const inicial = useRef<Retrato>([]);
+  const [painelAberto, setPainelAberto] = useState(true);
   const arrasto = useRef<null | { modo: "mover" | "escala"; chave: string; px: number; py: number; t: Transformacao; centro: [number, number]; bc: [number, number] }>(null);
 
   // Abre as camadas (com CORS, para ler o alfa e exportar) e o tamanho da origem.
@@ -117,16 +148,23 @@ export function EditorDeCamadas({
     setCarregando(true);
     setSelecionada(null);
     setHistorico([]);
-    Promise.all(entrada.map(async (c, i) => {
-      const img = c.url ? await carregar(c.url).catch(() => null) : null;
-      const alfa = img && c.papel !== "fundo" ? lerAlfa(img) : null;
-      return { ...c, chave: c.imagemId || `c${i}`, x: 0, y: 0, s: 1, visivel: true, excluida: false, img, alfa, caixa: c.papel === "fundo" ? [0, 0, 1, 1] as Caixa : caixaDoAlfa(alfa) };
-    })).then(async (lista) => {
-      const origem = origemUrl ? await carregar(origemUrl).catch(() => null) : null;
-      const base = origem ?? lista.find((c) => c.img)?.img ?? null;
+    Promise.all([
+      origemUrl ? carregar(origemUrl).catch(() => null) : Promise.resolve(null),
+      Promise.all(entrada.map(async (c) => ({ c, img: c.url ? await carregar(c.url).catch(() => null) : null }))),
+    ]).then(([origem, abertas]) => {
       if (!vivo) return;
-      setCamadas(lista.sort((a, b) => a.ordem - b.ordem));
-      setTamanhoFinal(base ? { largura: base.naturalWidth, altura: base.naturalHeight } : null);
+      const ref = origem ?? abertas.find((a) => a.img)?.img ?? null;
+      const pQuadro = ref ? ref.naturalWidth / ref.naturalHeight : 0.8;
+      const lista: CamadaNoEditor[] = abertas.map(({ c, img }, i) => {
+        const alfa = img && c.papel !== "fundo" ? lerAlfa(img) : null;
+        const e = encaixe(img ? img.naturalWidth / img.naturalHeight : pQuadro, pQuadro);
+        return { ...c, chave: c.imagemId || `c${i}`, x: e.x, y: e.y, s: 1, base: e.base, visivel: true, excluida: false, img, alfa, caixa: c.papel === "fundo" ? [0, 0, 1, 1] as Caixa : caixaDoAlfa(alfa) };
+      });
+      // Fundo sempre embaixo; elementos na ordem em que vieram.
+      lista.sort((a, b) => (a.papel === "fundo" ? -1 : b.papel === "fundo" ? 1 : a.ordem - b.ordem));
+      inicial.current = lista.map((c) => ({ chave: c.chave, t: { x: c.x, y: c.y, s: 1, visivel: true, excluida: false } }));
+      setCamadas(lista);
+      setTamanhoFinal(ref ? { largura: ref.naturalWidth, altura: ref.naturalHeight } : null);
       setCarregando(false);
     });
     return () => {
@@ -138,7 +176,7 @@ export function EditorDeCamadas({
   useEffect(() => {
     const medir = () => {
       const p = tamanhoFinal ? tamanhoFinal.largura / tamanhoFinal.altura : 0.8;
-      const maxL = Math.max(240, window.innerWidth * (window.innerWidth < 768 ? 0.9 : 0.6));
+      const maxL = Math.max(240, window.innerWidth * (window.innerWidth < 768 ? 0.9 : painelAberto ? 0.62 : 0.85));
       const maxA = Math.max(240, window.innerHeight * 0.72);
       const largura = Math.floor(Math.min(maxL, maxA * p));
       setQuadro({ largura, altura: Math.round(largura / p) });
@@ -146,7 +184,7 @@ export function EditorDeCamadas({
     medir();
     window.addEventListener("resize", medir);
     return () => window.removeEventListener("resize", medir);
-  }, [tamanhoFinal]);
+  }, [tamanhoFinal, painelAberto]);
 
   const retrato = useCallback((): Retrato => camadas.map((c) => ({ chave: c.chave, t: { x: c.x, y: c.y, s: c.s, visivel: c.visivel, excluida: c.excluida } })), [camadas]);
   const guardar = useCallback(() => setHistorico((h) => h.concat([retrato()]).slice(-40)), [retrato]);
@@ -218,9 +256,10 @@ export function EditorDeCamadas({
   const aoApertar = (e: PointerDoReact<HTMLDivElement>) => {
     if (!palco.current) return;
     const [px, py] = pontoNoQuadro(e);
-    // De cima para baixo: o primeiro pixel visível ganha (o fundo só se nada mais estiver ali).
-    const candidatas = camadas.filter((c) => c.visivel && !c.excluida).reverse();
-    const achada = candidatas.find((c) => c.papel !== "fundo" && acertaCamada(c, px, py)) ?? candidatas.find((c) => c.papel === "fundo" && acertaCamada(c, px, py));
+    // De cima para baixo: o primeiro pixel visível ganha. O fundo não é pego pelo clique
+    // (arrastar o fundo sem querer desmontava a arte); ele se esconde ou sai pelo painel.
+    const candidatas = camadas.filter((c) => c.visivel && !c.excluida && c.papel !== "fundo").reverse();
+    const achada = candidatas.find((c) => acertaCamada(c, px, py));
     if (!achada) {
       setSelecionada(null);
       return;
@@ -235,7 +274,7 @@ export function EditorDeCamadas({
     e.stopPropagation();
     if (!palco.current) return;
     const [px, py] = pontoNoQuadro(e);
-    const bc: [number, number] = [(c.caixa[0] + c.caixa[2]) / 2, (c.caixa[1] + c.caixa[3]) / 2];
+    const bc: [number, number] = [((c.caixa[0] + c.caixa[2]) / 2) * c.base[0], ((c.caixa[1] + c.caixa[3]) / 2) * c.base[1]];
     guardar();
     palco.current.setPointerCapture(e.pointerId);
     arrasto.current = { modo: "escala", chave: c.chave, px, py, t: c, centro: [c.x + bc[0] * c.s, c.y + bc[1] * c.s], bc };
@@ -260,10 +299,10 @@ export function EditorDeCamadas({
     arrasto.current = null;
   };
 
-  const salvar = async () => {
+  /** Recompõe no tamanho da arte de origem; null se o navegador bloquear a leitura. */
+  const compor = (): string | null => {
     const W = tamanhoFinal?.largura ?? 1080;
     const H = tamanhoFinal?.altura ?? 1350;
-    let dataUrl = "";
     try {
       const c = document.createElement("canvas");
       c.width = W;
@@ -272,13 +311,35 @@ export function EditorDeCamadas({
       ctx.imageSmoothingQuality = "high";
       for (const k of camadas) {
         if (!k.visivel || k.excluida || !k.img) continue;
-        ctx.drawImage(k.img, k.x * W, k.y * H, k.s * W, k.s * H);
+        ctx.drawImage(k.img, k.x * W, k.y * H, k.s * k.base[0] * W, k.s * k.base[1] * H);
       }
-      dataUrl = c.toDataURL("image/png");
+      return c.toDataURL("image/png");
     } catch {
       toast.error("Não foi possível montar a imagem", { description: "O navegador bloqueou a leitura das camadas. Recarregue a página e tente de novo." });
-      return;
+      return null;
     }
+  };
+
+  const baixarEditada = () => {
+    const d = compor();
+    if (d) void baixarArquivo(d, ehLamina ? "lamina-editada.png" : "imagem-editada.png");
+  };
+
+  const baixarElemento = (c: CamadaNoEditor) => {
+    if (!c.url) return;
+    baixarArquivo(c.url, `${c.papel === "fundo" ? "fundo" : `elemento-${c.ordem}`}.png`).catch(() => toast.error("Não foi possível baixar este elemento."));
+  };
+
+  const baixarTodos = async () => {
+    for (const c of camadas.filter((x) => !x.excluida && x.url)) {
+      await baixarArquivo(c.url!, `${c.papel === "fundo" ? "fundo" : `elemento-${c.ordem}`}.png`).catch(() => {});
+      await new Promise((r) => window.setTimeout(r, 350));
+    }
+  };
+
+  const salvar = async () => {
+    const dataUrl = compor();
+    if (!dataUrl) return;
     setSalvando(true);
     try {
       const r = await salvarComposicaoDasCamadas(alvo, dataUrl);
@@ -296,32 +357,65 @@ export function EditorDeCamadas({
 
   const sel = camadas.find((c) => c.chave === selecionada) ?? null;
   const visiveis = camadas.filter((c) => c.visivel && !c.excluida);
+  const excluidas = camadas.filter((c) => c.excluida);
   const rotulo = (c: CamadaNoEditor) => (c.papel === "fundo" ? "Fundo" : `Elemento ${c.ordem}`);
+  const xadrez = { backgroundImage: "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%)", backgroundSize: "16px 16px" };
+  const recomecar = () => {
+    guardar();
+    const porChave = new Map(inicial.current.map((r) => [r.chave, r.t]));
+    setCamadas((cs) =>
+      inicial.current.map((r) => cs.find((c) => c.chave === r.chave)!).filter(Boolean).map((c) => ({ ...c, ...porChave.get(c.chave)! })),
+    );
+    setSelecionada(null);
+  };
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && !salvando && onFechar()}>
-      <DialogContent className="max-w-[96vw] w-auto p-4" data-editor-de-camadas="">
-        <DialogTitle className="text-[15px]">Editar camadas {ehLamina ? "da lâmina" : "da imagem"}</DialogTitle>
-        <div className="flex flex-col gap-4 md:flex-row">
-          <div className="flex flex-col gap-2">
+      <DialogContent
+        className="max-w-[98vw] gap-3 p-3 sm:p-4"
+        // Centralizada com left 50%, a janela "w-auto" encolhia para meia tela e espremia o painel.
+        style={{ width: Math.min(window.innerWidth * 0.98, quadro.largura + (painelAberto ? 300 : 84) + 40) }}
+        data-editor-de-camadas=""
+      >
+        {/* Barra de cima: o que fazer, em ordem (editar, baixar, usar). */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3 pr-8">
+          <DialogTitle className="mr-2 flex items-center gap-1.5 text-[15px]">
+            <Layers className="h-4 w-4" /> Editar camadas {ehLamina ? "da lâmina" : "da imagem"}
+          </DialogTitle>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button type="button" variant="ghost" size="sm" className="h-8" onClick={desfazer} disabled={!historico.length} title="Desfazer (Ctrl+Z)">
+              <Undo2 className="mr-1 h-3.5 w-3.5" /> Desfazer
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-8" onClick={recomecar} disabled={carregando} title="Voltar tudo como veio da separação">
+              <RotateCcw className="mr-1 h-3.5 w-3.5" /> Recomeçar
+            </Button>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <Button type="button" variant="outline" size="sm" className="h-8" onClick={baixarEditada} disabled={carregando || !visiveis.length} title="Baixa a composição como está agora (PNG)">
+              <Download className="mr-1 h-3.5 w-3.5" /> Baixar imagem editada
+            </Button>
+            <Button type="button" size="sm" className="h-8" onClick={() => void salvar()} disabled={salvando || carregando || !visiveis.length}>
+              {salvando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1 h-3.5 w-3.5" />}
+              {ehLamina ? "Usar como lâmina (nova versão)" : "Salvar no acervo"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 md:flex-row md:items-start">
+          {/* Quadro: a imagem montada como está, editável direto nela. */}
+          <div className="flex flex-col items-center gap-2">
             <div
               ref={palco}
-              className="relative touch-none select-none overflow-hidden rounded-md border border-border"
-              style={{
-                width: quadro.largura,
-                height: quadro.altura,
-                backgroundImage: "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%)",
-                backgroundSize: "16px 16px",
-                cursor: arrasto.current ? "grabbing" : "default",
-              }}
+              className="relative touch-none select-none overflow-hidden rounded-md border border-border shadow-sm"
+              style={{ width: quadro.largura, height: quadro.altura, ...xadrez }}
               onPointerDown={aoApertar}
               onPointerMove={aoMover}
               onPointerUp={aoSoltar}
               onPointerCancel={aoSoltar}
             >
               {carregando ? (
-                <div className="absolute inset-0 flex items-center justify-center text-[13px] text-muted-foreground">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Abrindo as camadas
+                <div className="absolute inset-0 flex items-center justify-center bg-background/70 text-[13px] text-muted-foreground">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Montando as camadas
                 </div>
               ) : null}
               {visiveis.map((c) =>
@@ -333,95 +427,109 @@ export function EditorDeCamadas({
                     draggable={false}
                     crossOrigin="anonymous"
                     className="pointer-events-none absolute max-w-none"
-                    style={{ left: c.x * quadro.largura, top: c.y * quadro.altura, width: c.s * quadro.largura, height: c.s * quadro.altura }}
+                    style={{ left: c.x * quadro.largura, top: c.y * quadro.altura, width: c.s * c.base[0] * quadro.largura, height: c.s * c.base[1] * quadro.altura }}
                   />
                 ) : null
               )}
               {sel && sel.visivel && !sel.excluida ? (
                 <div
-                  className="pointer-events-none absolute border-2 border-primary"
+                  className="pointer-events-none absolute rounded-sm border-2 border-primary"
                   style={{
-                    left: (sel.x + sel.caixa[0] * sel.s) * quadro.largura,
-                    top: (sel.y + sel.caixa[1] * sel.s) * quadro.altura,
-                    width: (sel.caixa[2] - sel.caixa[0]) * sel.s * quadro.largura,
-                    height: (sel.caixa[3] - sel.caixa[1]) * sel.s * quadro.altura,
+                    left: (sel.x + sel.caixa[0] * sel.base[0] * sel.s) * quadro.largura,
+                    top: (sel.y + sel.caixa[1] * sel.base[1] * sel.s) * quadro.altura,
+                    width: (sel.caixa[2] - sel.caixa[0]) * sel.base[0] * sel.s * quadro.largura,
+                    height: (sel.caixa[3] - sel.caixa[1]) * sel.base[1] * sel.s * quadro.altura,
                   }}
                 >
-                  <div
-                    role="slider"
-                    aria-label="Redimensionar o elemento"
-                    aria-valuenow={Math.round(sel.s * 100)}
-                    className="pointer-events-auto absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-sm border-2 border-primary bg-background"
-                    onPointerDown={(e) => aoApertarAlca(e, sel)}
-                  />
+                  <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-primary px-1.5 py-0.5 text-[11px] text-primary-foreground">
+                    {rotulo(sel)} · {Math.round(sel.s * 100)}%
+                  </span>
+                  {sel.papel !== "fundo" ? (
+                    <div
+                      role="slider"
+                      aria-label="Redimensionar o elemento"
+                      aria-valuenow={Math.round(sel.s * 100)}
+                      className="pointer-events-auto absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-sm border-2 border-primary bg-background"
+                      onPointerDown={(e) => aoApertarAlca(e, sel)}
+                    />
+                  ) : null}
                 </div>
               ) : null}
             </div>
-            <p className="max-w-[60ch] text-[12px] text-muted-foreground">
-              Clique num elemento para selecionar. Arraste para mover e puxe o canto para aumentar ou diminuir. As setas fazem o ajuste fino (Shift anda mais), Delete exclui e Ctrl+Z desfaz.
+            <p className="text-center text-[12px] text-muted-foreground" style={{ maxWidth: quadro.largura }}>
+              {sel
+                ? `${rotulo(sel)} selecionado: arraste para mover, puxe o canto para o tamanho, setas para ajuste fino, Delete para excluir.`
+                : "Clique num elemento da imagem para selecionar. Nada muda na original até você usar ou salvar."}
             </p>
           </div>
-          <div className="flex min-w-[220px] flex-col gap-2">
-            <div className="text-[12px] font-medium text-muted-foreground">Camadas (a de cima fica na frente)</div>
-            <ul className="flex max-h-[52vh] flex-col gap-1 overflow-auto">
-              {camadas.slice().reverse().map((c) => (
-                <li
-                  key={c.chave}
-                  className={`flex items-center gap-2 rounded-md border px-2 py-1 text-[12px] ${c.chave === selecionada ? "border-primary bg-primary/5" : "border-border"} ${c.excluida ? "opacity-50" : ""}`}
-                >
-                  <button type="button" className="flex flex-1 items-center gap-2 text-left" onClick={() => setSelecionada(c.chave)} disabled={c.excluida}>
-                    <span
-                      className="h-8 w-8 shrink-0 overflow-hidden rounded border border-border"
-                      style={{ backgroundImage: "repeating-conic-gradient(#e5e5e5 0% 25%, #ffffff 0% 50%)", backgroundSize: "8px 8px" }}
-                    >
-                      {c.url ? <img src={c.url} alt="" className="h-full w-full object-contain" /> : null}
-                    </span>
-                    <span className={c.excluida ? "line-through" : ""}>{rotulo(c)}</span>
-                  </button>
-                  {c.excluida ? (
-                    <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" onClick={() => { guardar(); mudar(c.chave, { excluida: false }); }}>
-                      Voltar
-                    </Button>
-                  ) : (
-                    <>
-                      <button type="button" aria-label={c.visivel ? "Esconder" : "Mostrar"} title={c.visivel ? "Esconder" : "Mostrar"} onClick={() => { guardar(); mudar(c.chave, { visivel: !c.visivel }); }}>
+
+          {/* Painel das camadas: recolhe para a imagem ficar maior. */}
+          {painelAberto ? (
+            <div className="flex w-full flex-col gap-2 md:w-[260px]">
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-medium">Camadas · {camadas.length - excluidas.length}</span>
+                <div className="flex items-center gap-1">
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-[12px]" onClick={() => void baixarTodos()} disabled={carregando} title="Baixa cada elemento em PNG transparente">
+                    <Download className="mr-1 h-3.5 w-3.5" /> Baixar elementos
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-1.5" onClick={() => setPainelAberto(false)} aria-label="Recolher o painel" title="Recolher">
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">A de cima fica na frente.</p>
+              <ul className="flex max-h-[56vh] flex-col gap-1 overflow-auto pr-1">
+                {camadas.slice().reverse().filter((c) => !c.excluida).map((c) => (
+                  <li
+                    key={c.chave}
+                    className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-[12px] ${c.chave === selecionada ? "border-primary bg-primary/5" : "border-border"} ${c.visivel ? "" : "opacity-60"}`}
+                  >
+                    <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setSelecionada(c.chave)}>
+                      <span className="h-10 w-10 shrink-0 overflow-hidden rounded border border-border" style={{ ...xadrez, backgroundSize: "8px 8px" }}>
+                        {c.url ? <img src={c.url} alt="" className="h-full w-full object-contain" /> : null}
+                      </span>
+                      <span className="truncate">{rotulo(c)}</span>
+                    </button>
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      <button type="button" className="hover:text-foreground" aria-label={c.visivel ? "Esconder" : "Mostrar"} title={c.visivel ? "Esconder" : "Mostrar"} onClick={() => { guardar(); mudar(c.chave, { visivel: !c.visivel }); }}>
                         {c.visivel ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                       </button>
-                      <button type="button" aria-label="Para a frente" title="Para a frente" onClick={() => mover(c.chave, 1)}>
+                      <button type="button" className="hover:text-foreground" aria-label="Para a frente" title="Para a frente" onClick={() => mover(c.chave, 1)}>
                         <ArrowUp className="h-3.5 w-3.5" />
                       </button>
-                      <button type="button" aria-label="Para trás" title="Para trás" onClick={() => mover(c.chave, -1)}>
+                      <button type="button" className="hover:text-foreground" aria-label="Para trás" title="Para trás" onClick={() => mover(c.chave, -1)}>
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
-                      <button type="button" aria-label="Excluir" title="Excluir" onClick={() => excluir(c.chave)}>
+                      <button type="button" className="hover:text-foreground" aria-label="Baixar este elemento" title="Baixar (PNG)" onClick={() => baixarElemento(c)}>
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                      <button type="button" className="hover:text-destructive" aria-label="Excluir" title="Excluir da imagem" onClick={() => excluir(c.chave)}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-auto flex flex-wrap gap-2 pt-2">
-              <Button type="button" variant="outline" size="sm" onClick={desfazer} disabled={!historico.length}>
-                <Undo2 className="mr-1 h-3.5 w-3.5" /> Desfazer
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  guardar();
-                  setCamadas((cs) => cs.slice().sort((a, b) => a.ordem - b.ordem).map((c) => ({ ...c, x: 0, y: 0, s: 1, visivel: true, excluida: false })));
-                }}
-              >
-                <RotateCcw className="mr-1 h-3.5 w-3.5" /> Recomeçar
-              </Button>
-              <Button type="button" size="sm" onClick={() => void salvar()} disabled={salvando || carregando || !visiveis.length}>
-                {salvando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1 h-3.5 w-3.5" />}
-                {ehLamina ? "Salvar como nova versão" : "Salvar no acervo"}
-              </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {excluidas.length ? (
+                <div className="rounded-md border border-dashed border-border p-2">
+                  <div className="mb-1 text-[11px] text-muted-foreground">Excluídos ({excluidas.length})</div>
+                  <div className="flex flex-wrap gap-1">
+                    {excluidas.map((c) => (
+                      <Button key={c.chave} type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" onClick={() => { guardar(); mudar(c.chave, { excluida: false }); }} title="Trazer de volta">
+                        <RotateCcw className="mr-1 h-3 w-3" /> {rotulo(c)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
-          </div>
+          ) : (
+            <Button type="button" variant="outline" size="sm" className="h-auto self-stretch px-1.5 py-3 md:flex-col" onClick={() => setPainelAberto(true)} aria-label="Abrir o painel das camadas" title="Camadas">
+              <ChevronLeft className="h-4 w-4" />
+              <Layers className="h-4 w-4" />
+              <span className="text-[11px]">{camadas.length - excluidas.length}</span>
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

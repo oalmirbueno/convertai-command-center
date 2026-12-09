@@ -64,3 +64,15 @@ describe("Editor de camadas: seleção pelo pixel visível", () => {
     expect(acertaCamada(movida, 0.75, 0.75)).toBe(true);
   });
 });
+
+describe("encaixe das camadas no quadro (09/12)", () => {
+  it("mesma proporção ocupa o quadro todo; 1:1 sobre 4:5 fica centrada sem esticar", async () => {
+    const { encaixe } = await import("@/components/ferramentas/EditorDeCamadas");
+    expect(encaixe(0.8, 0.8)).toEqual({ x: 0, y: 0, base: [1, 1] });
+    const e = encaixe(1, 0.8);
+    expect(e.x).toBe(0);
+    expect(e.base[0]).toBe(1);
+    expect(e.base[1]).toBeCloseTo(0.8);
+    expect(e.y).toBeCloseTo(0.1);
+  });
+});
