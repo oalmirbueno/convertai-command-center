@@ -6,10 +6,14 @@
  * e responde { permite: true | false | null, motivo, final }. O navegador não avisa quando o quadro é
  * recusado (o iframe fica em branco e o "load" dispara igual), por isso a tela pergunta aqui antes.
  * permite null = não deu para saber (a tela cai no prazo + evento load).
- * Cache de 1 h na borda por página e por origem do painel.
+ * Cache por página e por origem do painel. Resposta "sim" guarda 1 h; "não" guarda só 5 min (o dono do site muda o
+ * cabeçalho e precisa ver o resultado logo: em 08/12/2026 um "não" velho ficou 1 h depois do frame-ancestors ser
+ * corrigido); "não deu para saber" não guarda. A chave tem versão: subir CACHE_VERSAO descarta tudo que já foi guardado.
  */
 
-const TTL = 60 * 60;
+const TTL_SIM = 60 * 60;
+const TTL_NAO = 5 * 60;
+export const CACHE_VERSAO = "2";
 
 function urlPublica(bruta) {
   let u;
@@ -74,10 +78,9 @@ async function comPrazo(promessa, ms) {
 export async function quadroPermitido(request, env, ctx) {
   const u = new URL(request.url);
   const alvo = urlPublica(u.searchParams.get("url") || "");
-  const cabecalhosDaResposta = { "cache-control": `public, max-age=${TTL}`, "x-content-type-options": "nosniff" };
   if (!alvo) return Response.json({ erro: "url inválida" }, { status: 400, headers: { "cache-control": "no-store" } });
   const origemDoPainel = u.origin;
-  const chave = new Request(`${u.origin}/api/lab/quadro?url=${encodeURIComponent(alvo.toString())}`, { method: "GET" });
+  const chave = new Request(`${u.origin}/api/lab/quadro?url=${encodeURIComponent(alvo.toString())}&v=${CACHE_VERSAO}`, { method: "GET" });
   const cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) {
     const guardada = await cache.match(chave);
@@ -92,7 +95,8 @@ export async function quadroPermitido(request, env, ctx) {
   } catch {
     return Response.json({ permite: null, motivo: "sem_resposta" }, { headers: { "cache-control": "no-store" } });
   }
-  const resposta = Response.json(corpo, { headers: cabecalhosDaResposta });
+  const ttl = corpo.permite === true ? TTL_SIM : TTL_NAO;
+  const resposta = Response.json(corpo, { headers: { "cache-control": `public, max-age=${ttl}`, "x-content-type-options": "nosniff" } });
   if (cache && ctx) ctx.waitUntil(cache.put(chave, resposta.clone()));
   return resposta;
 }
