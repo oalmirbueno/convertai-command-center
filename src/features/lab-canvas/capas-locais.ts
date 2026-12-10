@@ -8,10 +8,19 @@ export interface Capa {
   origem: string;
 }
 
+function caminhoDaCapa(imagem: string): string | undefined {
+  try {
+    const url = new URL(imagem, "https://capa.invalid");
+    if (url.origin === "https://capa.invalid" && url.pathname.startsWith("/lab-capas-previa/") && !url.search && !url.hash) return url.pathname;
+  } catch {
+    return undefined;
+  }
+}
+
 function capaValida(valor: unknown): valor is Capa {
   if (!valor || typeof valor !== "object") return false;
   const c = valor as Record<string, unknown>;
-  return ["projeto", "etapa", "arquivo", "imagem", "origem"].every(k => typeof c[k] === "string");
+  return ["projeto", "etapa", "arquivo", "imagem", "origem"].every(k => typeof c[k] === "string") && !!caminhoDaCapa(c.imagem as string);
 }
 
 /** Índice opcional da prévia. Em produção o fallback HTML do SPA não é um índice. */
@@ -29,5 +38,6 @@ export async function lerCapasLocais(): Promise<Capa[]> {
 
 /** Só leitura: exige a identidade exata do arquivo, etapa e projeto abertos. */
 export function capaLocalDa(e: EtapaDoMapa, projetoId: string, capas: Capa[]): string | undefined {
-  return capas.find(c => c.projeto === projetoId && c.etapa === e.id && c.arquivo === e.escolhas?.arquivo && c.imagem.startsWith("/lab-capas-previa/"))?.imagem;
+  const capa = capas.find(c => capaValida(c) && c.projeto === projetoId && c.etapa === e.id && c.arquivo === e.escolhas?.arquivo);
+  return capa ? caminhoDaCapa(capa.imagem) : undefined;
 }

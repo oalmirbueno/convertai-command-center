@@ -31,7 +31,7 @@ describe("INF-34 rodada 9: prévias", () => {
     expect(midia.style.clipPath).toBe(""); expect(img.style.objectFit).toBe("contain");
     expect(midia.style.height).toBe("86px"); expect(midia.parentElement!.className).toContain("py-2");
   });
-  it("página tem largura toda e altura 16:10 independente do título e da altura salva", () => {
+  it("página mantém 16:10 como teto e encolhe a área com altura salva", () => {
     const r = render(cartao({ ...pagina, largura: 322 }));
     const area = r.container.querySelector<HTMLElement>("[data-area-da-pagina]")!;
     expect(area.className).toContain("w-full"); expect(area.className).not.toContain("flex-1");
@@ -43,6 +43,12 @@ describe("INF-34 rodada 9: prévias", () => {
     expect(r.container.querySelector("[data-sinais]")).toBeNull();
     r.rerender(cartao({ ...pagina, largura: 322, altura: 140, alturaDeExibicao: 500 }));
     expect(wrapper.style.height).toBe("140px"); expect(area.style.height).toBe("200px");
+    expect(area.style.flexShrink).toBe("1"); expect(area.style.minHeight).toBe("0");
+    expect(area.parentElement!.className).toBe("flex h-full flex-col");
+    const titulo = r.container.querySelector("[data-titulo-do-cartao]")!;
+    expect(titulo.textContent).toBe(pagina.titulo);
+    expect(titulo.className).not.toMatch(/clamp|truncate/);
+    expect(titulo.parentElement!.className).toContain("shrink-0");
     expect(r.container.querySelector("[data-medida-do-cartao]")!.parentElement!.className).toContain("overflow-hidden");
     expect(tamanhoDa({ ...pagina, alturaDeExibicao: 350 }).h).toBe(350);
     expect(tamanhoDa({ ...pagina, altura: 180, alturaDeExibicao: 350 }).h).toBe(180);
@@ -63,6 +69,26 @@ describe("INF-34 rodada 9: prévias", () => {
     expect(r.container.querySelector('[data-miniatura="sem-pagina"]')).not.toBeNull();
     expect(r.getByText("Sem página ligada")).not.toBeNull(); expect(r.getByText("Ligar página")).not.toBeNull();
     expect(r.container.querySelector("img")).toBeNull();
+  });
+  it("imagem própria sem link mantém foto e sinaliza a falta de página", () => {
+    const montar = (e: EtapaDoMapa) => <ProvedorDeMiniaturas value={dados}>{cartao(e)}</ProvedorDeMiniaturas>;
+    const r = render(montar({ ...pagina, altura: 140, imagem: "/foto.jpg" }));
+    expect(r.container.querySelector("img")!.getAttribute("src")).toBe("/foto.jpg");
+    expect(r.container.querySelector("[data-selo-sem-pagina]")!.textContent).toBe("Sem página ligada");
+    for (const link of [{ url: "https://site.test" }, { escolhas: { link_do_arquivo: "site.test/p" } }]) {
+      r.rerender(montar({ ...pagina, imagem: "/foto.jpg", ...link }));
+      expect(r.container.querySelector("img")!.getAttribute("src")).toBe("/foto.jpg");
+      expect(r.container.querySelector("[data-selo-sem-pagina]")).toBeNull();
+    }
+  });
+  it.each(["/lab-capas-previa/%2e%2e/x.jpg", "//host/lab-capas-previa/x.jpg", "/lab-capas-previa/x.jpg?q=1", "/lab-capas-previa/x.jpg#foto"])("rejeita capa insegura %s no índice e na consulta", async imagem => {
+    const invalida = { ...capa, imagem };
+    expect(capaLocalDa(criativo, "projeto", [invalida])).toBeUndefined();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ capas: [invalida] }), { headers: { "content-type": "application/json" } })));
+    expect(await lerCapasLocais()).toEqual([]);
+  });
+  it("retorna o pathname normalizado da capa válida", () => {
+    expect(capaLocalDa(criativo, "projeto", [{ ...capa, imagem: "/lab-capas-previa/sub/../c.jpg" }])).toBe(capa.imagem);
   });
   it("capa exige projeto, etapa e arquivo exatos e caminho da prévia", () => {
     expect(capaLocalDa(criativo, "projeto", [capa])).toBe(capa.imagem);

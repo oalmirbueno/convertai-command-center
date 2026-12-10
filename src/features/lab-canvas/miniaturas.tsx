@@ -29,12 +29,16 @@ export type Miniatura =
 const CANAIS_DE_CRIATIVO = new Set(["anuncio", "organico", "instagram", "facebook", "youtube", "linkedin", "tiktok", "google", "criativo"]);
 const WHATS = new Set(["whatsapp_recuperacao", "whatsapp_grupo"]);
 
+export function linkProprioDaPagina(e: EtapaDoMapa) {
+  return normalizarLink(e.url) || normalizarLink(e.escolhas?.link_do_arquivo);
+}
+
 export function miniaturaDa(e: EtapaDoMapa, dados: DadosDasMiniaturas): Miniatura {
   if (WHATS.has(e.tipo)) return { tipo: "whatsapp", destino: (e.escolhas && e.escolhas.whatsapp) || null, texto: (e.escolhas && e.escolhas.chat) || null };
   const ehPagina = ETAPAS[e.tipo].forma === "pagina" || !!ETAPAS[e.tipo].previa;
   if (ehPagina) {
     // O link vivo da base já chega em e.url, sem alterar o mapa salvo.
-    const proprio = normalizarLink(e.url) || normalizarLink(e.escolhas?.link_do_arquivo);
+    const proprio = linkProprioDaPagina(e);
     if (!proprio) return e.imagem ? { tipo: "criativo", imagem: e.imagem } : { tipo: "vazia", acao: "Sem página ligada" };
     return e.imagem ? { tipo: "criativo", imagem: e.imagem } : { tipo: "pagina", url: proprio, sugerida: false };
   }
