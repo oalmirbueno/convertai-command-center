@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw, X, Sun, Wallet, Clock3, ShieldAlert, Users, CircleCheck, Info, ChevronDown, ArrowRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Chip, Collapsible, StatCard, StatGrid } from "@/components/ds";
-import { BarraDeControles, CampoDeBusca, Carregando, EstadoDeErro, EstadoVazio, botao, campo, classesDoCartao, juntar, texto } from "@/components/sistema";
+import { BarraDeControles, CampoDeBusca, Carregando, EstadoDeErro, botao, campo, juntar, texto } from "@/components/sistema";
+import { CompanyAvatar, EmptyLane, columnUi, greeting } from "./BoardUi";
+import "./board.css";
 import { loadSnapshot } from "./data";
 import { COLUMNS, EMPTY_FILTERS, classify, filterCards, filterOptions, firstName, kpis, money, presales, safeLabel, timeline, type Filters } from "./model";
-import { dateLabel, elapsed, timestamp } from "./sla";
+import { dateLabel, elapsed, timestamp, SLA } from "./sla";
 import type { Card, Snapshot } from "./types";
 
 export default function PosVenda() {
@@ -23,28 +25,38 @@ export default function PosVenda() {
 const TONES = { neutro: "neutral", amarelo: "warning", vermelho: "danger" } as const;
 
 function SaleCard({ card, now, onOpen }: { card: Card; now: number; onOpen: () => void }) {
-  return <button type="button" onClick={onOpen} className={juntar(classesDoCartao(false, card.sla === "amarelo"), "cursor-pointer active:cursor-pointer", card.sla === "vermelho" && "border-destructive/50")} aria-label={`Abrir ${card.company}`}>
-    <span className="block break-words text-[14px] font-semibold">{card.company}</span>
-    <span className="mt-1 block text-[12px] text-muted-foreground">{card.firstName}</span>
-    <span className="mt-3 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">{card.products.map((p) => <Chip key={p}>{p}</Chip>)}<Chip>{card.plan}</Chip></span>
-    <span className="mt-2 block text-[14px] font-medium tabular-nums">{card.value === null ? "Valor não registrado" : money(card.value)}</span>
-    <span className="block text-[11px] text-muted-foreground">{card.valueType}</span>
-    <span className="mt-2 block text-[12px] text-muted-foreground">Pagamento: {dateLabel(card.paidAt)}</span>
-    <span className="mt-1 block break-words text-[12px] text-muted-foreground">{card.origin} · {card.owner}</span>
-    {card.column === 8 && <span className="mt-2 block text-[12px]">Origem: {COLUMNS.find((c) => c.id === card.originColumn)?.title || "sem etapa anterior registrada"}</span>}
-    <span className="mt-3 block text-[13px]">{card.nextAction}</span>
-    <span className="mt-2 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">
-      <Chip tone={TONES[card.sla]} title={`SLA ${card.sla}; referência: ${card.sinceSource}`}>{elapsed(card.since, now)} · {card.sla}</Chip>
-      {card.risks.map((risk) => <Chip key={risk} tone="danger">{risk}</Chip>)}
-      {card.tags.map((tag) => <Chip key={tag} tone="warning">{tag}</Chip>)}
+  const missingPayment = !Number.isFinite(timestamp(card.paidAt));
+  const missingOrigin = card.origin === "origem não registrada";
+  const noSla = SLA[card.originColumn ?? card.column].target === null;
+  const slaLabel = noSla ? "sem SLA nesta etapa" : card.column === 8 && card.originColumn
+    ? `SLA da etapa de origem: ${COLUMNS.find((column) => column.id === card.originColumn)?.title} · ${card.sla}`
+    : `SLA ${card.sla}`;
+  return <button type="button" onClick={onOpen} className={juntar("pv-sale block w-full min-w-0 rounded-2xl border border-border bg-card p-4 text-left text-card-foreground shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", card.sla === "vermelho" && "border-destructive/30")} aria-label={`Abrir ${card.company}`}>
+    <span className="flex min-w-0 items-center space-x-3">
+      <CompanyAvatar name={card.company} />
+      <span className="block min-w-0 flex-1"><span title={card.company} className="block truncate text-sm font-semibold">{card.company}</span><span className="mt-0.5 block text-xs text-muted-foreground">{card.firstName}</span></span>
     </span>
-    {card.onboarding.length > 0 && <span className="mt-2 block text-[12px] text-muted-foreground">Onboarding: {card.progress.done}/{card.progress.total} feitos{card.progress.skipped ? ` · ${card.progress.skipped} dispensados` : ""}</span>}
+    <span className="mt-4 flex flex-wrap items-baseline"><span className={juntar("mr-2 tracking-tight tabular-nums", card.value === null ? "text-xs text-muted-foreground" : "text-xl font-semibold")}>{card.value === null ? "Valor não registrado" : money(card.value)}</span><span className="text-[11px] text-muted-foreground">{card.valueType}</span></span>
+    <span className="mt-3 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">{card.products.map((p) => <Chip className={juntar("max-w-full whitespace-normal break-words", p === "produto não registrado" && "pv-missing-product")} key={p} title={p}>{p}</Chip>)}<Chip className="max-w-full whitespace-normal break-words" title={card.plan}>{card.plan}</Chip></span>
+    <span className="mt-2 block break-words text-xs text-muted-foreground">{missingPayment && missingOrigin
+      ? `Pagamento e origem não registrados · Dono: ${card.owner}`
+      : `Pagamento: ${dateLabel(card.paidAt)} · ${card.origin} · Dono: ${card.owner}`}</span>
+    {card.column === 8 && <span className="mt-2 block text-xs text-muted-foreground">Origem: {COLUMNS.find((c) => c.id === card.originColumn)?.title || "sem etapa anterior registrada"}</span>}
+    <span className="mt-4 flex items-start gap-2 rounded-xl bg-muted/40 px-3 py-2 text-xs text-muted-foreground"><ArrowRight aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" /><span>{card.nextAction}</span></span>
+    <span className="mt-3 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">
+      <Chip tone={TONES[card.sla]} title={`${slaLabel}; referência: ${card.sinceSource}`}><span aria-hidden="true" className={juntar("mr-1.5 inline-block h-1.5 w-1.5 rounded-full", card.sla === "neutro" ? "bg-muted-foreground" : "bg-current")} />{elapsed(card.since, now)}{card.sla !== "neutro" && ` · ${card.sla}`}</Chip>
+      {card.risks.map((risk) => <Chip key={risk} title={risk} tone="danger">{risk}</Chip>)}
+      {card.tags.map((tag) => <Chip key={tag} title={tag} tone="warning">{tag}</Chip>)}
+    </span>
+    {card.onboarding.length > 0 && <span className="mt-3 block border-t border-border/60 pt-3 text-xs text-muted-foreground">Onboarding: {card.progress.done}/{card.progress.total} feitos{card.progress.skipped ? ` · ${card.progress.skipped} dispensados` : ""}
+      <span aria-hidden="true" className="mt-2 block h-1 overflow-hidden rounded-full bg-muted"><span className="pv-progress block h-full rounded-full" style={{ width: `${card.progress.total ? card.progress.done / card.progress.total * 100 : 0}%` }} /></span>
+    </span>}
   </button>;
 }
 
 function Gaps({ snapshot }: { snapshot?: Snapshot }) {
   const count = (value: number | null | undefined) => value == null ? "indisponível" : value;
-  return <Collapsible title="Lacunas da Fase A" defaultOpen={false} summary="fontes e etapas ainda não rastreadas" divider>
+  return <Collapsible className="pv-summary" title="Lacunas da Fase A" defaultOpen={false} summary="fontes e etapas ainda não rastreadas" card icon={<Info className="h-4 w-4" />}>
     <ul className="space-y-2 text-[12px] text-muted-foreground">
       <li>Kiwify: {count(snapshot?.counts.events)} eventos e {count(snapshot?.counts.integrations)} integrações lidos. No levantamento de 09/12/2026, as vendas não chegavam ao painel; webhooks do CdV/Atrai apontavam para outro Supabase.</li>
       <li>Asaas ignora pagamentos sem cobrança comercial. Link SiteBolt c3ygiy08ojibcow9 inativo no levantamento de 09/12/2026.</li>
@@ -60,7 +72,7 @@ function Gaps({ snapshot }: { snapshot?: Snapshot }) {
 
 function Presales({ snapshot }: { snapshot: Snapshot }) {
   const data = presales(snapshot);
-  return <Collapsible title="Pré-venda" defaultOpen={false} summary={`${data.waiting.length} aguardando pagamento · ${data.negotiating.length} em negociação`} divider>
+  return <Collapsible className="pv-summary" title="Pré-venda" defaultOpen={false} summary={`${data.waiting.length} aguardando pagamento · ${data.negotiating.length} em negociação`} card icon={<Users className="h-4 w-4" />}>
     <div className="grid min-w-0 gap-4 md:grid-cols-2">
       <section className="min-w-0" aria-label="Aguardando pagamento">
         <h3 className={texto.tituloSecao}>P1 · Aguardando pagamento ({data.waiting.length})</h3>
@@ -84,9 +96,9 @@ function Detail({ card, snapshot, onClose }: { card: Card; snapshot: Snapshot; o
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [card.id]);
   const messages = snapshot.messages.filter((m) => card.leadIds.includes(m.lead_id)).sort((a, b) => timestamp(b.enviada_em) - timestamp(a.enviada_em)).slice(0, 10);
-  return <aside aria-label="Detalhe do pós-venda" className="order-first min-w-0 space-y-5 border-b border-border pb-4 xl:order-last xl:border-b-0 xl:border-l xl:pl-5">
+  return <aside aria-label="Detalhe do pós-venda" className="order-first min-w-0 space-y-4 self-start rounded-3xl border border-border bg-card p-4 shadow-sm xl:order-last">
     <div className="flex min-w-0 items-start justify-between">
-      <h2 ref={heading} tabIndex={-1} className={juntar(texto.tituloSecao, "min-w-0 break-words")}>{card.company}</h2>
+      <CompanyAvatar name={card.company} /><h2 ref={heading} tabIndex={-1} className={juntar(texto.tituloSecao, "mx-3 flex-1 min-w-0 break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>{card.company}</h2>
       <button type="button" className={botao.icone} onClick={onClose} aria-label="Fechar detalhe"><X className="h-4 w-4" /></button>
     </div>
     <p className={texto.auxiliar}>Contato completo a partir da Fase B (com registro de acesso)</p>
@@ -95,18 +107,18 @@ function Detail({ card, snapshot, onClose }: { card: Card; snapshot: Snapshot; o
       <button type="button" disabled className={botao.secundario}>Grupo criado · Fase B</button>
       <button type="button" disabled className={botao.secundario}>Assumi · Fase B</button>
     </div>
-    <Collapsible title="Linha do tempo">
+    <Collapsible card title="Linha do tempo">
       <ol className="divide-y divide-border/60 text-[13px]">{timeline(card, snapshot).map((event) => <li key={event.id} className="py-2 break-words">{event.label}<span className="block text-[12px] text-muted-foreground">{dateLabel(event.at)}</span></li>)}</ol>
       {!timeline(card, snapshot).length && <p className={texto.auxiliar}>Sem eventos registrados.</p>}
     </Collapsible>
-    <Collapsible title="Checklist de onboarding" count={card.onboarding.length}>
+    <Collapsible card title="Checklist de onboarding" count={card.onboarding.length}>
       <ul className="divide-y divide-border/60 text-[13px]">{card.onboarding.map((item) => <li key={item.id} className="py-2 break-words">
         {safeLabel(snapshot.templates.find((t) => t.id === item.template_item_id)?.label) || "Item sem descrição disponível"}
         <span className="ml-2"><Chip>{item.is_done ? "Feito" : item.is_skipped ? "Dispensado" : "Pendente"}</Chip></span>
       </li>)}</ul>
       {!card.onboarding.length && <p className={texto.auxiliar}>Sem checklist registrado.</p>}
     </Collapsible>
-    <Collapsible title="Mensagens recentes" count={messages.length}>
+    <Collapsible card title="Mensagens recentes" count={messages.length}>
       <ul className="divide-y divide-border/60 text-[13px]">{messages.map((message) => <li key={message.id} className="py-2">{message.direcao === "entrada" ? "Recebida" : "Enviada"} · {safeLabel(message.canal)}<span className="block text-[12px] text-muted-foreground">{dateLabel(message.enviada_em)}</span></li>)}</ul>
       {!messages.length && <p className={texto.auxiliar}>Sem mensagens registradas.</p>}
     </Collapsible>
@@ -117,52 +129,101 @@ export function PosVendaBoard({ snapshot, loading, error, refreshing = false, li
   snapshot?: Snapshot; loading: boolean; error: boolean; refreshing?: boolean; limitedScope?: boolean; onRetry: () => void; now: number;
 }) {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const boardId = useId();
+  const pendingFocus = useRef<number | null>(null);
+  const [expandedEmpty, setExpandedEmpty] = useState<number[]>([]);
+  useEffect(() => {
+    if (pendingFocus.current === null) return;
+    boardRef.current?.querySelector<HTMLButtonElement>(`[data-pos-venda-column="${pendingFocus.current}"] button[aria-expanded]`)?.focus();
+    pendingFocus.current = null;
+  }, [expandedEmpty]);
   const [selected, setSelected] = useState<string | null>(null);
   const cards = useMemo(() => snapshot ? classify(snapshot, now) : [], [snapshot, now]);
   const visible = filterCards(cards, filters);
+  const emptyColumns = !loading && snapshot ? COLUMNS.filter((column) => !visible.some((card) => card.column === column.id)) : [];
+  const allEmptyExpanded = emptyColumns.length > 0 && emptyColumns.every((column) => expandedEmpty.includes(column.id));
+  const toggleEmpty = (id: number) => {
+    pendingFocus.current = id;
+    setExpandedEmpty((previous) => previous.includes(id) ? previous.filter((value) => value !== id) : [...previous, id]);
+  };
   const options = filterOptions(cards);
   const totals = snapshot ? kpis(snapshot, cards, now) : null;
   const opened = cards.find((c) => c.id === selected);
   const updateFilter = <K extends keyof Filters,>(key: K, value: Filters[K]) => setFilters((previous) => ({ ...previous, [key]: value }));
   const filterCount = Object.values(filters).filter(Boolean).length;
-  return <div className="min-w-0 space-y-5" data-pos-venda="fase-a">
-    <div className="flex min-w-0 items-center justify-between">
-      <Chip>Só leitura · Fase A</Chip>
-      <button type="button" onClick={onRetry} disabled={refreshing} className={botao.discreto}><RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />{refreshing ? "Atualizando" : "Atualizar"}</button>
-    </div>
+  return <div ref={boardRef} className="pv-board min-w-0 space-y-5" data-pos-venda="fase-a">
+    <header className="rounded-3xl border border-success/15 bg-card p-5 shadow-sm sm:p-6 pv-welcome">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center space-x-4">
+          <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-success-soft text-success sm:flex"><Sun aria-hidden="true" className="h-7 w-7" /></span>
+          <div><p className="text-xs font-medium text-muted-foreground">PÓS-VENDA · {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "numeric", month: "long" }).format(now)}</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{greeting(now)}, Almir</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{totals ? `${cards.length} cards · ${totals.aboveSla} acima do SLA · ${cards.filter((card) => card.column === 8).length} em risco` : "Aguardando leitura dos indicadores."}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3"><Chip>Só leitura · Fase A</Chip>
+          <button type="button" onClick={onRetry} disabled={refreshing} className={botao.secundario}><RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />{refreshing ? "Atualizando" : "Atualizar"}</button>
+        </div>
+      </div>
+    </header>
     {limitedScope && <div role="note" className="rounded-md bg-warning-soft p-3 text-[13px] text-warning">Visão limitada pelas suas permissões. Totais podem estar incompletos; “Ativo” não confirma ausência de dívida. A conferência financeira completa exige acesso de admin.</div>}
-    <Gaps snapshot={snapshot} />
     {error && <EstadoDeErro titulo="Não foi possível atualizar o pós-venda." descricao={snapshot ? "Exibindo a última leitura completa." : "Tente novamente para carregar as colunas."} acao={<button type="button" onClick={onRetry} className={botao.secundario}>Tentar de novo</button>} />}
-    {totals && <StatGrid cols={5} label="Indicadores do pós-venda">
-      <StatCard label="Pagos em 30 dias" value={totals.paid30.count} hint={money(totals.paid30.value)} size="md" help="Registros pagos nas cobranças comerciais e no financeiro. As fontes ainda não são conciliadas." />
-      <StatCard label="Acima do SLA" value={totals.aboveSla} hint="amarelo ou vermelho" size="md" />
-      <StatCard label="Valor em risco" value={money(totals.atRisk)} hint="valor dos cards" size="md" />
-      <StatCard label="Pagamento → grupo" value="—" hint={totals.groupTime} size="md" />
-      <StatCard label="Pagos hoje" value={totals.paidToday.count} hint={money(totals.paidToday.value)} size="md" />
+    {totals && <StatGrid className="pv-kpis" cols={5} label="Indicadores do pós-venda">
+      <StatCard className="pv-kpi" icon={<Wallet className="h-5 w-5 text-success" />} label="Pagos em 30 dias" value={totals.paid30.count} hint={money(totals.paid30.value)} size="lg" help="Registros pagos nas cobranças comerciais e no financeiro. As fontes ainda não são conciliadas." />
+      <StatCard className="pv-kpi" icon={<Clock3 className="h-5 w-5 text-warning" />} label="Acima do SLA" value={totals.aboveSla} hint="amarelo ou vermelho" size="lg" />
+      <StatCard className="pv-kpi" icon={<ShieldAlert className="h-5 w-5 text-destructive" />} label="Valor em risco" value={money(totals.atRisk)} hint="valor dos cards" size="lg" />
+      <StatCard className="pv-kpi" icon={<Users className="h-5 w-5 text-muted-foreground" />} label="Pagamento → grupo" value="—" hint={totals.groupTime} size="lg" />
+      <StatCard className="pv-kpi" icon={<CircleCheck className="h-5 w-5 text-success" />} label="Pagos hoje" value={totals.paidToday.count} hint={money(totals.paidToday.value)} size="lg" />
     </StatGrid>}
     {loading && <Carregando forma="grade" linhas={5} rotulo="Carregando indicadores" />}
-    {snapshot && <Presales snapshot={snapshot} />}
-    <BarraDeControles rotulo="Filtros do pós-venda" inicio={<CampoDeBusca valor={filters.search} onMudar={(value) => updateFilter("search", value)} rotulo="Buscar empresa ou primeiro nome" placeholder="Empresa ou primeiro nome" />} filtrosAtivos={filterCount} aoLimparFiltros={() => setFilters(EMPTY_FILTERS)} filtros={<>
-      {([['product', 'Produto'], ['owner', 'Dono'], ['origin', 'Origem']] as const).map(([key, label]) => <label key={key} className="block min-w-0 text-[12px] text-muted-foreground">{label}<select className={juntar(campo, "mt-1 w-full")} value={filters[key]} onChange={(e) => updateFilter(key, e.target.value)}><option value="">Todos</option>{options[key].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>)}
-      <label className="flex items-center whitespace-nowrap text-[13px]"><input type="checkbox" checked={filters.late} onChange={(e) => updateFilter("late", e.target.checked)} className="mr-2" />Só atrasados</label>
-      <label className="flex items-center whitespace-nowrap text-[13px]"><input type="checkbox" checked={filters.withoutLead} onChange={(e) => updateFilter("withoutLead", e.target.checked)} className="mr-2" />Só sem lead</label>
+    <div className="grid min-w-0 gap-3 lg:grid-cols-2"><Gaps snapshot={snapshot} />{snapshot && <Presales snapshot={snapshot} />}</div>
+    <BarraDeControles className="pv-filters rounded-2xl border border-border bg-card p-4 shadow-sm" rotulo="Filtros do pós-venda" inicio={<CampoDeBusca valor={filters.search} onMudar={(value) => updateFilter("search", value)} rotulo="Buscar empresa ou primeiro nome" placeholder="Empresa ou primeiro nome" />} filtrosAtivos={filterCount} aoLimparFiltros={() => setFilters(EMPTY_FILTERS)} filtros={<>
+      {([['product', 'Produto'], ['owner', 'Dono'], ['origin', 'Origem']] as const).map(([key, label]) => <label key={key} className="block min-w-0 text-[12px] text-muted-foreground">{label}<select className={juntar(campo, "mt-1 w-full min-h-10")} value={filters[key]} onChange={(e) => updateFilter(key, e.target.value)}><option value="">Todos</option>{options[key].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>)}
+      <label className="flex min-h-10 cursor-pointer items-center whitespace-nowrap text-[13px]"><input type="checkbox" checked={filters.late} onChange={(e) => updateFilter("late", e.target.checked)} className="mr-2 h-4 w-4 accent-current focus-visible:ring-2 focus-visible:ring-ring" />Só atrasados</label>
+      <label className="flex min-h-10 cursor-pointer items-center whitespace-nowrap text-[13px]"><input type="checkbox" checked={filters.withoutLead} onChange={(e) => updateFilter("withoutLead", e.target.checked)} className="mr-2 h-4 w-4 accent-current focus-visible:ring-2 focus-visible:ring-ring" />Só sem lead</label>
     </>} />
+    {emptyColumns.length > 0 && <div className="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground">
+      <span>{emptyColumns.length} etapas sem cards</span>
+      <button type="button" className={botao.discreto} aria-expanded={allEmptyExpanded} onClick={() => setExpandedEmpty(allEmptyExpanded ? [] : emptyColumns.map((column) => column.id))}>{allEmptyExpanded ? "Recolher etapas vazias" : "Expandir etapas vazias"}</button>
+    </div>}
     <div className={juntar("grid min-w-0 gap-5", opened && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
-      <div className="min-w-0 space-y-4 md:flex md:space-y-0 md:overflow-x-auto md:pb-3 md:[&>*+*]:ml-3" aria-label="Colunas do pós-venda">
+      <div className="min-w-0 space-y-4 md:flex md:items-stretch md:space-y-0 md:overflow-x-auto md:overscroll-x-contain motion-safe:md:scroll-smooth md:pb-3 md:[&>*+*]:ml-3" aria-label="Colunas do pós-venda">
         {COLUMNS.map((column) => {
           const list = visible.filter((card) => card.column === column.id);
           const sum = list.reduce((total, card) => total + (card.value ?? 0), 0);
-          return <section key={column.id} aria-label={column.title} data-pos-venda-column={column.id} className="min-w-0 rounded-lg bg-muted p-3 md:w-[300px] md:shrink-0">
-            <h2 className="text-[13px] font-semibold">{column.id}. {column.title}</h2>
-            <div className="my-3 flex items-center justify-between text-[12px] tabular-nums"><Chip>{snapshot ? list.length : "—"}</Chip><span>{snapshot ? money(sum) : "—"}</span></div>
-            <div className="space-y-3 lg:max-h-[560px] lg:overflow-y-auto lg:overscroll-contain">
+          const empty = emptyColumns.some((item) => item.id === column.id);
+          const collapsed = empty && !expandedEmpty.includes(column.id);
+          const Icon = columnUi[column.id].icon;
+          const contentId = `${boardId}-column-${column.id}`;
+          return <section key={column.id} aria-label={column.title} data-pos-venda-column={column.id} data-collapsed={collapsed} className="pv-lane min-w-0 overflow-hidden rounded-3xl border border-border md:shrink-0">
+            {collapsed && <button type="button" className="pv-rail relative flex w-full items-center gap-3 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-expanded={false} aria-controls={contentId} aria-label={`Expandir ${column.title}: ${columnUi[column.id].description}`} title={`${column.title}: ${columnUi[column.id].description}`} onClick={() => toggleEmpty(column.id)}>
+              <span aria-hidden="true" className={juntar("pv-lane-accent", columnUi[column.id].tone)} />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold">{column.id}</span>
+              <span className="pv-rail-title min-w-0 flex-1 truncate text-sm font-semibold" title={column.title}>{column.title}</span>
+              <span className="rounded-full bg-foreground px-2 py-1 text-xs text-background">0</span>
+              {(column.id === 3 || column.id === 5) && <span className="whitespace-nowrap rounded-full bg-muted px-1.5 py-1 text-[10px] text-muted-foreground">Fase B</span>}
+              <Icon aria-hidden="true" className="hidden h-5 w-5 shrink-0 text-muted-foreground md:block" />
+              <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>}
+            <div id={contentId} hidden={collapsed} className="pv-lane-scroll">
+            <div className="sticky top-0 z-10 border-b border-border bg-muted px-4 pb-4 pt-5">
+              <span aria-hidden="true" className={juntar("pv-lane-accent", columnUi[column.id].tone)} />
+              <div className="flex items-start space-x-2.5"><span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold tabular-nums">{column.id}</span>
+                <h2 className="min-w-0 flex-1 text-sm font-semibold leading-5"><span className="sr-only">{column.id}. </span>{column.title}</h2>
+                <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-foreground px-2 text-xs font-semibold tabular-nums text-background">{snapshot ? list.length : "—"}</span>
+              </div>
+              {empty && !collapsed && <button type="button" className={juntar(botao.discreto, "mt-2 w-full text-xs")} aria-expanded={true} aria-controls={contentId} aria-label={`Recolher ${column.title}`} onClick={() => toggleEmpty(column.id)}>Recolher etapa <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 rotate-180" /></button>}
+              <p className="mt-2 pl-10 text-xs tabular-nums text-muted-foreground">{snapshot ? money(sum) : "—"}</p>
+            </div>
+            <div className="space-y-3 p-3">
               {loading ? <Carregando forma="lista" linhas={2} rotulo={`Carregando ${column.title}`} /> : !snapshot && error ? <EstadoDeErro titulo="Dados indisponíveis" acao={<button type="button" onClick={onRetry} className={botao.discreto}>Tentar de novo</button>} />
-                : column.id === 3 || column.id === 5 ? <EstadoVazio compacto titulo="Rastreada a partir da Fase B" />
-                : !list.length ? <EstadoVazio compacto titulo={filterCount ? "Nenhum card com estes filtros" : "Nenhum card nesta etapa"} />
+                : !list.length ? <EmptyLane column={column.id} filtered={filterCount > 0} />
                 : list.map((card) => <SaleCard key={card.id} card={card} now={now} onOpen={() => setSelected(card.id)} />)}
             </div>
-            {column.id === 4 && <p className="mt-3 text-[12px] text-muted-foreground">{snapshot ? snapshot.handoffs.filter((h) => h.tipo !== "fechou").length : "—"} repasses de outro tipo</p>}
-            {list.some((card) => card.value === null) && <p className="mt-2 text-[12px] text-muted-foreground">{list.filter((card) => card.value === null).length} sem valor registrado</p>}
+            {column.id === 4 && <p className="px-4 pb-4 text-xs text-muted-foreground">{snapshot ? snapshot.handoffs.filter((h) => h.tipo !== "fechou").length : "—"} repasses de outro tipo</p>}
+            {list.some((card) => card.value === null) && <p className="px-4 pb-4 text-xs text-muted-foreground">{list.filter((card) => card.value === null).length} sem valor registrado</p>}
+            </div>
           </section>;
         })}
       </div>

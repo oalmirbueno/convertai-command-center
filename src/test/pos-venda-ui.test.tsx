@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { PosVendaBoard } from "@/features/pos-venda/PosVenda";
-import { charge, item, lead, message, NOW, profile, snapshot } from "./pos-venda-fixtures";
+import { ago, charge, item, lead, message, NOW, profile, snapshot } from "./pos-venda-fixtures";
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "tester" } }) }));
 const fixture = snapshot({ leads: [lead()], charges: [charge()], profiles: [profile()], onboarding: [item()], messages: [message({ enviada_em: "2026-12-09T14:00:00Z" })] });
@@ -11,11 +11,62 @@ const mount = (props: Partial<Parameters<typeof PosVendaBoard>[0]> = {}) => rend
 describe("aba pós-venda", () => {
   it("desenha oito colunas, vazios de Fase B e só primeiro nome", () => {
     const { container } = mount();
+    expect(container.querySelector("[data-pos-venda].pv-board")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-pos-venda-column]")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "Expandir etapas vazias" }));
     expect(screen.getAllByText("Rastreada a partir da Fase B")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Abrir Empresa fictícia" })).toHaveTextContent("Lia");
     expect(container.textContent).not.toContain("Lia Exemplo");
     expect(container.textContent).not.toContain("Bia Exemplo");
+  });
+  it("compacta somente vazios e alterna etapas individualmente e em conjunto", () => {
+    const { container } = mount();
+    const columns = Array.from(container.querySelectorAll("[data-pos-venda-column]"));
+    expect(columns.map((column) => column.getAttribute("data-pos-venda-column"))).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
+    const empty = columns.filter((column) => column.getAttribute("data-collapsed") === "true");
+    expect(empty.length).toBeGreaterThan(0);
+    const rail = within(empty[0] as HTMLElement).getByRole("button");
+    expect(rail).toHaveAttribute("aria-expanded", "false");
+    expect(rail.getAttribute("aria-label")).toMatch(/^Expandir .+: .+/);
+    const content = document.getElementById(rail.getAttribute("aria-controls")!);
+    expect(content).toHaveAttribute("hidden");
+    expect(content).not.toBeVisible();
+    expect(within(empty[0] as HTMLElement).queryByRole("heading")).not.toBeInTheDocument();
+    rail.focus();
+    fireEvent.click(rail);
+    expect(empty[0]).toHaveAttribute("data-collapsed", "false");
+    expect(content).not.toHaveAttribute("hidden");
+    expect(content).toBeVisible();
+    expect(within(empty[0] as HTMLElement).getByRole("heading", { level: 2 })).toBeVisible();
+    expect(within(empty[0] as HTMLElement).getByRole("button", { name: /^Recolher/ })).toHaveAttribute("aria-expanded", "true");
+    expect(within(empty[0] as HTMLElement).getByRole("button", { name: /^Recolher/ })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir etapas vazias" }));
+    expect(container.querySelectorAll('[data-collapsed="true"]')).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Recolher etapas vazias" }));
+    expect(container.querySelectorAll('[data-collapsed="true"]')).toHaveLength(empty.length);
+    expect(screen.getByRole("button", { name: "Abrir Empresa fictícia" }).closest("[data-pos-venda-column]")).toHaveAttribute("data-collapsed", "false");
+  });
+  it("identifica SLA vermelho herdado ao mover por atraso para risco", () => {
+    mount({ snapshot: snapshot({ leads: [lead()], charges: [charge({ paga_em: ago(61) })] }) });
+    const card = screen.getByRole("button", { name: "Abrir Empresa fictícia" });
+    expect(card.closest("[data-pos-venda-column]")).toHaveAttribute("data-pos-venda-column", "8");
+    expect(within(card).getByText("atraso")).toBeVisible();
+    expect(within(card).getByTitle(/^SLA da etapa de origem: Pago, aguardando cadastro · vermelho; referência:/)).toHaveTextContent("vermelho");
+    expect(within(card).queryByTitle(/sem SLA/)).not.toBeInTheDocument();
+  });
+  it("mantém sem SLA para cliente ativo com risco financeiro e SLA neutro", () => {
+    mount({ snapshot: snapshot({ profiles: [profile({ overdue_since: "2026-12-01" })] }) });
+    const card = screen.getByRole("button", { name: "Abrir Loja fictícia" });
+    expect(card.closest("[data-pos-venda-column]")).toHaveAttribute("data-pos-venda-column", "8");
+    expect(within(card).getByTitle(/^sem SLA nesta etapa;/)).toBeVisible();
+    expect(card).not.toHaveTextContent("vermelho");
+  });
+  it("não compacta as etapas durante carregamento ou erro sem snapshot", () => {
+    const { container, rerender } = mount({ loading: true });
+    expect(container.querySelectorAll('[data-collapsed="true"]')).toHaveLength(0);
+    rerender(<MemoryRouter><PosVendaBoard loading={false} error now={NOW} onRetry={vi.fn()} /></MemoryRouter>);
+    expect(container.querySelectorAll('[data-collapsed="true"]')).toHaveLength(0);
+    expect(screen.getAllByText("Dados indisponíveis")).toHaveLength(8);
   });
   it("abre detalhe com metadados e botões desativados; fecha sem escrita", () => {
     mount();
@@ -34,6 +85,7 @@ describe("aba pós-venda", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar empresa ou primeiro nome" }), { target: { value: "inexistente" } });
     expect(screen.queryByRole("button", { name: "Abrir Empresa fictícia" })).not.toBeInTheDocument();
     expect(screen.getByText("Pagos em 30 dias")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir etapas vazias" }));
     expect(screen.getAllByText("Nenhum card com estes filtros")).toHaveLength(6);
   });
   it("erro não é interpretado como zero e permite repetir a leitura", () => {
