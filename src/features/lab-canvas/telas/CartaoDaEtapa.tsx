@@ -204,7 +204,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
         ) : null}
         <div className="absolute left-1/2 top-full mt-2.5 w-[200px] -translate-x-1/2 text-center">
           <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
-          {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#4A5057]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#6B7178]">{e.legenda}</p> : null}
+          {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#4A5057]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#4A5057]">{e.legenda}</p> : null}
           <div className="mt-0.5 flex justify-center"><SinalVivo e={e} /></div>
         </div>
       </div>

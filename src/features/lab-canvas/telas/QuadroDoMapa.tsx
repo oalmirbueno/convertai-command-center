@@ -547,7 +547,7 @@ export default function QuadroDoMapa(p: Props) {
               data-x={Math.round(pos.cx)}
               data-y={Math.round(pos.cy)}
             >
-              <CartaoDaEtapa e={e} selecionada={destaque} temFilho={temFilho} semPreco={precoJaNaSeta(e0, nivel)} />
+              <CartaoDaEtapa e={e} selecionada={destaque} temFilho={temFilho} semPreco={precoJaNaSeta(e0, { ...nivel, setas: setasExibidas })} />
               {renomeando === e.id ? (
                 <CampoDeNome
                   valor={nota ? e.texto || e.titulo : e.titulo}
