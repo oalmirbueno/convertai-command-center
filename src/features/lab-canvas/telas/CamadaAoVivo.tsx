@@ -153,10 +153,10 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
             <marker key={s} id={`trilha-${s}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={SISTEMAS[s].cor} fillOpacity={0.75} /></marker>
           ))}
         </defs>
-        {camada.vinculos.map((v) => <path key={v.id} d={v.d} fill="none" stroke="#98A2AD" strokeOpacity={0.5} strokeWidth={1.25} strokeDasharray="2 5" strokeLinecap="round" data-vinculo={v.id} />)}
+        {camada.vinculos.map((v) => <path key={v.id} d={v.d} fill="none" stroke="#AEB7C1" strokeOpacity={0.85} strokeWidth={1.5} strokeDasharray="3 4" strokeLinecap="round" data-vinculo={v.id} />)}
         {camada.ligacoes.filter((l) => !(l.de.startsWith("etapa:") && l.para.startsWith("etapa:"))).map((l) => {
           const s = SISTEMAS[l.sistema];
-          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
+          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
         })}
       </svg>
       {camada.nos.map((no) => {

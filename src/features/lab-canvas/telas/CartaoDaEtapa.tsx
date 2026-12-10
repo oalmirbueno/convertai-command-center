@@ -56,7 +56,7 @@ function PaginaNoCartao({ url, sugerida }: { url: string; sugerida: boolean }) {
     <div ref={ref} className="relative h-full w-full bg-[#292D33]" data-miniatura="pagina" data-sem-roda={navegando ? "" : undefined} onPointerLeave={() => setNavegando(false)}>
       {medida.w > 0 && medida.h > 0 ? <PaginaAoVivo url={url} largura={medida.w} altura={medida.h} ativo={perto} interativo={navegando} compacto escuro /> : null}
       {/* INF-34: a página real costuma ser clara; parada, ela ganha um véu grafite para não virar um bloco branco no canvas escuro. "Navegar" tira o véu. */}
-      {!navegando ? <div className="pointer-events-none absolute inset-0 z-[1] bg-[#171A1D]/60" data-veu-da-miniatura="" aria-hidden="true" /> : null}
+      {!navegando ? <div className="pointer-events-none absolute inset-0 z-[1] bg-[#171A1D]/45" data-veu-da-miniatura="" aria-hidden="true" /> : null}
       {!navegando ? (
         <button
           type="button"

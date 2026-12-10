@@ -188,6 +188,9 @@ type PontoDaRota = { x: number; y: number };
 type CaixaDaRota = { x: number; y: number; w: number; h: number };
 // 20 = distância mínima de 12px + raio de 8px dos cantos suavizados.
 const FOLGA_DA_ROTA = 20;
+/** Margem de colisão: a grade esticada deixa só ~32 px entre colunas; com 20 px de margem nenhum vão sobra. */
+const MARGEM_DA_COLISAO = 8;
+const MARGEM_DOS_VAOS = 12;
 
 /** Interseção ortogonal com o interior do retângulo inflado. */
 export function segmentoColide(a: PontoDaRota, b: PontoDaRota, caixa: CaixaDaRota, margem = 8) {
@@ -207,7 +210,7 @@ function vaos(intervalos: [number, number][]) {
   }
   return unidos.slice(1).flatMap(([a], i) => {
     const b = unidos[i][1];
-    return a - b >= FOLGA_DA_ROTA * 2 ? [(a + b) / 2, b + FOLGA_DA_ROTA, a - FOLGA_DA_ROTA] : [];
+    return a - b >= MARGEM_DOS_VAOS * 2 ? [(a + b) / 2, b + MARGEM_DOS_VAOS, a - MARGEM_DOS_VAOS] : [];
   });
 }
 
@@ -231,7 +234,7 @@ export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly 
   const fim = { x: bordaB - sinal * 6, y: b.cy };
   const saida = troncos.saida ?? bordaA + sinal * FOLGA_DA_ROTA;
   const entrada = troncos.entrada ?? bordaB - sinal * FOLGA_DA_ROTA;
-  const livre = (p: PontoDaRota[]) => p.slice(1).every((q, i) => caixas.every(c => !segmentoColide(p[i], q, c, FOLGA_DA_ROTA)) && [a, b].every(c => !segmentoColide(p[i], q, c, 0)));
+  const livre = (p: PontoDaRota[]) => p.slice(1).every((q, i) => caixas.every(c => !segmentoColide(p[i], q, c, MARGEM_DA_COLISAO)) && [a, b].every(c => !segmentoColide(p[i], q, c, 0)));
   const melhor = (candidatos: PontoDaRota[][]) => candidatos.filter(livre).sort((a, b) => comprimentoDaRota(a) - comprimentoDaRota(b))[0];
   const z = (x: number): PontoDaRota[] => [inicio, { x, y: a.cy }, { x, y: b.cy }, fim];
   const compativel = (x: number) => (troncos.saida === undefined || x === troncos.saida) && (troncos.entrada === undefined || x === troncos.entrada);
@@ -254,13 +257,25 @@ export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly 
     pontos = melhor(candidatosU([Math.min(...todas.map(c => c.y)) - 64, Math.max(...todas.map(c => c.y + c.h)) + 64]));
     corredor = !!pontos;
   }
-  // Caixas sobrepostas podem fechar a saída: não desenhar uma linha que atravesse outro card.
-  const bloqueada = !pontos;
+  // INF-34: nenhuma ligação some da tela. Se nem o corredor externo serve, contorna por baixo (ou por cima)
+  // de todas as caixas, saindo pela borda de baixo/cima da origem e entrando pela borda de baixo/cima do destino.
+  let externa = false;
+  if (!pontos) {
+    const folgaExt = FOLGA_DA_ROTA * 2;
+    const baixo = Math.max(...todas.map(c => c.y + c.h)) + folgaExt;
+    const cima = Math.min(...todas.map(c => c.y)) - folgaExt;
+    const candidatos = ([[baixo, 1], [cima, -1]] as const).map(([ye, lado]) => [
+      { x: a.cx, y: lado > 0 ? a.y + a.h + 6 : a.y - 6 }, { x: a.cx, y: ye }, { x: b.cx, y: ye }, { x: b.cx, y: lado > 0 ? b.y + b.h + 6 : b.y - 6 },
+    ]);
+    pontos = candidatos.filter(livre).sort((p, q) => comprimentoDaRota(p) - comprimentoDaRota(q))[0] ?? candidatos[0];
+    externa = true;
+  }
+  const bloqueada = false;
   const mundo = (p: PontoDaRota) => vertical ? { x: p.y, y: p.x } : p;
   const pts = (pontos ?? []).map(mundo);
   const ultimo = pontos?.[pontos.length - 2];
   const rotulo = mundo(ultimo ? { x: (ultimo.x + fim.x) / 2, y: fim.y } : fim);
-  return { d: pts.length ? caminhoArredondado(pts) : "", mx: rotulo.x, my: rotulo.y, pontos: pts, corredor, bloqueada, vertical };
+  return { d: pts.length ? caminhoArredondado(pts) : "", mx: rotulo.x, my: rotulo.y, pontos: pts, corredor, bloqueada, vertical, externa };
 }
 
 /** Planeja o leque e a convergência usando apenas as conexões apresentadas. */
@@ -273,7 +288,7 @@ export function rotasDasSetas(etapas: readonly EtapaDoMapa[], setas: readonly Se
   for (const lado of ["saida", "entrada"] as const) {
     const grupos = new Map<string, typeof pares>();
     for (const p of pares) {
-      if (p.rota.vertical || p.rota.bloqueada) continue;
+      if (p.rota.vertical || p.rota.bloqueada || p.rota.externa) continue;
       const chave = `${lado === "saida" ? p.a.id : p.b.id}:${Math.sign(centroDa(p.b).cx - centroDa(p.a).cx)}`;
       grupos.set(chave, [...(grupos.get(chave) ?? []), p]);
     }
