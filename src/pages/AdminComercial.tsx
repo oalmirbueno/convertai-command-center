@@ -59,6 +59,7 @@ import ConversaDoLead from "@/components/comercial/ConversaDoLead";
 import AgenteDoLead from "@/components/comercial/AgenteDoLead";
 import CampanhasDaMeta from "@/components/comercial/CampanhasDaMeta";
 // 25/10/2026: a Máquina de leads (frente da busca de empresas), aberta só na aba dela.
+const PosVenda = lazy(() => import("@/features/pos-venda/PosVenda"));
 const MaquinaDeLeads = lazy(() => import("@/components/comercial/MaquinaDeLeads"));
 import {
   AreaDeTrabalho,
@@ -150,7 +151,7 @@ import {
  * para cima, só a lista rola (a página não).
  */
 
-type Aba = "visao" | "caixa" | "crm" | "leads" | "agenda" | "metas" | "campanhas" | "marketing";
+type Aba = "pos-venda" | "visao" | "caixa" | "crm" | "leads" | "agenda" | "metas" | "campanhas" | "marketing";
 
 /**
  * O que cada aba e, dita na propria tela (no "?" ao lado do título).
@@ -160,6 +161,7 @@ type Aba = "visao" | "caixa" | "crm" | "leads" | "agenda" | "metas" | "campanhas
  * que o departamento faz.
  */
 const TITULO_DA_ABA: Record<Aba, string> = {
+  "pos-venda": "Pagamento, cadastro e atendimento. Fase A: leitura das fontes existentes, sem automação.",
   visao: "O departamento num relance: funil, semana, metas e campanhas. Cada linha abre a sua área.",
   caixa: "Quem o Mercúrio levou adiante: só os que avançaram ou fecharam, com o resumo, os dados e o telefone para você continuar.",
   leads: "A máquina de leads: busca empresas do nicho na cidade, levanta o contato com prova e põe no CRM o que você escolher.",
@@ -179,6 +181,7 @@ const AREAS: Array<{ valor: Aba; rotulo: string; icone: ReactNode }> = [
   { valor: "visao", rotulo: "Visão geral", icone: <LayoutDashboard className="h-4 w-4" /> },
   { valor: "caixa", rotulo: "Caixa do comercial", icone: <Inbox className="h-4 w-4" /> },
   { valor: "crm", rotulo: "CRM", icone: <KanbanSquare className="h-4 w-4" /> },
+  { valor: "pos-venda", rotulo: "Pós-venda", icone: <ListChecks className="h-4 w-4" /> },
   { valor: "leads", rotulo: "Máquina de leads", icone: <Radar className="h-4 w-4" /> },
   { valor: "agenda", rotulo: "Agenda", icone: <CalendarClock className="h-4 w-4" /> },
   { valor: "metas", rotulo: "Metas", icone: <Target className="h-4 w-4" /> },
@@ -232,7 +235,7 @@ const rotulosDeValorNaConta = () => {
 };
 
 /** As áreas que existem no CRM da empresa: a Caixa e o Marketing são só da casa. */
-const AREAS_FORA_DA_CONTA: Aba[] = ["visao", "caixa", "marketing"];
+const AREAS_FORA_DA_CONTA: Aba[] = ["pos-venda", "visao", "caixa", "marketing"];
 
 /** O nome de cada área no CRM da empresa (o menu lateral do produto leva a cada uma). */
 const NOME_DA_AREA_NA_CONTA: Partial<Record<Aba, string>> = { crm: "Funil", leads: "Máquina de leads", agenda: "Agenda", metas: "Metas", campanhas: "Campanhas" };
@@ -259,7 +262,7 @@ function useLarguraMinima(px: number): boolean {
 /** Lista vazia estável (um `[]` novo a cada render refaria as contas do funil). */
 const SEM_EVENTOS: EventoDoLead[] = [];
 
-const ABAS_VALIDAS: Aba[] = ["visao", "caixa", "crm", "leads", "agenda", "metas", "campanhas", "marketing"];
+const ABAS_VALIDAS: Aba[] = ["pos-venda", "visao", "caixa", "crm", "leads", "agenda", "metas", "campanhas", "marketing"];
 
 /**
  * Botão do cabeçalho: só o ícone, sem borda, com o nome no aria-label e no
@@ -292,7 +295,21 @@ function BotaoDoCabecalho({
   );
 }
 
+/** A aba de leitura não monta os hooks legados que buscam contatos completos. */
 export default function AdminComercial() {
+  const { aba } = useParams<{ aba?: string }>();
+  const navigate = useNavigate();
+  if (aba === "pos-venda" && !naConta()) {
+    return <div className="min-w-0 space-y-6">
+      <CabecalhoDePagina titulo="Comercial" ajuda={TITULO_DA_ABA["pos-venda"]} />
+      <Etapas rotulo="Áreas do Comercial" itens={AREAS} valor="pos-venda" onEscolher={(value) => navigate(`/comercial/${value}`)} />
+      <Suspense fallback={<Carregando forma="grade" linhas={8} />}><PosVenda /></Suspense>
+    </div>;
+  }
+  return <AdminComercialLegado />;
+}
+
+function AdminComercialLegado() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   /**
