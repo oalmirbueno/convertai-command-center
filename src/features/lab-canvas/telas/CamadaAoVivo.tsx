@@ -193,12 +193,12 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
 }
 
 /** Faixa fixa no alto da tela: legenda das setas por sistema e a hora da última leitura. */
-export function LegendaDaTrilha({ dados, comFluxos }: { dados: FunilAoVivo; comFluxos: boolean }) {
+export function LegendaDaTrilha({ dados, comFluxos, comAnuncio }: { dados: FunilAoVivo; comFluxos: boolean; comAnuncio: boolean }) {
   const itens: Sistema[] = ["anuncio", "landing", "rafael", "crm", "fechamento"];
   return (
     <div className="pointer-events-auto absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-xl border border-[#E4E7EA] bg-white px-3.5 py-2 shadow-[0_8px_30px_-14px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-legenda-da-trilha="">
       <span className="text-[12px] font-semibold text-[#111]">Trilha ao vivo</span>
-      {itens.map((s) => (
+      {itens.filter((s) => s !== "anuncio" || comAnuncio).map((s) => (
         <span key={s} className="flex items-center gap-1.5 text-[12px] text-[#2B2F33]" data-legenda={s}>
           <svg width="30" height="10" aria-hidden="true"><line x1="1" y1="5" x2="23" y2="5" stroke={SISTEMAS[s].cor} strokeWidth={SISTEMAS[s].largura} strokeDasharray={SISTEMAS[s].traco} strokeLinecap="round" /><path d="M22,1.5 L29,5 L22,8.5 z" fill={SISTEMAS[s].cor} /></svg>
           {SISTEMAS[s].rotulo}

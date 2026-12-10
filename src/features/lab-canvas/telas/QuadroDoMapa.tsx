@@ -401,6 +401,16 @@ export default function QuadroDoMapa(p: Props) {
   const idsDosFluxos = funil && funil.dados.fluxos && funil.dados.fluxos.estado === "ok" ? funil.dados.fluxos.dados.map((f) => f.fluxoId) : [];
   const caixaDoFunil = useMemo(() => caixaDoNivel(nivel), [nivel]);
   const camada = camadaOn ? montarCamada({ etapas: nivel.etapas.map(deslocada), caixa: caixaDoFunil, fluxos: idsDosFluxos, aviso: !produtoOk }) : null;
+  if (camada) {
+    // A seta visível do mapa já representa este par, em qualquer sentido.
+    const paresDoMapa = new Set(setasExibidas.flatMap((s) => [
+      JSON.stringify([`etapa:${s.de}`, `etapa:${s.para}`]),
+      JSON.stringify([`etapa:${s.para}`, `etapa:${s.de}`]),
+    ]));
+    camada.ligacoes = camada.ligacoes.filter((l) =>
+      l.sistema !== "anuncio" || !paresDoMapa.has(JSON.stringify([l.de, l.para])),
+    );
+  }
   camadaCaixa.current = camada ? camada.caixa : null;
   const alturaDaCamada = camada && camada.caixa ? Math.round(camada.caixa.h) : 0;
   useEffect(() => { if (jaAjustou.current && !mexeu.current) ajustar(); }, [camadaOn, alturaDaCamada, ajustar]);
@@ -666,7 +676,7 @@ export default function QuadroDoMapa(p: Props) {
         );
       })() : null}
 
-      {camada && funil && camada.ligacoes.length > 0 ? <LegendaDaTrilha dados={funil.dados} comFluxos={idsDosFluxos.length > 0} /> : null}
+      {camada && funil && camada.ligacoes.length > 0 ? <LegendaDaTrilha dados={funil.dados} comFluxos={idsDosFluxos.length > 0} comAnuncio={camada.ligacoes.some((l) => l.sistema === "anuncio")} /> : null}
       {leadsAberto && funil && funil.slug ? <JanelaDeLeads slug={funil.slug} produto={funil.produtoNome} papel={leadsAberto} onFechar={() => setLeadsAberto(null)} /> : null}
 
       {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}

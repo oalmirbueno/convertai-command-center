@@ -3,16 +3,17 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import QuadroDoMapa from "@/features/lab-canvas/telas/QuadroDoMapa";
 import { mapaDoCanvas } from "@/features/lab-canvas/persistencia";
-import { caixaDoNivel, posicaoDa } from "@/features/lab-canvas/layout";
+import { caixaDoNivel, posicaoDa, setasVisiveis } from "@/features/lab-canvas/layout";
 import { ALTURA_CRM, LARGURA_CRM, classificarEtapas, montarCamada, papelDaEtapa, type NoDaCamada } from "@/features/lab-canvas/funil-camada";
 import {
   ETAPAS_DO_PAPEL, VIVO_FUNIL, conversaoDoPapel, haQuanto, inicioDoDiaSP, juntarFluxos, leadsDoPapel, normalizarLeads, normalizarMetricas, pct, reais, resumoDoRafael, useFunilAoVivo,
   type FunilAoVivo, type FluxoDoFunil, type MetricasDoFunil,
 } from "@/features/lab-canvas/funil-ao-vivo";
-import type { EtapaDoMapa, MapaDoLab } from "@/features/lab-canvas/tipos";
+import type { EtapaDoMapa, MapaDoLab, NivelDoMapa } from "@/features/lab-canvas/tipos";
 import gmnMetricas from "./fixtures/funil-metricas-gmn-inf28.json";
 import appsMetricas from "./fixtures/funil-metricas-aplicativos-inf28.json";
 import gmnProjeto from "./fixtures/funil-gmn-inf28.json";
+import topologiaReal from "./fixtures/lab-cinza-topologia-real.json";
 import appsFixture from "./fixtures/funil-apps-inf27.json";
 
 /**
@@ -318,13 +319,58 @@ describe("5. nós na tela com os números reais do GMN", () => {
   it("legenda das setas por sistema, hora da leitura e as setas coloridas no SVG", () => {
     render(<Quadro mapa={gmnMapa} funil={dados} />);
     const leg = document.querySelector("[data-legenda-da-trilha]")!;
-    for (const s of ["anuncio", "landing", "rafael", "crm", "fechamento", "n8n"]) expect(leg.querySelector(`[data-legenda="${s}"]`)).not.toBeNull();
+    for (const s of ["landing", "rafael", "crm", "fechamento", "n8n"]) expect(leg.querySelector(`[data-legenda="${s}"]`)).not.toBeNull();
     expect(leg.textContent).toMatch(/Lido às \d{2}:\d{2}:\d{2} · a cada 60 s/);
     const cores = new Set(Array.from(document.querySelectorAll("[data-trilha]")).map((p) => `${p.getAttribute("data-trilha")}:${p.getAttribute("stroke")}`));
     expect(cores).toContain("landing:#111111");
     expect(cores).toContain("crm:#007A00");
     expect(cores).toContain("fechamento:#00A500");
-    expect(cores).toContain("anuncio:#6B7178");
+    expect(cores).not.toContain("anuncio:#6B7178");
+    expect(leg.querySelector('[data-legenda="anuncio"]')).toBeNull();
+  });
+
+  it.each([false, true])("GMN real: elimina trilhas duplicadas, inclusive seta inversa=%s, sem mudar mapa ou outros sistemas", (inverter) => {
+    const raiz = structuredClone(topologiaReal[0]) as NivelDoMapa;
+    if (inverter) raiz.setas = raiz.setas.map((s) => s.de.startsWith("anuncio_") ? { ...s, de: s.para, para: s.de } : s);
+    const mapa = { ...gmnMapa, raiz };
+    const antes = structuredClone(mapa);
+    const camada = montarCamada({ etapas: raiz.etapas, caixa: caixaDoNivel(raiz), fluxos: FLUXOS.map((f) => f.fluxoId), aviso: false });
+    const { container } = render(<Quadro mapa={mapa} funil={dados} />);
+    expect(container.querySelector('[data-camada-ao-vivo]')).not.toBeNull();
+    for (const id of ["anuncio_1", "anuncio_2", "anuncio_3"]) {
+      expect(container.querySelector(`[data-trilha="anuncio"][data-de="etapa:${id}"][data-para="etapa:landing_1"]`)).toBeNull();
+      expect(container.querySelector(`[data-seta="${id}__landing_1"]`)).not.toBeNull();
+    }
+    expect(container.querySelectorAll('[data-seta]')).toHaveLength(setasVisiveis(raiz.setas).length);
+    expect(container.querySelector('[data-legenda="anuncio"]')).toBeNull();
+    expect(container.querySelector('#trilha-anuncio')).toBeNull();
+    for (const sistema of ["landing", "rafael", "crm", "fechamento", "n8n"]) {
+      expect(container.querySelectorAll(`[data-trilha="${sistema}"]`)).toHaveLength(camada.ligacoes.filter((l) => l.sistema === sistema).length);
+    }
+    for (const l of camada.ligacoes.filter((l) => l.sistema !== "anuncio")) {
+      expect(container.querySelector(`[data-trilha="${l.sistema}"][data-de="${l.de}"][data-para="${l.para}"]`)?.getAttribute("d")).toBe(l.d);
+    }
+    for (const v of camada.vinculos) expect(container.querySelector(`[data-vinculo="${v.id}"]`)?.getAttribute("d")).toBe(v.d);
+    expect(mapa).toEqual(antes);
+    expect(camada.ligacoes.filter((l) => l.sistema === "anuncio")).toHaveLength(3);
+  });
+
+  it("mantém a trilha e legenda de anúncio quando o par não tem seta visível", () => {
+    const raiz = structuredClone(topologiaReal[0]) as NivelDoMapa;
+    raiz.setas = raiz.setas.filter((s) => ![s.de, s.para].includes("anuncio_1"));
+    const { container } = render(<Quadro mapa={{ ...gmnMapa, raiz }} funil={dados} />);
+    expect(container.querySelectorAll('[data-trilha="anuncio"]')).toHaveLength(1);
+    expect(container.querySelector('[data-trilha="anuncio"][data-de="etapa:anuncio_1"][data-para="etapa:landing_1"]')).not.toBeNull();
+    expect(container.querySelector('[data-legenda="anuncio"]')).not.toBeNull();
+    expect(container.querySelector('#trilha-anuncio')).not.toBeNull();
+  });
+
+  it("sem landing mantém os três anúncios → Rafael", () => {
+    const raiz = structuredClone(topologiaReal[0]) as NivelDoMapa;
+    raiz.etapas = raiz.etapas.filter((e) => e.id !== "landing_1");
+    const { container } = render(<Quadro mapa={{ ...gmnMapa, raiz }} funil={dados} />);
+    expect(container.querySelectorAll('[data-trilha="anuncio"][data-para="rafael"]')).toHaveLength(3);
+    expect(container.querySelector('[data-legenda="anuncio"]')).not.toBeNull();
   });
 
   it("o botão 'Ao vivo' liga e desliga a camada inteira (e nada vai para o mapa salvo)", () => {
