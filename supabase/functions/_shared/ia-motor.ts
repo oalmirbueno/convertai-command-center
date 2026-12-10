@@ -287,6 +287,8 @@ export type SaidaImagem = {
    * O custo do provedor já cobre todas.
    */
   extras?: Array<{ bytes: Uint8Array; mime: string }>;
+  /** Texto que o modelo escreveu junto das imagens (ex.: nomes das camadas). */
+  texto?: string;
 };
 
 export type EntradaEstimativa = {
@@ -1395,6 +1397,8 @@ type RespostaProvedorImagem = {
   referenciasEnviadas?: number;
   avisos?: string[];
   extras?: Array<{ bytes: Uint8Array; mime: string }>;
+  /** Texto que o modelo escreveu junto das imagens (chat do OpenRouter). */
+  texto?: string;
 };
 
 /** A arte sai direto no formato do feed; 2:3 fica de reserva. */
@@ -1630,9 +1634,11 @@ async function imagemOpenRouter(m: ModeloIa, chave: string, e: EntradaImagem): P
     body: JSON.stringify(corpo),
   }, TIMEOUT_IMAGEM_MS);
   const data = await res.json() as {
-    choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }> } }>;
+    choices?: Array<{ message?: { content?: unknown; images?: Array<{ image_url?: { url?: string } }> } }>;
     usage?: UsoOpenRouter;
   };
+  const conteudo = data.choices?.[0]?.message?.content;
+  const textoDoModelo = typeof conteudo === "string" ? conteudo : Array.isArray(conteudo) ? conteudo.map((p) => (p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join(" ") : "";
   const todas = (data.choices?.[0]?.message?.images ?? [])
     .map((i) => (i.image_url?.url ?? "").match(/^data:([^;]+);base64,(.+)$/))
     .filter((a): a is RegExpMatchArray => !!a);
@@ -1641,6 +1647,7 @@ async function imagemOpenRouter(m: ModeloIa, chave: string, e: EntradaImagem): P
   const u = data.usage ?? {};
   return {
     ...(todas.length > 1 ? { extras: todas.slice(1).map((a) => ({ bytes: deBase64(a[2]), mime: a[1] })) } : {}),
+    ...(textoDoModelo.trim() ? { texto: textoDoModelo.slice(0, 4000) } : {}),
     bytes: deBase64(achado[2]),
     mime: achado[1],
     tamanho: e.tamanho || TAMANHO_2X3,
@@ -1728,6 +1735,7 @@ export async function chamarImagem(e: EntradaImagem): Promise<SaidaImagem> {
   if (r.referenciasEnviadas !== undefined) saida.referenciasEnviadas = r.referenciasEnviadas;
   if (r.avisos?.length) saida.avisos = r.avisos;
   if (r.extras?.length) saida.extras = r.extras;
+  if (r.texto) saida.texto = r.texto;
   return saida;
 }
 

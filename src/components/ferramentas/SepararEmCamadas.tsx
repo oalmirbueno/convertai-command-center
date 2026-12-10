@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { textoDoErro, usd } from "@/lib/mesa/api";
 import { type AlvoDasCamadas, type CamadaDaImagem, camadasExistentes, ESTIMATIVA_DAS_CAMADAS_USD, separarEmCamadas } from "./ferramentasApi";
-import { baixarArquivo, EditorDeCamadas } from "./EditorDeCamadas";
+import { baixarArquivo, EditorDeCamadas, nomeDoArquivo, rotuloDaCamada } from "./EditorDeCamadas";
 
 /**
  * "Separar em camadas" (08/12/2026, Nano Banana 3): na Mesa Foto (foto do
@@ -37,7 +37,7 @@ export function SepararEmCamadas({
   const [aberto, setAberto] = useState(false);
   const baixarTodas = async () => {
     for (const c of camadas.filter((x) => x.url)) {
-      await baixarArquivo(c.url!, `${c.papel === "fundo" ? "fundo" : `elemento-${c.ordem}`}.png`).catch(() => {});
+      await baixarArquivo(c.url!, nomeDoArquivo(c)).catch(() => {});
       await new Promise((r) => window.setTimeout(r, 350));
     }
   };
@@ -147,7 +147,7 @@ export function SepararEmCamadas({
                 key={c.imagemId || c.ordem}
                 type="button"
                 onClick={() => setEditando(true)}
-                title={`${c.papel === "fundo" ? "Fundo" : `Elemento ${c.ordem}`}: abrir no editor`}
+                title={`${rotuloDaCamada(c)}: abrir no editor`}
                 className="h-14 w-14 shrink-0 overflow-hidden rounded border border-border hover:border-primary"
                 style={{ backgroundImage: "repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%)", backgroundSize: "8px 8px" }}
               >

@@ -37,8 +37,19 @@ export function promptDasCamadas(pedido?: string): string {
     "Return the clean background first (fill in what was behind the objects), then each distinct object and each text block as a separate transparent PNG layer.",
     "Every layer must have exactly the same canvas size and aspect ratio as the input image, with each element at exactly the same position and scale it has in the input, so that stacking the layers reproduces the input image. Do not crop, recenter, rescale or rearrange anything.",
     "Keep every pixel of the subjects exactly as in the original: do not redraw, restyle, retouch or add anything.",
+    "Order the element layers from back to front. Also write one line of text in this exact format, one short Brazilian Portuguese name per layer in the same order as the images: LAYERS: Fundo | <name> | <name> (for example: LAYERS: Fundo | Título | Xícara | Croissant).",
     extra ? `Layer guidance from the user: ${extra}` : "",
   ].filter(Boolean).join(" ");
+}
+
+/**
+ * Nomes que o Nano Banana 3 deu às camadas ("LAYERS: Fundo | Título | Xícara").
+ * Sem a linha, volta vazio e a tela chama de "Elemento N".
+ */
+export function nomesDasCamadas(texto?: string | null): string[] {
+  const m = /LAYERS\s*:\s*([^\r\n]+)/i.exec(String(texto ?? ""));
+  if (!m) return [];
+  return m[1].split("|").map((n) => n.replace(/[*_`"()<>[\]]/g, "").trim().slice(0, 40)).map((n) => (n ? n.charAt(0).toUpperCase() + n.slice(1) : ""));
 }
 
 /**
@@ -149,6 +160,7 @@ export function acoesDasCamadas(f: FerramentasDaMesa) {
     });
 
     const todas = [{ bytes: saida.png, mime: saida.mime }, ...(saida.extras ?? [])].slice(0, MAX_CAMADAS);
+    const nomes = nomesDasCamadas(saida.texto);
     const herdadas = (img.tags ?? []).filter((t) => !/^(upscale|sem_fundo|preparo:|fundo:|motor:|camada|camadas)/.test(t));
     const gravadas: Array<{ ordem: number; papel: "fundo" | "camada"; imagem: ImagemDoAcervoLida & { url: string | null }; url: string | null }> = [];
     for (let i = 0; i < todas.length; i++) {
@@ -163,7 +175,7 @@ export function acoesDasCamadas(f: FerramentasDaMesa) {
         origem: "mesa_foto",
         storage_bucket: "mesa",
         storage_path: caminho,
-        nome: limpo(`${img.nome} (${papel === "fundo" ? "fundo" : `camada ${i}`})`, 160),
+        nome: limpo(`${img.nome} (${papel === "fundo" ? "fundo" : nomes[i] && !/^fundo$/i.test(nomes[i]) ? nomes[i] : `camada ${i}`})`, 160),
         pasta: PASTA,
         categoria: img.categoria,
         tags: Array.from(new Set([...herdadas, ...tagsDaOrigem, "mesa_foto", "camadas", `camadas:${grupo}`, `camada:${i}`, ...(alfa ? ["sem_fundo"] : []), "motor:google/gemini-nano-banana-3"])),
