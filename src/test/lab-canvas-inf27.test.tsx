@@ -177,7 +177,7 @@ describe("3. seções, cores e organizar automaticamente", () => {
     const onOrganizar = vi.fn();
     const { container } = render(<QuadroDoMapa nivel={RAIZ} selecionada={null} onClicar={() => {}} onAbrirCanvas={() => {}} onFundo={() => {}} onMover={() => {}} onOrganizar={onOrganizar} chaveDoAjuste="raiz" />);
     const quadro = container.querySelector("[data-quadro-do-mapa]") as HTMLElement;
-    expect(quadro.style.backgroundColor).toBe("rgb(213, 216, 220)");
+    expect(quadro.style.backgroundColor).toBe("rgb(194, 198, 203)");
     expect(container.querySelectorAll("[data-secao-do-canvas]").length).toBe(10);
     fireEvent.click(container.querySelector("[data-organizar]")!);
     expect(onOrganizar).toHaveBeenCalledTimes(1);

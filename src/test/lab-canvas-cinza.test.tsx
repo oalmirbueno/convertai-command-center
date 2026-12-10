@@ -51,13 +51,13 @@ describe("INF-34: canvas cinza, cartões livres e curvas sem duplicatas", () => 
   it("tem fundo cinza claro e pontos que acompanham pan e zoom, sem tema escuro", () => {
     const { container } = montar();
     const quadro = container.querySelector<HTMLElement>("[data-quadro-do-mapa]")!;
-    expect(FUNDO_DO_CANVAS).toBe("#D5D8DC");
-    expect(quadro.style.backgroundColor).toBe("rgb(213, 216, 220)");
+    expect(FUNDO_DO_CANVAS).toBe("#C2C6CB");
+    expect(quadro.style.backgroundColor).toBe("rgb(194, 198, 203)");
     expect(quadro.style.colorScheme).not.toBe("dark");
     expect(quadro.className).not.toMatch(/dark|bg-black|bg-white/);
     // O CSSOM do jsdom descarta radial-gradient; confira o CSS emitido pelo React.
     const html = renderToStaticMarkup(<QuadroDoMapa nivel={raiz} selecionada={null} onClicar={() => {}} onAbrirCanvas={() => {}} onFundo={() => {}} onMover={() => {}} chaveDoAjuste="raiz" />);
-    expect(html).toContain("background-image:radial-gradient(circle, rgba(17,17,17,0.14) 1px, transparent 1px)");
+    expect(html).toContain("background-image:radial-gradient(circle, rgba(17,17,17,0.16) 1px, transparent 1px)");
     expect(quadro.style.backgroundSize).toBe("24px 24px");
     fireEvent.wheel(quadro, { deltaX: 12, deltaY: 8 });
     expect(quadro.style.backgroundPosition).toBe("-12px -8px");
@@ -99,6 +99,14 @@ describe("INF-34: canvas cinza, cartões livres e curvas sem duplicatas", () => 
   it("garante contraste dos títulos, contagens e pílulas em todos os tons", () => {
     expect(contraste("#111", FUNDO_DO_CANVAS)).toBeGreaterThanOrEqual(4.5);
     expect(contraste(COR_DA_CONTAGEM, FUNDO_DO_CANVAS)).toBeGreaterThanOrEqual(4.5);
+    // Canal, zoom, título de grupo, título n8n e link fora dos cartões.
+    for (const cor of ["#4A5057", "#3D4247", "#111", "#006100"]) {
+      expect(contraste(cor, FUNDO_DO_CANVAS)).toBeGreaterThanOrEqual(4.5);
+    }
+    // A legenda da trilha e os controles têm painel branco próprio.
+    for (const cor of ["#111", "#2B2F33", "#4A5057", "#007A00"]) {
+      expect(contraste(cor, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+    }
     for (const tom of ["neutro", "verde", "vermelho", "tracejado"] as const) {
       const { container, unmount } = montar([{ id: "s", de: raiz.etapas[0].id, para: raiz.etapas[1].id, rotulo: "Valor", tom }]);
       const pilula = container.querySelector("[data-rotulo-da-seta]")!;

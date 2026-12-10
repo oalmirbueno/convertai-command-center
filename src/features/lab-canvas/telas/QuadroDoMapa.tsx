@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis } from "../layout";
+import { agruparPorDestino, curvaDaSeta, caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
 import type { FunilAoVivo, PapelDoFunil } from "../funil-ao-vivo";
 import { montarCamada, unirCaixas, type Retangulo } from "../funil-camada";
@@ -25,7 +25,7 @@ import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
  * - Duplo clique entra no canvas de dentro; numa nota/texto, edita o texto.
  */
 
-export const FUNDO_DO_CANVAS = "#D5D8DC";
+export const FUNDO_DO_CANVAS = "#C2C6CB";
 export const COR_DA_CONTAGEM = "#3D4247";
 const TEXTO_DA_SETA = { neutro: "#4A5057", verde: "#007A00", vermelho: "#B03A36", tracejado: "#4A5057" } as const;
 
@@ -411,13 +411,15 @@ export default function QuadroDoMapa(p: Props) {
     const a = porId[s.de], b = porId[s.para];
     if (!a || !b) return null;
     const pt = pontaDaSeta(deslocada(a), deslocada(b));
-    const k = 0.45;
-    const c1 = pt.de.lado === "h" ? { x: pt.de.x + (pt.para.x - pt.de.x) * k, y: pt.de.y } : { x: pt.de.x, y: pt.de.y + (pt.para.y - pt.de.y) * k };
-    const c2 = pt.para.lado === "h" ? { x: pt.para.x - (pt.para.x - pt.de.x) * k, y: pt.para.y } : { x: pt.para.x, y: pt.para.y - (pt.para.y - pt.de.y) * k };
-    const d = `M${pt.de.x},${pt.de.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${pt.para.x},${pt.para.y}`;
-    const mx = 0.125 * pt.de.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * pt.para.x;
-    const my = 0.125 * pt.de.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * pt.para.y;
-    return { d, mx, my };
+    return curvaDaSeta(pt.de, pt.para);
+  };
+
+  const troncos = agruparPorDestino(setasExibidas, nivel.etapas.map(deslocada));
+  const grupoDaSeta = new Map(troncos.flatMap(grupo => grupo.setas.map(s => [s.id, grupo] as const)));
+  const trechoDaSeta = (s: SetaDoMapa) => grupoDaSeta.get(s.id)?.trechos.get(s.id) || geometria(s);
+  const rotuloDaSeta = (s: SetaDoMapa) => {
+    const grupo = grupoDaSeta.get(s.id);
+    return grupo && grupo.setas.filter(s => s.rotulo || s.valor).length === 1 ? grupo.tronco : trechoDaSeta(s);
   };
 
   const selecionadas = marcadas.map((id) => porId[id]).filter(Boolean) as EtapaDoMapa[];
@@ -440,13 +442,13 @@ export default function QuadroDoMapa(p: Props) {
   const [miniLigado, setMiniLigado] = useState<boolean | null>(null);
   const mostrarMini = miniLigado === null ? foraDaVista : miniLigado;
   const setaSel = setaAtiva ? nivel.setas.find((s) => s.id === setaAtiva) : null;
-  const geoSel = setaSel ? geometria(setaSel) : null;
+  const geoSel = setaSel ? rotuloDaSeta(setaSel) : null;
 
   return (
     <div
       ref={area}
       className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none"
-      style={{ backgroundColor: FUNDO_DO_CANVAS, backgroundImage: "radial-gradient(circle, rgba(17,17,17,0.14) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : redim ? "nwse-resize" : undefined }}
+      style={{ backgroundColor: FUNDO_DO_CANVAS, backgroundImage: "radial-gradient(circle, rgba(17,17,17,0.16) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : redim ? "nwse-resize" : undefined }}
       onPointerDown={comecarFundo}
       data-quadro-do-mapa=""
       data-escala={visao.s.toFixed(3)}
@@ -492,7 +494,7 @@ export default function QuadroDoMapa(p: Props) {
             ))}
           </defs>
           {setasExibidas.map((s) => {
-            const g = geometria(s);
+            const g = trechoDaSeta(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
             const cor = COR_DA_SETA[tom];
@@ -502,9 +504,18 @@ export default function QuadroDoMapa(p: Props) {
               <g key={s.id} data-seta={s.id} data-seta-ativa={ativa ? "" : undefined}>
                 <path d={g.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: "stroke", cursor: "pointer" }} onPointerDown={escolher} data-toque-da-seta="" />
                 {ativa ? <path d={g.d} fill="none" stroke="#00A500" strokeOpacity={0.22} strokeWidth={9} strokeLinecap="round" /> : null}
-                <path d={g.d} fill="none" stroke={cor} strokeWidth={tom === "neutro" ? 1.9 : 2.3} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
+                <path d={g.d} fill="none" stroke={cor} strokeWidth={tom === "neutro" ? 1.9 : 2.3} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={grupoDaSeta.has(s.id) ? undefined : `url(#ponta-${tom})`} strokeLinecap="round" />
               </g>
             );
+          })}
+          {troncos.map(grupo => {
+            const primeira = grupo.setas[0];
+            const tom = primeira.tom || "neutro";
+            const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(primeira.id); };
+            return <g key={grupo.para} data-tronco-de-setas={grupo.para}>
+              <path d={grupo.tronco.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: "stroke", cursor: "pointer" }} onPointerDown={escolher} data-toque-do-tronco="" />
+              <path d={grupo.tronco.d} fill="none" stroke={COR_DA_SETA[tom]} strokeWidth={tom === "neutro" ? 1.9 : 2.3} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
+            </g>;
           })}
           {ligando ? (() => {
             const alvo = ligando.alvo ? porId[ligando.alvo] : null;
@@ -596,7 +607,7 @@ export default function QuadroDoMapa(p: Props) {
         {/* Rótulos e valores das setas por cima dos cartões: nunca ficam escondidos atrás de um cartão. */}
         <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} style={{ zIndex: 5 }} aria-hidden="true">
           {setasExibidas.map((s) => {
-            const g = geometria(s);
+            const g = rotuloDaSeta(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
             const cor = COR_DA_SETA[tom];
