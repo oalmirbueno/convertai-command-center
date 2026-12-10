@@ -77,6 +77,7 @@ import { FERRAMENTAS_DOS_GRUPOS } from '../mcp-server/modulos/grupos-leitura.ts'
 import { FERRAMENTAS_DA_AUDITORIA_DE_ASSINATURAS } from '../mcp-server/modulos/auditoria-assinaturas.ts';
 import { FERRAMENTA_DE_REAGENDAR } from '../mcp-server/modulos/reagendar-publicacao.ts';
 import { FERRAMENTA_DE_CANCELAR } from '../mcp-server/modulos/cancelar-publicacao.ts';
+import { FERRAMENTA_DE_TRANSFERIR } from '../mcp-server/modulos/operador-transferir.ts';
 import { FERRAMENTA_DE_CRIAR_PUBLICACAO } from '../mcp-server/modulos/criar-publicacao-de-aprovado.ts';
 import { FERRAMENTA_DE_APROVACAO_INTERNA } from '../mcp-server/modulos/registrar-aprovacao-interna.ts';
 import { comAudioEMusica, FERRAMENTAS_DE_AUDIO_INSTAGRAM } from '../mcp-server/modulos/audio-instagram.ts';
@@ -4949,6 +4950,8 @@ const RAW_TOOLS: readonly ToolDefinition[] = [
   operatorDigestTool,
   operatorQueueTool,
   operatorAssignTool,
+  // MCP 2.58.0: transferir vínculo entre operadores (operator assina; to_operator é o destino).
+  FERRAMENTA_DE_TRANSFERIR,
   operatorRegisterTool,
   operatorOrganizeTool,
   operatorReportTool,
