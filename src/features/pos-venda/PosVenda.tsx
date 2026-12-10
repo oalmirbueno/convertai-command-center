@@ -5,7 +5,7 @@ import { RefreshCw, X, Sun, Wallet, Clock3, ShieldAlert, Users, CircleCheck, Inf
 import { useAuth } from "@/contexts/AuthContext";
 import { Chip, Collapsible, StatCard, StatGrid } from "@/components/ds";
 import { BarraDeControles, CampoDeBusca, Carregando, EstadoDeErro, botao, campo, juntar, texto } from "@/components/sistema";
-import { CompanyAvatar, EmptyLane, columnUi, greeting } from "./BoardUi";
+import { CompanyAvatar, EmptyLane, columnUi, greeting, missingCardData } from "./BoardUi";
 import "./board.css";
 import { loadSnapshot } from "./data";
 import { COLUMNS, EMPTY_FILTERS, classify, filterCards, filterOptions, firstName, kpis, money, presales, safeLabel, timeline, type Filters } from "./model";
@@ -25,6 +25,7 @@ export default function PosVenda() {
 const TONES = { neutro: "neutral", amarelo: "warning", vermelho: "danger" } as const;
 
 function SaleCard({ card, now, onOpen }: { card: Card; now: number; onOpen: () => void }) {
+  const missing = missingCardData(card);
   const missingPayment = !Number.isFinite(timestamp(card.paidAt));
   const missingOrigin = card.origin === "origem não registrada";
   const noSla = SLA[card.originColumn ?? card.column].target === null;
@@ -34,17 +35,16 @@ function SaleCard({ card, now, onOpen }: { card: Card; now: number; onOpen: () =
   return <button type="button" onClick={onOpen} className={juntar("pv-sale block w-full min-w-0 rounded-2xl border border-border bg-card p-4 text-left text-card-foreground shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", card.sla === "vermelho" && "border-destructive/30")} aria-label={`Abrir ${card.company}`}>
     <span className="flex min-w-0 items-center space-x-3">
       <CompanyAvatar name={card.company} />
-      <span className="block min-w-0 flex-1"><span title={card.company} className="block truncate text-sm font-semibold">{card.company}</span><span className="mt-0.5 block text-xs text-muted-foreground">{card.firstName}</span></span>
+      <span className="block min-w-0 flex-1"><span title={card.company} className="block truncate text-sm font-semibold">{card.company}</span><span className="mt-0.5 block text-xs text-muted-foreground">{card.firstName !== "Contato não registrado" && card.firstName}</span></span>
     </span>
-    <span className="mt-4 flex flex-wrap items-baseline"><span className={juntar("mr-2 tracking-tight tabular-nums", card.value === null ? "text-xs text-muted-foreground" : "text-xl font-semibold")}>{card.value === null ? "Valor não registrado" : money(card.value)}</span><span className="text-[11px] text-muted-foreground">{card.valueType}</span></span>
-    <span className="mt-3 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">{card.products.map((p) => <Chip className={juntar("max-w-full whitespace-normal break-words", p === "produto não registrado" && "pv-missing-product")} key={p} title={p}>{p}</Chip>)}<Chip className="max-w-full whitespace-normal break-words" title={card.plan}>{card.plan}</Chip></span>
-    <span className="mt-2 block break-words text-xs text-muted-foreground">{missingPayment && missingOrigin
-      ? `Pagamento e origem não registrados · Dono: ${card.owner}`
-      : `Pagamento: ${dateLabel(card.paidAt)} · ${card.origin} · Dono: ${card.owner}`}</span>
-    {card.column === 8 && <span className="mt-2 block text-xs text-muted-foreground">Origem: {COLUMNS.find((c) => c.id === card.originColumn)?.title || "sem etapa anterior registrada"}</span>}
+    {card.value !== null && <span className="mt-4 flex flex-wrap items-baseline"><span className="mr-2 text-xl font-semibold tracking-tight tabular-nums">{money(card.value)}</span>{card.valueType !== "tipo não registrado" && <span className="text-[11px] text-muted-foreground">{card.valueType}</span>}</span>}
+    <span className="mt-3 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">{card.products.filter((p) => p !== "produto não registrado").map((p) => <Chip className="max-w-full whitespace-normal break-words" key={p} title={p}>{p}</Chip>)}{card.plan !== "plano não registrado" && <Chip className="max-w-full whitespace-normal break-words" title={card.plan}>{card.plan}</Chip>}</span>
+    <span className="mt-2 block break-words text-xs text-muted-foreground">{[!missingPayment && `Pagamento: ${dateLabel(card.paidAt).replace(" (hora não registrada)", "")}`, !missingOrigin && card.origin, `Dono: ${card.owner}`].filter(Boolean).join(" · ")}</span>
+    {card.column === 8 && card.originColumn && <span className="mt-2 block text-xs text-muted-foreground">Origem: {COLUMNS.find((c) => c.id === card.originColumn)?.title}</span>}
+    {missing.length > 0 && <span className="mt-2 block text-xs text-muted-foreground" title={missing.join(", ")}>{missing.length} {missing.length === 1 ? "dado não registrado" : "dados não registrados"}</span>}
     <span className="mt-4 flex items-start gap-2 rounded-xl bg-muted/40 px-3 py-2 text-xs text-muted-foreground"><ArrowRight aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" /><span>{card.nextAction}</span></span>
     <span className="mt-3 flex flex-wrap [&>*]:mb-1 [&>*]:mr-1">
-      <Chip tone={TONES[card.sla]} title={`${slaLabel}; referência: ${card.sinceSource}`}><span aria-hidden="true" className={juntar("mr-1.5 inline-block h-1.5 w-1.5 rounded-full", card.sla === "neutro" ? "bg-muted-foreground" : "bg-current")} />{elapsed(card.since, now)}{card.sla !== "neutro" && ` · ${card.sla}`}</Chip>
+      {(Number.isFinite(timestamp(card.since)) || card.sla !== "neutro") && <Chip tone={TONES[card.sla]} title={`${slaLabel}; referência: ${card.sinceSource}`}><span aria-hidden="true" className={juntar("mr-1.5 inline-block h-1.5 w-1.5 rounded-full", card.sla === "neutro" ? "bg-muted-foreground" : "bg-current")} />{Number.isFinite(timestamp(card.since)) ? elapsed(card.since, now) : "SLA"}{card.sla !== "neutro" && ` · ${card.sla}`}</Chip>}
       {card.risks.map((risk) => <Chip key={risk} title={risk} tone="danger">{risk}</Chip>)}
       {card.tags.map((tag) => <Chip key={tag} title={tag} tone="warning">{tag}</Chip>)}
     </span>
@@ -102,6 +102,10 @@ function Detail({ card, snapshot, onClose }: { card: Card; snapshot: Snapshot; o
       <button type="button" className={botao.icone} onClick={onClose} aria-label="Fechar detalhe"><X className="h-4 w-4" /></button>
     </div>
     <p className={texto.auxiliar}>Contato completo a partir da Fase B (com registro de acesso)</p>
+    {missingCardData(card).length > 0 && <section className="rounded-2xl border border-border bg-muted/30 p-3">
+      <h3 className="text-sm font-medium">Dados não registrados</h3>
+      <ul className="mt-2 list-inside list-disc text-xs text-muted-foreground">{missingCardData(card).map((field) => <li key={field}>{field}</li>)}</ul>
+    </section>}
     <p className={texto.auxiliar}>Tempo contado desde: {card.sinceSource}.</p>
     <div className="flex flex-wrap [&>*]:mb-2 [&>*]:mr-2">
       <button type="button" disabled className={botao.secundario}>Grupo criado · Fase B</button>
@@ -142,6 +146,13 @@ export function PosVendaBoard({ snapshot, loading, error, refreshing = false, li
   const cards = useMemo(() => snapshot ? classify(snapshot, now) : [], [snapshot, now]);
   const visible = filterCards(cards, filters);
   const emptyColumns = !loading && snapshot ? COLUMNS.filter((column) => !visible.some((card) => card.column === column.id)) : [];
+  const columnGroups: (typeof COLUMNS[number])[][] = [];
+  for (const column of COLUMNS) {
+    const collapsed = emptyColumns.some((item) => item.id === column.id) && !expandedEmpty.includes(column.id);
+    const previous = columnGroups[columnGroups.length - 1];
+    if (collapsed && previous?.every((item) => emptyColumns.some((empty) => empty.id === item.id) && !expandedEmpty.includes(item.id))) previous.push(column);
+    else columnGroups.push([column]);
+  }
   const allEmptyExpanded = emptyColumns.length > 0 && emptyColumns.every((column) => expandedEmpty.includes(column.id));
   const toggleEmpty = (id: number) => {
     pendingFocus.current = id;
@@ -189,21 +200,21 @@ export function PosVendaBoard({ snapshot, loading, error, refreshing = false, li
     </div>}
     <div className={juntar("grid min-w-0 gap-5", opened && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
       <div className="min-w-0 space-y-4 md:flex md:items-stretch md:space-y-0 md:overflow-x-auto md:overscroll-x-contain motion-safe:md:scroll-smooth md:pb-3 md:[&>*+*]:ml-3" aria-label="Colunas do pós-venda">
-        {COLUMNS.map((column) => {
+        {columnGroups.map((group) => {
+          const grouped = emptyColumns.some((item) => item.id === group[0].id) && !expandedEmpty.includes(group[0].id);
+          const lanes = group.map((column) => {
           const list = visible.filter((card) => card.column === column.id);
           const sum = list.reduce((total, card) => total + (card.value ?? 0), 0);
           const empty = emptyColumns.some((item) => item.id === column.id);
           const collapsed = empty && !expandedEmpty.includes(column.id);
-          const Icon = columnUi[column.id].icon;
           const contentId = `${boardId}-column-${column.id}`;
           return <section key={column.id} aria-label={column.title} data-pos-venda-column={column.id} data-collapsed={collapsed} className="pv-lane min-w-0 overflow-hidden rounded-3xl border border-border md:shrink-0">
             {collapsed && <button type="button" className="pv-rail relative flex w-full items-center gap-3 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-expanded={false} aria-controls={contentId} aria-label={`Expandir ${column.title}: ${columnUi[column.id].description}`} title={`${column.title}: ${columnUi[column.id].description}`} onClick={() => toggleEmpty(column.id)}>
               <span aria-hidden="true" className={juntar("pv-lane-accent", columnUi[column.id].tone)} />
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold">{column.id}</span>
-              <span className="pv-rail-title min-w-0 flex-1 truncate text-sm font-semibold" title={column.title}>{column.title}</span>
+              <span className="pv-rail-title min-w-0 flex-1 text-sm font-semibold" title={column.title}>{column.title}</span>
               <span className="rounded-full bg-foreground px-2 py-1 text-xs text-background">0</span>
               {(column.id === 3 || column.id === 5) && <span className="whitespace-nowrap rounded-full bg-muted px-1.5 py-1 text-[10px] text-muted-foreground">Fase B</span>}
-              <Icon aria-hidden="true" className="hidden h-5 w-5 shrink-0 text-muted-foreground md:block" />
               <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>}
             <div id={contentId} hidden={collapsed} className="pv-lane-scroll">
@@ -216,7 +227,7 @@ export function PosVendaBoard({ snapshot, loading, error, refreshing = false, li
               {empty && !collapsed && <button type="button" className={juntar(botao.discreto, "mt-2 w-full text-xs")} aria-expanded={true} aria-controls={contentId} aria-label={`Recolher ${column.title}`} onClick={() => toggleEmpty(column.id)}>Recolher etapa <ChevronDown aria-hidden="true" className="ml-2 h-4 w-4 rotate-180" /></button>}
               <p className="mt-2 pl-10 text-xs tabular-nums text-muted-foreground">{snapshot ? money(sum) : "—"}</p>
             </div>
-            <div className="space-y-3 p-3">
+            <div className="pv-cards grid gap-3 p-3">
               {loading ? <Carregando forma="lista" linhas={2} rotulo={`Carregando ${column.title}`} /> : !snapshot && error ? <EstadoDeErro titulo="Dados indisponíveis" acao={<button type="button" onClick={onRetry} className={botao.discreto}>Tentar de novo</button>} />
                 : !list.length ? <EmptyLane column={column.id} filtered={filterCount > 0} />
                 : list.map((card) => <SaleCard key={card.id} card={card} now={now} onOpen={() => setSelected(card.id)} />)}
@@ -225,6 +236,8 @@ export function PosVendaBoard({ snapshot, loading, error, refreshing = false, li
             {list.some((card) => card.value === null) && <p className="px-4 pb-4 text-xs text-muted-foreground">{list.filter((card) => card.value === null).length} sem valor registrado</p>}
             </div>
           </section>;
+          });
+          return grouped ? <div key={group[0].id} className="pv-empty-group">{lanes}</div> : lanes;
         })}
       </div>
       {opened && snapshot && <Detail card={opened} snapshot={snapshot} onClose={() => setSelected(null)} />}

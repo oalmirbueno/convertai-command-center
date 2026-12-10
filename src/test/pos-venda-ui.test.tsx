@@ -28,12 +28,15 @@ describe("aba pós-venda", () => {
     const rail = within(empty[0] as HTMLElement).getByRole("button");
     expect(rail).toHaveAttribute("aria-expanded", "false");
     expect(rail.getAttribute("aria-label")).toMatch(/^Expandir .+: .+/);
-    const content = document.getElementById(rail.getAttribute("aria-controls")!);
+    const contentId = rail.getAttribute("aria-controls")!;
+    let content = document.getElementById(contentId);
     expect(content).toHaveAttribute("hidden");
     expect(content).not.toBeVisible();
     expect(within(empty[0] as HTMLElement).queryByRole("heading")).not.toBeInTheDocument();
     rail.focus();
     fireEvent.click(rail);
+    empty[0] = container.querySelector(`[data-pos-venda-column="${empty[0].getAttribute("data-pos-venda-column")}"]`)!;
+    content = document.getElementById(contentId);
     expect(empty[0]).toHaveAttribute("data-collapsed", "false");
     expect(content).not.toHaveAttribute("hidden");
     expect(content).toBeVisible();

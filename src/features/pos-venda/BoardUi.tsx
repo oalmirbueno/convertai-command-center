@@ -1,5 +1,6 @@
 import { CheckCircle2, ClipboardList, CreditCard, Link2, MessageCircle, ShieldAlert, UserCheck, Users } from "lucide-react";
-import type { ColumnId } from "./types";
+import { timestamp } from "./sla";
+import type { Card, ColumnId } from "./types";
 
 export function greeting(now: number) {
   const hour = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(now));
@@ -33,4 +34,20 @@ export function EmptyLane({ column, filtered }: { column: ColumnId; filtered: bo
     <h3 className="text-sm font-medium">{phaseB ? "Rastreada a partir da Fase B" : filtered ? "Nenhum card com estes filtros" : "Nenhum card nesta etapa"}</h3>
     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{filtered && !phaseB ? "Ajuste a busca ou os filtros para ver os clientes desta etapa." : description}</p>
   </div>;
+}
+
+/** Presentation-only inventory; classification and source data remain unchanged. */
+export function missingCardData(card: Card): string[] {
+  return [
+    card.products.includes("produto não registrado") && "Produto",
+    card.plan === "plano não registrado" && "Plano",
+    !Number.isFinite(timestamp(card.paidAt)) && "Pagamento",
+    /^\d{4}-\d{2}-\d{2}$/.test(card.paidAt || "") && "Horário do pagamento",
+    card.origin === "origem não registrada" && "Origem",
+    card.column === 8 && !card.originColumn && "Etapa de origem",
+    !Number.isFinite(timestamp(card.since)) && "Tempo",
+    card.value === null && "Valor",
+    card.valueType === "tipo não registrado" && "Tipo de valor",
+    card.firstName === "Contato não registrado" && "Contato",
+  ].filter((field): field is string => typeof field === "string");
 }

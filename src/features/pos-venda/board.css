@@ -24,7 +24,7 @@
 [data-pos-venda].pv-board .pv-lane { background: hsl(var(--card) / .55); }
 [data-pos-venda].pv-board .pv-lane-accent { position: absolute; top: 0; left: 14px; right: 14px; height: 3px; border-radius: 0 0 3px 3px; }
 [data-pos-venda].pv-board .pv-lane-scroll { max-height: 70vh; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
-[data-pos-venda].pv-board .pv-sale { overflow-wrap: anywhere; min-height: 310px; }
+[data-pos-venda].pv-board .pv-sale { overflow-wrap: anywhere; height: 100%; }
 [data-pos-venda].pv-board .pv-kpi { min-height: 196px; }
 [data-pos-venda].pv-board .pv-kpi > span:first-child { min-height: 48px; align-items: flex-start; }
 [data-pos-venda].pv-board .pv-kpi > span:first-child > span:nth-child(2) { flex-wrap: wrap; }
@@ -46,12 +46,24 @@
   [data-pos-venda].pv-board .pv-summary > div:first-child > button > span:last-child:not(.font-semibold) { grid-column: 3; margin-left: 0; }
   [data-pos-venda].pv-board .pv-kpi > span:first-child { align-items: center; }
 }
+[data-pos-venda].pv-board .pv-rail-title { white-space: normal; overflow: visible; line-height: 1.25; }
+[data-pos-venda].pv-board .pv-empty-group { display: flex; flex-direction: column; gap: 8px; }
 @media (min-width: 768px) {
-  [data-pos-venda].pv-board .pv-lane { flex: 1 0 300px; min-width: 300px; max-width: 440px; min-height: 340px; max-height: 682px; }
-  [data-pos-venda].pv-board .pv-lane[data-collapsed="true"] { flex: 0 0 78px; min-width: 78px; display: flex; }
+  [data-pos-venda].pv-board .pv-lane { flex: 1 1 0; min-width: 300px; max-height: 682px; container-type: inline-size; }
+  [data-pos-venda].pv-board .pv-empty-group { flex: 0 0 248px; align-self: flex-start; }
+  [data-pos-venda].pv-board .pv-empty-group .pv-lane { flex: none; min-width: 0; border-radius: 16px; }
   [data-pos-venda].pv-board .pv-lane-scroll { max-height: 680px; overflow-y: auto; overscroll-behavior-y: contain; }
-  [data-pos-venda].pv-board .pv-rail { flex-direction: column; justify-content: flex-start; min-height: 340px; padding-top: 20px; }
-  [data-pos-venda].pv-board .pv-rail-title { writing-mode: vertical-rl; white-space: normal; overflow: visible; text-overflow: clip; min-height: 0; flex: 0 0 auto; }
+  [data-pos-venda].pv-board .pv-rail { display: grid; grid-template-columns: 24px minmax(0, 1fr) 22px 12px; gap: 6px; padding: 14px 10px 14px 14px; }
+  [data-pos-venda].pv-board .pv-rail-title { font-size: 12px; }
+  [data-pos-venda].pv-board .pv-rail > span:nth-child(2) { width: 24px; height: 24px; }
+  [data-pos-venda].pv-board .pv-rail > span:nth-child(5) { grid-column: 2; justify-self: start; padding: 2px 6px; }
+  [data-pos-venda].pv-board .pv-rail > svg { grid-column: 4; grid-row: 1; width: 12px; }
+  [data-pos-venda].pv-board .pv-rail .pv-lane-accent { left: 0; top: 10px; bottom: 10px; right: auto; width: 3px; height: auto; border-radius: 3px; }
 }
-
-[data-pos-venda].pv-board .pv-missing-product { border: 1px dashed hsl(var(--border)); background: transparent; color: hsl(var(--muted-foreground)); }
+@container (min-width: 600px) {
+  [data-pos-venda].pv-board .pv-cards { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+}
+/* Rótulos dos KPIs inteiros mesmo com a sidebar: o StatCard usa sm:truncate (corte com reticências). */
+@media (min-width: 640px) {
+  [data-pos-venda].pv-board .pv-kpi [class~="sm:truncate"] { white-space: normal; overflow: visible; text-overflow: clip; }
+}
