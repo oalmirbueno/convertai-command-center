@@ -414,7 +414,16 @@ export default function QuadroDoMapa(p: Props) {
     return curvaDaSeta(pt.de, pt.para);
   };
 
-  const troncos = agruparPorDestino(setasExibidas, nivel.etapas.map(deslocada));
+  const troncosAnteriores = useRef<{ chave: string; grupos: ReturnType<typeof agruparPorDestino> } | null>(null);
+  const chaveDosTroncos = JSON.stringify([chaveDoAjuste, nivel.id]);
+  const troncos = useMemo(() => agruparPorDestino(
+    setasExibidas, nivel.etapas.map(deslocada),
+    troncosAnteriores.current?.chave === chaveDosTroncos ? troncosAnteriores.current.grupos : [],
+  ), [setasExibidas, nivel.etapas, deslocada, chaveDosTroncos]);
+  // Só guarda geometria efetivamente exibida; renders descartados não alteram a preferência.
+  useLayoutEffect(() => {
+    troncosAnteriores.current = { chave: chaveDosTroncos, grupos: troncos };
+  }, [chaveDosTroncos, troncos]);
   const grupoDaSeta = new Map(troncos.flatMap(grupo => grupo.setas.map(s => [s.id, grupo] as const)));
   const trechoDaSeta = (s: SetaDoMapa) => grupoDaSeta.get(s.id)?.trechos.get(s.id) || geometria(s);
 

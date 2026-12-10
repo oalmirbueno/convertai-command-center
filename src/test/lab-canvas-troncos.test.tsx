@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { agruparPorDestino, curvaDaSeta, distribuir, pontaDaSeta, posicaoDa, setasVisiveis } from "@/features/lab-canvas/layout";
 import QuadroDoMapa from "@/features/lab-canvas/telas/QuadroDoMapa";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa } from "@/features/lab-canvas/tipos";
+import { modeloPorId } from "@/features/lab-canvas/templates";
+import quizEN8n from "./fixtures/lab-cinza-troncos-quiz-n8n.json";
 import outros from "./fixtures/lab-cinza-troncos-reais.json";
 import reais from "./fixtures/lab-cinza-topologia-real.json";
 class RO { observe() {} disconnect() {} unobserve() {} }
@@ -150,16 +152,21 @@ describe("troncos por destino, somente na exibição", () => {
 });
 
 
+// Quiz/n8n: geometrias sanitizadas das cópias locais usadas no harness INF-34.
+// Sem contexto, cliente, links ou dados operacionais; títulos substituídos pelos IDs.
 describe("INF-34 rodada 7 — topologias reais", () => {
   it.each([1440, 1920])("troncos seguros e uma ponta por destino em %i", largura => {
-    for (const r of [reais[0], ...outros]) {
+    for (const r of [reais[0], ...outros, ...quizEN8n]) {
       const original = structuredClone(r);
       const n = distribuir(r as NivelDoMapa, { w: largura, h: 900 }).nivel;
       const grupos = agruparPorDestino(n.setas, n.etapas);
       const tripwire = r.nome.startsWith("Tripwire");
-      expect(grupos.map(g => ({para:g.para, origens:g.setas.length})), r.nome).toEqual([
-        {para:tripwire ? "vendas" : "landing_1", origens:r.nome.includes("Tráfego pago") ? 6 : 3},
-      ]);
+      const quantidade = r.nome.includes("Tráfego pago") || r.nome.includes("Cliente de Volta") ? 6
+        : r.nome.includes("Atrai") || r.nome.includes("GATUM") ? 5 : r.nome.startsWith("Automação") ? 4 : 3;
+      expect(grupos.map(g => ({para:g.para, origens:g.setas.length})), r.nome).toEqual(
+        r.nome.startsWith("Quiz") ? [{para:"quiz",origens:3},{para:"medio",origens:2}]
+          : [{para:tripwire ? "vendas" : "landing_1", origens:quantidade}],
+      );
       expect(new Set(grupos.map(g => g.para)).size).toBe(grupos.length);
       const { container, unmount } = montar(n);
       for (const g of grupos) {
@@ -176,8 +183,8 @@ describe("INF-34 rodada 7 — topologias reais", () => {
           const p = posicaoDa(e);
           expect(inicio.x >= p.x-10 && inicio.x <= p.x+p.w+10 && inicio.y >= p.y-10 && inicio.y <= p.y+p.h+10).toBe(false);
           for (const c of [g.tronco, ...g.trechos.values()]) {
-            for (let i=0; i<=128; i++) {
-              const q = c.ponto(i/128);
+            for (let i=0; i<=1024; i++) {
+              const q = c.ponto(i/1024);
               expect(q.x>p.x && q.x<p.x+p.w && q.y>p.y && q.y<p.y+p.h, `${r.nome}: ${g.para} / ${e.id}`).toBe(false);
             }
           }
@@ -189,11 +196,67 @@ describe("INF-34 rodada 7 — topologias reais", () => {
         expect(g.setas.map(s => s.de)).toEqual(["anuncio_1", "anuncio_2", "anuncio_3"]);
         expect(g.tronco.ponto(1)).toEqual({ x:p.cx, y:p.cy+p.h/2+6 });
         expect(g.tronco.ponto(0).y).toBeGreaterThan(g.tronco.ponto(1).y);
+        const reel = posicaoDa(n.etapas.find(e => e.id === "anuncio_1")!);
+        const ramo = g.trechos.get("anuncio_1__landing_1")!;
+        expect(ramo.ponto(0).y).toBe(reel.cy + reel.h/2 + 6);
+        // A tangente de saída é vertical (borda inferior), inclusive no Reel.
+        const inicio = ramo.ponto(0), perto = ramo.ponto(0.00001);
+        expect(Math.abs(perto.x-inicio.x)).toBeLessThan(Math.abs(perto.y-inicio.y));
+        for (const s of n.setas.filter(s => s.para === "landing_1")) {
+          expect(container.querySelector(`[data-seta="${s.id}"] path[marker-end]`)).toBeNull();
+        }
       }
       const convergencias = [...new Set(n.setas.map(s => s.para))].filter(id => new Set(setasVisiveis(n.setas).filter(s => s.para === id).map(s => s.de)).size >= 2);
       expect(convergencias.filter(id => !grupos.some(g => g.para === id))).toEqual(tripwire ? ["up2", "up3", "membros"] : []);
       expect(r).toEqual(original);
       unmount();
     }
+  });
+});
+
+
+describe("custo e estabilidade da busca de troncos", () => {
+  it("mantém o lado e d=110 ao arrastar um pixel em torno de um empate", () => {
+    const entrada = setas.slice(0, 2);
+    const resultados = [-1, 0, 1].map(dy => agruparPorDestino(entrada, [
+      etapa("a", -800, dy), etapa("b", 800, 0), etapa("d", 0, 0),
+    ])[0]);
+    expect(new Set(resultados.map(g => g.tronco.d)).size).toBe(1);
+    for (const g of resultados) {
+      expect(g.setas).toHaveLength(2);
+      const a = g.tronco.ponto(0), b = g.tronco.ponto(1);
+      expect(Math.hypot(a.x-b.x, a.y-b.y)).toBe(110);
+    }
+  });
+
+  it("preserva o lado anterior quando a dominância muda na diagonal", () => {
+    const cards = [etapa("a",-800,-700), etapa("b",-900,-900), etapa("d",0,0)];
+    const antes = agruparPorDestino(setas.slice(0,2),cards);
+    const depois = agruparPorDestino(setas.slice(0,2),cards.map(e=>e.id === "a" ? {...e,y:-701} : e),antes);
+    expect(depois[0].tronco.d).toBe(antes[0].tronco.d);
+    expect(depois[0].setas).toHaveLength(2);
+  });
+
+  it("processa 30 cards e 20 ligações em menos de 50 ms por chamada (média aquecida)", () => {
+    const cards = Array.from({length:30}, (_, i) => etapa(String(i), (i%6)*500, Math.floor(i/6)*300));
+    const ligacoes = Array.from({length:20}, (_, i) => ({id:String(i), de:String(i), para:String(25+i%5)}));
+    for (let i=0; i<5; i++) agruparPorDestino(ligacoes, cards);
+    const inicio = performance.now();
+    for (let i=0; i<20; i++) agruparPorDestino(ligacoes, cards);
+    const media = (performance.now()-inicio)/20;
+    console.info(`Troncos 30 cards / 20 setas: ${media.toFixed(2)} ms/chamada`);
+    expect(media).toBeLessThan(50);
+  });
+
+  it.each([1440, 1920])("verifica as convergências do modelo Quiz em %i", w => {
+    const n = distribuir(modeloPorId("quiz")!.montar(), {w,h:900}).nivel;
+    const grupos = agruparPorDestino(n.setas,n.etapas);
+    expect(grupos.map(g=>({destino:g.para,origens:g.setas.map(s=>s.de)}))).toEqual([
+      {destino:"quiz",origens:["anuncio","instagram"]},
+      {destino:"medio",origens:["quiz","baixo"]},
+    ]);
+    const ids = new Set(grupos.flatMap(g=>g.setas.map(s=>s.id)));
+    const convergencias = new Set(n.setas.filter(s=>n.setas.filter(o=>o.para===s.para).length>1).map(s=>s.para));
+    expect(n.setas.filter(s=>convergencias.has(s.para)&&!ids.has(s.id))).toEqual([]);
   });
 });
