@@ -56,6 +56,22 @@ describe("r10: posição dos rótulos", () => {
   });
 });
 
+describe("r10: etiqueta de preço conta como parte do cartão", () => {
+  it.each([-90, -70, -50, -30, -10, 10, 30])("recusou não cai na etiqueta de preço do cartão Site (desvio %i)", desvio => {
+    const etapas = ["Principal", "Site (SiteBolt)", "Checklist"].map((titulo, i) => ({ ...pagina, id: ["oferta_2", "upsell_1", "downsell_1"][i], titulo, x: 200 + i * 400, y: i === 1 ? 200 + desvio : 200, ...(i === 1 ? { preco: "R$ 997 avulso à vista" } : {}) }));
+    const nivel: NivelDoMapa = { id: "gmn", titulo: "GMN", etapas, filhos: {}, setas: [
+      { id: "sim", de: "oferta_2", para: "upsell_1", rotulo: "aceitou", tom: "verde" },
+      { id: "nao", de: "oferta_2", para: "downsell_1", rotulo: "recusou", tom: "vermelho" },
+    ] };
+    const { container } = render(<QuadroDoMapa nivel={nivel} selecionada={null} onClicar={() => {}} onAbrirCanvas={() => {}} onFundo={() => {}} onMover={() => {}} chaveDoAjuste="gmn-r10-preco" />);
+    const rotulo = container.querySelector('[data-rotulo-da-seta="nao"]')!;
+    const [x, y] = rotulo.getAttribute("transform")!.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+    const w = Number(rotulo.querySelector("rect")!.getAttribute("width"));
+    const c = posicaoDa(etapas[1]);
+    expect(cruza({ x: x - 4, y: y - 4, w: w + 8, h: 28 }, { ...c, y: c.y - 16, h: c.h + 16 })).toBe(false);
+  });
+});
+
 describe("r10: selo de link do perfil", () => {
   it.each([undefined, "/captura.jpg", "/propria.png"])("mostra selo na miniatura %s", imagem => {
     const { container } = render(<CartaoDaEtapa e={{ ...pagina, url: "https://perfil.test", escolhas: { link_origem: "perfil" }, imagem }} selecionada={false} temFilho={false} />);

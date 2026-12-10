@@ -514,7 +514,11 @@ export default function QuadroDoMapa(p: Props) {
   const grupoDaSeta = new Map(troncos.flatMap(grupo => grupo.setas.map(s => [s.id, grupo] as const)));
   const trechoDaSeta = (s: SetaDoMapa) => grupoDaSeta.get(s.id)?.trechos.get(s.id) || geometria(s);
 
-  const caixasDosCartoes = nivel.etapas.map(e => posicaoDa(deslocada(e)));
+  // A etiqueta de preço fica 14 px acima do cartão: conta como parte dele para o rótulo da seta não cair em cima.
+  const caixasDosCartoes = nivel.etapas.map(e => {
+    const c = posicaoDa(deslocada(e));
+    return e.preco && !precoJaNaSeta(e, { ...nivel, setas: setasExibidas }) ? { ...c, y: c.y - 16, h: c.h + 16 } : c;
+  });
   const ocupados: { x: number; y: number; w: number; h: number }[] = [];
   const rotulos = new Map<string, { x: number; y: number; largura: number; texto: string }>();
   for (const s of setasExibidas) {
