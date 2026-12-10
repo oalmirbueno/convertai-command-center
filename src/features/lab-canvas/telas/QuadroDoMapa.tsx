@@ -484,7 +484,7 @@ export default function QuadroDoMapa(p: Props) {
           <defs>
             {coresUsadas.map((tom) => (
               <marker key={tom} id={`ponta-${tom}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#737B85" />
+                <path d="M0,0 L10,5 L0,10 z" fill="#8B939C" />
               </marker>
             ))}
           </defs>
@@ -492,14 +492,14 @@ export default function QuadroDoMapa(p: Props) {
             const g = geometria(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
-            const cor = "#737B85";
+            const cor = "#8B939C";
             const ativa = setaAtiva === s.id;
             const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
             return (
               <g key={s.id} data-seta={s.id} data-seta-ativa={ativa ? "" : undefined} onPointerEnter={() => setSetaHover(s.id)} onPointerLeave={() => setSetaHover(null)}>
                 <path d={g.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: "stroke", cursor: "pointer" }} onPointerDown={escolher} data-toque-da-seta="" />
                 {ativa ? <path d={g.d} fill="none" stroke="#00A500" strokeOpacity={0.22} strokeWidth={9} strokeLinecap="round" /> : null}
-                <path d={g.d} fill="none" stroke={cor} strokeWidth={1.5} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
+                <path d={g.d} fill="none" stroke={cor} strokeWidth={1.75} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
               </g>
             );
           })}
@@ -596,7 +596,7 @@ export default function QuadroDoMapa(p: Props) {
             const g = geometria(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
-            const cor = "#737B85";
+            const cor = "#8B939C";
             const ativa = setaAtiva === s.id;
             const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
             const largura = texto ? Math.max(40, texto.length * 6.4 + 18) : 0;
