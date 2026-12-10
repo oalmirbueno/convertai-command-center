@@ -224,9 +224,10 @@ describe("6. prévias ao vivo e aviso de bloqueio", () => {
     expect((await r2.json()).permite).toBe(false);
   });
 
-  it("cartão de página: iframe ao vivo quando o site deixa; aviso + 'Abrir em nova aba' quando bloqueia", async () => {
+  it("cartão de página: iframe ao vivo quando o site deixa; aviso + 'Abrir em nova aba' só quando quadro e captura falham", async () => {
     const respostas: Record<string, unknown> = { "https://aceleriq.com/sistemas": { permite: false, motivo: "csp_frame_ancestors" }, "https://site-livre.test/": { permite: true, motivo: "sem_bloqueio" } };
     vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      if (String(u).includes("/api/lab/captura")) return new Response("Sem captura", { status: 503 });
       const alvo = decodeURIComponent(String(u).split("url=")[1]);
       return new Response(JSON.stringify(respostas[alvo]), { headers: { "content-type": "application/json" } });
     }));

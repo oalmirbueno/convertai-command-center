@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { deslocamentoDoGrupo, etapasNaCaixa, type CaixaDeSelecao } from "../selecao";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
 import { agruparPorDestino, curvaDaSeta, caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
@@ -27,6 +28,7 @@ import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
 
 export const FUNDO_DO_CANVAS = "#C2C6CB";
 export const COR_DA_CONTAGEM = "#3D4247";
+const DICA_DO_QUADRO = "Arraste no fundo para selecionar vários · Espaço+arrastar, botão do meio ou direito para mover o canvas";
 const TEXTO_DA_SETA = { neutro: "#4A5057", verde: "#007A00", vermelho: "#B03A36", tracejado: "#4A5057" } as const;
 
 interface Props {
@@ -54,7 +56,7 @@ interface Props {
 }
 
 type Visao = { s: number; x: number; y: number };
-type Arrasto = { ids: string[]; dx: number; dy: number; moveu: boolean };
+type Arrasto = { ancoraId: string; ids: string[]; dx: number; dy: number; moveu: boolean };
 type Redimensionando = { id: string; x0: number; y0: number; w: number; h: number };
 type Ligando = { de: string; x0: number; y0: number; x: number; y: number; alvo: string | null };
 const RESERVA_EMBAIXO = 16;
@@ -78,6 +80,12 @@ export default function QuadroDoMapa(p: Props) {
   const [tam, setTam] = useState({ w: 0, h: 0 });
   const [visao, setVisao] = useState<Visao>({ s: 1, x: 0, y: 0 });
   const [arrasto, setArrasto] = useState<Arrasto | null>(null);
+  const [caixa, setCaixa] = useState<CaixaDeSelecao | null>(null);
+  const [espaco, setEspaco] = useState(false);
+  const espacoRef = useRef(false);
+  const [panAtivo, setPanAtivo] = useState(false);
+  const cancelarFundo = useRef<(() => void) | null>(null);
+  const direitoArrastado = useRef(false);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [setaAtiva, setSetaAtiva] = useState<string | null>(null);
   const [ligando, setLigando] = useState<Ligando | null>(null);
@@ -148,6 +156,10 @@ export default function QuadroDoMapa(p: Props) {
     return m;
   }, [nivel]);
 
+  const centrosDoArrasto = useMemo(() => arrasto?.moveu
+    ? deslocamentoDoGrupo(nivel.etapas, arrasto.ids, arrasto.ancoraId, arrasto.dx, arrasto.dy, false)
+    : {}, [arrasto, nivel.etapas]);
+
   const deslocada = useCallback(
     (e: EtapaDoMapa): EtapaDoMapa => {
       if (redim && redim.id === e.id) {
@@ -155,10 +167,9 @@ export default function QuadroDoMapa(p: Props) {
         return { ...e, ...m, x: redim.x0 + m.largura / 2, y: redim.y0 + m.altura / 2 };
       }
       if (!arrasto || !arrasto.moveu || !arrasto.ids.includes(e.id)) return e;
-      const c = centroDa(e);
-      return { ...e, x: c.cx + arrasto.dx, y: c.cy + arrasto.dy };
+      return { ...e, ...centrosDoArrasto[e.id] };
     },
-    [arrasto, redim],
+    [arrasto, redim, centrosDoArrasto],
   );
 
   const mundo = useCallback((cx: number, cy: number) => {
@@ -204,16 +215,28 @@ export default function QuadroDoMapa(p: Props) {
   useEffect(() => {
     const tecla = (ev: KeyboardEvent) => {
       if (digitando(ev.target) || document.querySelector("[data-painel-da-etapa]")) return;
+      if (ev.code === "Space" || ev.key === " ") {
+        // Espaço+arrastar move o canvas, mas só com o foco no próprio canvas/página: em botão, link ou cartão o Espaço segue sendo "ativar".
+        const alvo = ev.target instanceof HTMLElement ? ev.target : null;
+        const livre = !alvo || alvo === document.body || alvo === document.documentElement || alvo === area.current || (!!area.current && area.current.contains(alvo) && !alvo.closest("button, a, select, summary, [role=button], [data-etapa]"));
+        if (ev.defaultPrevented || !livre) return;
+        ev.preventDefault(); espacoRef.current = true; setEspaco(true); return;
+      }
       const { marcadas: m, setaAtiva: sa, p: pr } = refs.current;
       if (ev.key === "Delete" || ev.key === "Backspace") {
         if (sa) { ev.preventDefault(); pr.onApagarSeta?.(sa); setSetaAtiva(null); }
         else if (m.length) { ev.preventDefault(); pr.onApagar?.(m); setMarcadas([]); }
-      } else if (ev.key === "Escape") { setMarcadas([]); setSetaAtiva(null); setRenomeando(null); }
+      } else if (ev.key === "Escape") { cancelarFundo.current?.(); setCaixa(null); setMarcadas([]); setSetaAtiva(null); setRenomeando(null); }
       else if (ev.key === "F2" && m.length === 1) { ev.preventDefault(); setRenomeando(m[0]); }
       else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "d" && m.length) { ev.preventDefault(); pr.onDuplicar?.(m); }
     };
+    const soltarEspaco = (ev: KeyboardEvent) => { if (ev.code === "Space" || ev.key === " ") { espacoRef.current = false; setEspaco(false); } };
+    const desfocar = () => { espacoRef.current = false; setEspaco(false); cancelarFundo.current?.(); };
     window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
+    window.addEventListener("keyup", soltarEspaco);
+    window.addEventListener("blur", desfocar);
+    return () => { window.removeEventListener("keydown", tecla); window.removeEventListener("keyup", soltarEspaco); window.removeEventListener("blur", desfocar); cancelarFundo.current?.(); };
+
   }, []);
 
   const zoomNoCentro = (f: number) => {
@@ -256,7 +279,7 @@ export default function QuadroDoMapa(p: Props) {
       const s = refs.current.visao.s;
       const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
       if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 4) moveu = true;
-      if (moveu) setArrasto({ ids, dx, dy, moveu });
+      if (moveu) setArrasto({ ancoraId: id, ids, dx, dy, moveu });
     };
     const soltar = (e: PointerEvent) => {
       window.removeEventListener("pointermove", mover);
@@ -265,13 +288,7 @@ export default function QuadroDoMapa(p: Props) {
       const s = refs.current.visao.s;
       if (moveu && e.type !== "pointercancel") {
         const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
-        const moveis: Record<string, { x: number; y: number }> = {};
-        for (const i of ids) {
-          const et = refs.current.nivel.etapas.find((q) => q.id === i);
-          if (!et) continue;
-          const c = centroDa(et);
-          moveis[i] = { x: encaixar(c.cx + dx), y: encaixar(c.cy + dy) };
-        }
+        const moveis = deslocamentoDoGrupo(refs.current.nivel.etapas, ids, id, dx, dy);
         onMover(congelar(moveis));
       } else if (!moveu && !idsDoGrupo) {
         const et = refs.current.nivel.etapas.find((q) => q.id === id);
@@ -376,20 +393,48 @@ export default function QuadroDoMapa(p: Props) {
   };
 
   const comecarFundo = (ev: React.PointerEvent) => {
-    if (ev.button !== 0) return;
+    if (![0, 1, 2].includes(ev.button)) return;
+    if ((ev.target as Element).closest("[data-etapa], [data-sem-roda], button, input, textarea, a, [data-camada-ao-vivo]")) return;
+    cancelarFundo.current?.();
+    direitoArrastado.current = false;
+    const pan = ev.button !== 0 || espacoRef.current || ev.pointerType === "touch";
+    if (ev.button !== 2) ev.preventDefault();
     const x0 = ev.clientX, y0 = ev.clientY, v0 = refs.current.visao;
+    const base = ev.shiftKey || ev.ctrlKey || ev.metaKey ? [...refs.current.marcadas] : [];
+    const origem = mundo(x0, y0);
+    const rect = area.current!.getBoundingClientRect();
     let moveu = false;
-    const mover = (e: PointerEvent) => {
+    const atualizar = (e: PointerEvent) => {
       if (!moveu && Math.hypot(e.clientX - x0, e.clientY - y0) > 3) moveu = true;
-      if (moveu) { mexeu.current = true; setVisao({ ...v0, x: v0.x + e.clientX - x0, y: v0.y + e.clientY - y0 }); }
+      if (!moveu) return;
+      if (pan) {
+        mexeu.current = true;
+        setPanAtivo(true);
+        if (ev.button === 2) direitoArrastado.current = true;
+        setVisao({ ...v0, x: v0.x + e.clientX - x0, y: v0.y + e.clientY - y0 });
+      } else {
+        const fim = mundo(e.clientX, e.clientY);
+        setCaixa({ x: Math.min(x0, e.clientX) - rect.left, y: Math.min(y0, e.clientY) - rect.top, w: Math.abs(e.clientX - x0), h: Math.abs(e.clientY - y0) });
+        setMarcadas([...new Set([...base, ...etapasNaCaixa(refs.current.nivel.etapas, { x: origem.x, y: origem.y, w: fim.x - origem.x, h: fim.y - origem.y })])]);
+        setSetaAtiva(null);
+      }
     };
-    const soltar = () => {
-      window.removeEventListener("pointermove", mover);
+    const limpar = () => {
+      window.removeEventListener("pointermove", atualizar);
       window.removeEventListener("pointerup", soltar);
-      if (!moveu) { setMarcadas([]); setSetaAtiva(null); setRenomeando(null); onFundo(); }
+      window.removeEventListener("pointercancel", cancelar);
+      setCaixa(null); setPanAtivo(false); cancelarFundo.current = null;
     };
-    window.addEventListener("pointermove", mover);
+    const cancelar = () => { limpar(); if (!pan) setMarcadas(base); };
+    const soltar = (e: PointerEvent) => {
+      atualizar(e);
+      limpar();
+      if (!moveu && ev.button === 0 && !espacoRef.current) { setMarcadas([]); setSetaAtiva(null); setRenomeando(null); onFundo(); }
+    };
+    cancelarFundo.current = cancelar;
+    window.addEventListener("pointermove", atualizar);
     window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", cancelar);
   };
 
   useEffect(() => () => { if (espera.current) window.clearTimeout(espera.current); }, []);
@@ -441,21 +486,15 @@ export default function QuadroDoMapa(p: Props) {
   const grupos = nivel.grupos || [];
   const agrupadas = selecionadas.length > 0 && grupos.some((g) => selecionadas.every((e) => g.ids.includes(e.id)));
   const caixaDaSelecao = (() => {
-    if (!selecionadas.length || emArrasto || ligando) return null;
+    if (!selecionadas.length || emArrasto || ligando || caixa) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity;
     for (const e of selecionadas) { const q = posicaoDa(e); x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x + q.w); }
     const t = tela((x0 + x1) / 2, y0);
     return { x: Math.max(250, Math.min(tam.w - 250, t.x)), y: Math.max(56, t.y - 14) };
   })();
-  // Mini-mapa só aparece quando parte do funil está fora da vista (ou se a pessoa ligar).
-  const foraDaVista = (() => {
-    if (!tam.w || !nivel.etapas.length) return false;
-    const c = caixaDoNivel(nivel);
-    const x0 = visao.x + c.x * visao.s, y0 = visao.y + c.y * visao.s;
-    return x0 < -4 || y0 < -4 || x0 + c.w * visao.s > tam.w + 4 || y0 + c.h * visao.s > tam.h + 4;
-  })();
-  const [miniLigado, setMiniLigado] = useState<boolean | null>(null);
-  const mostrarMini = miniLigado === null ? foraDaVista : miniLigado;
+  // O mini-mapa só aparece por escolha explícita da pessoa.
+  const [miniLigado, setMiniLigado] = useState(false);
+  const mostrarMini = miniLigado;
   const setaSel = setaAtiva ? nivel.setas.find((s) => s.id === setaAtiva) : null;
   const geoSel = setaSel ? trechoDaSeta(setaSel) : null;
 
@@ -463,8 +502,10 @@ export default function QuadroDoMapa(p: Props) {
     <div
       ref={area}
       className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none"
-      style={{ backgroundColor: FUNDO_DO_CANVAS, backgroundImage: "radial-gradient(circle, rgba(17,17,17,0.16) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : redim ? "nwse-resize" : undefined }}
+      style={{ backgroundColor: FUNDO_DO_CANVAS, backgroundImage: "radial-gradient(circle, rgba(17,17,17,0.16) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto || panAtivo ? "grabbing" : espaco ? "grab" : ligando || caixa ? "crosshair" : redim ? "nwse-resize" : undefined }}
       onPointerDown={comecarFundo}
+      title={DICA_DO_QUADRO}
+      onContextMenu={ev => { if (direitoArrastado.current) { ev.preventDefault(); direitoArrastado.current = false; } }}
       data-quadro-do-mapa=""
       data-escala={visao.s.toFixed(3)}
       aria-label={`Canvas: ${nivel.titulo}`}
@@ -569,6 +610,7 @@ export default function QuadroDoMapa(p: Props) {
                 if (k.key === "ArrowRight" && temFilho && k.shiftKey) onAbrirCanvas(e.id);
               }}
               data-etapa={e.id}
+              data-marcada={marcadas.includes(e.id) ? "" : undefined}
               data-tipo={e.tipo}
               data-x={Math.round(pos.cx)}
               data-y={Math.round(pos.cy)}
@@ -640,6 +682,8 @@ export default function QuadroDoMapa(p: Props) {
         </svg>
       </div>
 
+      {caixa ? <div className="pointer-events-none absolute z-20 rounded-md border-[1.5px] border-dashed border-[#00A500] bg-[rgba(0,165,0,.08)]" style={{ left: caixa.x, top: caixa.y, width: caixa.w, height: caixa.h }} data-caixa-de-selecao="" /> : null}
+
       {caixaDaSelecao ? (
         <div className="absolute z-30" style={{ left: caixaDaSelecao.x, top: caixaDaSelecao.y, transform: "translate(-50%, -100%)" }} data-sem-roda="">
           <BarraDeSelecao
@@ -682,7 +726,7 @@ export default function QuadroDoMapa(p: Props) {
       {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}
 
       <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
-        <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
+        <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title={DICA_DO_QUADRO}>
           <Maximize className="h-4 w-4" aria-hidden="true" /> Caber na tela
         </button>
         {p.onOrganizar ? (

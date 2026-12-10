@@ -20,6 +20,7 @@ export const PASSO_Y = 216;
 export const MARGEM = 40;
 /** Passo do encaixe ao soltar um cartão. */
 export const GRADE = 16;
+export const LIMITE_DO_CANVAS = 20000;
 
 export function tamanhoDa(e: EtapaDoMapa) {
   const forma = e.tipo === "nota" ? "nota" : ETAPAS[e.tipo].forma;

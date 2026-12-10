@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { larguraDaMidia, rotuloDaProporcao } from "../proporcao";
 import { ChevronRight, MousePointerClick, Plus } from "lucide-react";
 import { ETAPAS, visualDa } from "../catalogo";
 import { tamanhoDa } from "../layout";
@@ -36,7 +37,7 @@ function Preco({ e }: { e: EtapaDoMapa }) {
  * Parado, uma película deixa arrastar o cartão; "Navegar" solta a página para rolar e clicar
  * (sair com o mouse do cartão volta a película). Site que recusa quadro: aviso com "Abrir em nova aba".
  */
-function PaginaNoCartao({ url, sugerida }: { url: string; sugerida: boolean }) {
+export function PaginaNoCartao({ url, sugerida }: { url: string; sugerida: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const perto = usePertoDaTela(ref);
   const [medida, setMedida] = useState({ w: 0, h: 0 });
@@ -54,7 +55,7 @@ function PaginaNoCartao({ url, sugerida }: { url: string; sugerida: boolean }) {
   const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
   return (
     <div ref={ref} className="relative h-full w-full bg-[#F7F8F9]" data-miniatura="pagina" data-sem-roda={navegando ? "" : undefined} onPointerLeave={() => setNavegando(false)}>
-      {medida.w > 0 && medida.h > 0 ? <PaginaAoVivo url={url} largura={medida.w} altura={medida.h} ativo={perto} interativo={navegando} compacto /> : null}
+      <PaginaAoVivo key={url} url={url} largura={medida.w} altura={medida.h} ativo={perto} interativo={navegando} compacto previaDoCartao />
       {!navegando ? (
         <button
           type="button"
@@ -195,7 +196,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     return (
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="canal">
         <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-[3px] border-white" style={{ background: def.fundo, boxShadow: anel }}>
-          {mini.tipo === "pagina" ? <span className="block h-full w-full overflow-hidden rounded-full"><PaginaNoCartao url={mini.url} sugerida={mini.sugerida} /></span> : temImagem ? <ImagemNitida src={(mini as { imagem: string }).imagem} lado={t.w} fundo={def.fundo} redonda dados={{ "data-miniatura": "criativo" }} /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
+          {mini.tipo === "pagina" ? <span className="block h-full w-full overflow-hidden rounded-full"><PaginaNoCartao url={mini.url} sugerida={mini.sugerida} /></span> : temImagem ? <ImagemNitida src={(mini as { imagem: string }).imagem} lado={t.w} fundo={def.fundo} fallback={<Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />} redonda dados={{ "data-miniatura": "criativo" }} /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
         </div>
         {temImagem ? (
           <span className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white shadow-sm" style={{ background: def.fundo }}>
@@ -248,7 +249,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
       <Preco e={e} />
       <div className="flex items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4 py-3" style={{ boxShadow: anel, minHeight: t.h }}>
         {e.imagem ? (
-          <span className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl"><ImagemNitida src={e.imagem} lado={56} fundo={def.fundo} /></span>
+          <MidiaDoCriativo key={e.imagem} src={e.imagem} altura={Math.max(0, t.h - 26)} largura={t.w} fundo={def.fundo} Icone={Icone} cor={def.cor} />
         ) : (
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: def.fundo }}>
             <Icone className="h-7 w-7" style={{ color: def.cor }} aria-hidden="true" />
@@ -262,4 +263,14 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
       </div>
     </div>
   );
+}
+
+function MidiaDoCriativo({ src, altura, largura, fundo, Icone, cor }: { src: string; altura: number; largura: number; fundo: string; Icone: typeof Plus; cor: string }) {
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  if (falhou) return <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: fundo }} data-imagem-falhou="" title="Imagem do criativo indisponível"><Icone className="h-7 w-7" style={{ color: cor }} aria-hidden="true" /></span>;
+  const w = natural ? larguraDaMidia(natural, altura, largura) : Math.min(altura, largura / 2);
+  return <span className="block shrink-0 overflow-hidden rounded-2xl" style={{ width: w, height: natural ? altura : w, background: fundo }} data-miniatura="criativo" data-proporcao={natural ? rotuloDaProporcao(natural.w, natural.h) : undefined}>
+    <img src={src} alt="" draggable={false} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" style={{ objectFit: "contain" }} onLoad={ev => setNatural({ w: ev.currentTarget.naturalWidth, h: ev.currentTarget.naturalHeight })} onError={() => setFalhou(true)} />
+  </span>;
 }
