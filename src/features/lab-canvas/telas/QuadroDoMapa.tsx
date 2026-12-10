@@ -3,7 +3,7 @@ import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } f
 import { toast } from "sonner";
 import { deslocamentoDoGrupo, etapasNaCaixa, type CaixaDeSelecao } from "../selecao";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { agruparPorDestino, curvaDaSeta, caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis } from "../layout";
+import { agruparPorDestino, curvaDaSeta, caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis, tamanhoDa } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
 import type { FunilAoVivo, PapelDoFunil } from "../funil-ao-vivo";
 import { montarCamada, unirCaixas, type Retangulo } from "../funil-camada";
@@ -98,7 +98,37 @@ export default function QuadroDoMapa(p: Props) {
 
   // O funil distribuído na área útil: as etapas da grade esticam até ocupar a tela inteira.
   const util = useMemo(() => ({ w: tam.w, h: Math.max(120, tam.h - RESERVA_EMBAIXO) }), [tam.w, tam.h]);
-  const nivel = useMemo(() => distribuir(nivelSalvo, util).nivel, [nivelSalvo, util]);
+  const distribuido = useMemo(() => distribuir(nivelSalvo, util).nivel, [nivelSalvo, util]);
+  const [alturasExibidas, setAlturasExibidas] = useState<Record<string, number>>({});
+  // Injeta depois da distribuição: a medição nunca desloca os centros nem entra no mapa salvo.
+  const nivel = useMemo(() => ({ ...distribuido, etapas: distribuido.etapas.map(e =>
+    ETAPAS[e.tipo].forma === "pagina" && typeof e.altura !== "number" && alturasExibidas[e.id] !== undefined
+      ? { ...e, alturaDeExibicao: alturasExibidas[e.id] } : e,
+  ) }), [distribuido, alturasExibidas]);
+
+  useLayoutEffect(() => {
+    const elementos = area.current?.querySelectorAll<HTMLElement>("[data-medida-do-cartao]");
+    if (!elementos) return;
+    const medir = () => {
+      const medidas: Record<string, number> = {};
+      elementos.forEach(el => {
+        const id = el.dataset.medidaDoCartao!;
+        const e = distribuido.etapas.find(e => e.id === id);
+        if (!e || typeof e.altura === "number") return;
+        // offsetHeight não inclui o zoom do canvas; +2 são as bordas externas.
+        medidas[id] = Math.max(tamanhoDa({ ...e, alturaDeExibicao: undefined }).h, el.offsetHeight + 2);
+      });
+      setAlturasExibidas(antes => {
+        const mudou = Object.keys(antes).length !== Object.keys(medidas).length || Object.entries(medidas).some(([id, h]) => antes[id] === undefined || Math.abs(antes[id] - h) >= 1);
+        return mudou ? medidas : antes;
+      });
+    };
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    elementos.forEach(el => ro.observe(el));
+    return () => ro.disconnect();
+  }, [distribuido, chaveDoAjuste]);
 
   const setasExibidas = useMemo(() => setasVisiveis(nivel.setas), [nivel.setas]);
 
@@ -139,7 +169,7 @@ export default function QuadroDoMapa(p: Props) {
     if (!jaAjustou.current) { jaAjustou.current = true; ajustar(); }
   }, [tam.w, ajustar]);
   const mexeu = useRef(false);
-  useEffect(() => { if (jaAjustou.current && !mexeu.current) ajustar(); }, [tam.w, tam.h, ajustar]);
+  useEffect(() => { if (jaAjustou.current && !mexeu.current) ajustar(); }, [tam.w, tam.h, alturasExibidas, ajustar]);
   useEffect(() => { if (jaAjustou.current) ajustar(); mexeu.current = false; setMarcadas([]); setSetaAtiva(null); setRenomeando(null); }, [chaveDoAjuste, ajustar]);
   const quantas = nivel.etapas.length;
   const antes = useRef(quantas);

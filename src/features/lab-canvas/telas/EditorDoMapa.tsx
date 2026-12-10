@@ -11,6 +11,7 @@ import { canvasDoMapa, mapaDoCanvas, nivelNoCaminho, trocarNivel } from "../pers
 import { filhoDeAnuncios, modeloPorId } from "../templates";
 import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono";
 import { lerContaDaAceleriq, lerCriativos, lerSitesDoDono, type AlvoDasFontes } from "../fontes";
+import { capaLocalDa, lerCapasLocais } from "../capas-locais";
 import { ProvedorDeMiniaturas } from "../miniaturas";
 import { ContextoAoVivo, chipsAoVivo, useAoVivo, type AoVivo } from "../ao-vivo";
 import { useFunilAoVivo } from "../funil-ao-vivo";
@@ -179,10 +180,23 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         : { clienteId: null, contaExternaId: null };
   const sitesDoDono = useQuery({ queryKey: ["lab-canvas", "sites", mapa?.dono.tipo === "cliente" ? mapa.dono.clienteId : null], queryFn: () => lerSitesDoDono(mapa && mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : null), enabled: !!mapa && mapa.dono.tipo !== "livre", staleTime: 300_000 });
   const criativosDoDono = useQuery({ queryKey: ["lab-canvas", "criativos", alvo, null], queryFn: () => lerCriativos(alvo, null), enabled: !!(alvo.clienteId || alvo.contaExternaId), staleTime: 60_000 });
+  const consultaCapas = useQuery({ queryKey: ["lab-canvas", "capas-locais"], queryFn: lerCapasLocais, staleTime: Infinity });
+  const capasLocais = useMemo(() => {
+    const resultado: Record<string, { imagem: string; origem: string }> = {};
+    // O nível aberto inclui também os canvas internos, sem misturar ids de outros níveis.
+    for (const e of nivel?.etapas || []) {
+      const capas = consultaCapas.data || [];
+      const imagem = capaLocalDa(e, projetoId, capas);
+      const capa = capas.find(c => c.projeto === projetoId && c.etapa === e.id && c.arquivo === e.escolhas?.arquivo && c.imagem === imagem);
+      if (imagem && capa) resultado[e.id] = { imagem, origem: capa.origem };
+    }
+    return resultado;
+  }, [nivel, projetoId, consultaCapas.data]);
   const miniaturas = useMemo(() => ({
+    capasLocais,
     siteSugerido: (sitesDoDono.data && sitesDoDono.data[0] && sitesDoDono.data[0].url) || (mapa && mapa.dono.tipo !== "cliente" ? "https://aceleriq.com" : null),
     criativos: (criativosDoDono.data || []).map((c) => c.miniatura).filter((x): x is string => !!x).slice(0, 6),
-  }), [sitesDoDono.data, criativosDoDono.data, mapa]);
+  }), [sitesDoDono.data, criativosDoDono.data, mapa, capasLocais]);
   const clienteDaAgenda = mapa && mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : mapa && mapa.dono.tipo === "aceleriq" ? clienteAceleriq?.id || null : null;
   // Leva C: os nós ligados a um ativo da base mostram o link de hoje (mudou no cadastro, muda aqui).
   const clienteDaIA = mapa ? (mapa.dono.tipo === "cliente" ? mapa.dono.clienteId : clienteAceleriq?.id || null) : null;

@@ -13,7 +13,7 @@ import type { EtapaDoMapa } from "../tipos";
 
 /**
  * Cartão de uma etapa (INF-24 v3): maior e com miniatura REAL sempre à vista.
- * - página: foto da página em cima (link da etapa ou site sugerido do dono) + nome e legenda;
+ * - página: foto da página em cima (link próprio da etapa) + nome e legenda;
  * - canal (Anúncios, Orgânico...): círculo com a miniatura do criativo e o nome embaixo;
  * - WhatsApp: mini conversa;
  * - bloco: ícone, nome e legenda.
@@ -112,19 +112,20 @@ function SinalVivo({ e, curto }: { e: EtapaDoMapa; curto?: boolean }) {
   );
 }
 
-function Sinais({ e, temFilho }: { e: EtapaDoMapa; temFilho: boolean }) {
+function Sinais({ e, temFilho, semReserva }: { e: EtapaDoMapa; temFilho: boolean; semReserva?: boolean }) {
   const vivo = metricaAoVivo(e, useNumerosAoVivo());
   const m0 = vivo || (e.metricas && e.metricas.find((x) => x.valor));
   // Leva C: número vivo sem dado não ocupa o cartão (o "sem dado" fica na janela da etapa).
   const m = m0 && (m0.fonte === "conectar" || m0.valor) ? m0 : null;
+  if (semReserva && !m && !e.estado && !e.copy && !temFilho) return null;
   return (
-    <>
+    <div className={`mt-0.5 flex items-center gap-2 ${semReserva ? "" : "min-h-[14px]"}`} data-sinais="">
       {m && m.fonte === "conectar" ? <span className="rounded-full border border-dashed border-[#B9BFC6] px-1.5 text-[11.5px] text-[#4A5057]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>
         : m ? <span className="flex min-w-0 items-center gap-1 truncate text-[13px] text-[#4A5057]" title={`fonte: ${m.fonte}`} data-numero-vivo={vivo ? "" : undefined}>{vivo ? <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" /> : null}{m.rotulo}: <b className={m.valor ? "text-[#111]" : "font-normal italic text-[#8A9097]"}>{m.valor ?? "sem dado"}</b></span> : null}
       {e.estado ? <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#007A00]"><span className="h-2 w-2 rounded-full bg-[#00A500]" />{e.estado}</span> : null}
       {e.copy ? <span className="rounded-full bg-[#EDE7FF] px-1.5 text-[11px] font-semibold text-[#5B3CC4]" title="Este nó tem copy aplicada">copy</span> : null}
       {temFilho ? <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#9AA0A6]" aria-label="abre um canvas interno" /> : null}
-    </>
+    </div>
   );
 }
 
@@ -136,13 +137,20 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   const t = tamanhoDa(e);
   const dados = useDadosDasMiniaturas();
   const mini = miniaturaDa(e, dados);
+  const capaLocal = !e.imagem && e.tipo === "criativo" ? dados.capasLocais?.[e.id] : undefined;
+  const imagem = e.imagem || capaLocal?.imagem;
   const anel = selecionada ? `0 0 0 3px ${VERDE}, 0 14px 30px -14px rgba(17,17,17,.35)` : "0 1px 2px rgba(17,17,17,.06), 0 12px 26px -16px rgba(17,17,17,.24)";
 
   const areaDaMiniatura = (altura?: string) => {
     if (mini.tipo === "pagina") return <PaginaNoCartao url={mini.url} sugerida={mini.sugerida} />;
-    if (mini.tipo === "criativo") return <ImagemNitida src={mini.imagem} lado={t.w} fundo={def.fundo} dados={{ "data-miniatura": "criativo" }} />;
+    if (mini.tipo === "criativo") return <ImagemNitida className={def.forma === "pagina" ? "[&_img]:object-contain" : undefined} src={mini.imagem} lado={t.w} fundo={def.fundo} dados={{ "data-miniatura": "criativo" }} />;
     if (mini.tipo === "whatsapp") return <MiniConversa destino={mini.destino} texto={mini.texto} />;
     void altura;
+    if (mini.acao === "Sem página ligada") return <div className="flex h-full w-full flex-col items-center justify-center gap-1.5" style={{ background: def.fundo }} data-miniatura="sem-pagina">
+      <Icone className="h-7 w-7" style={{ color: def.cor, opacity: 0.8 }} aria-hidden="true" />
+      <span className="text-[13px] font-medium text-[#3D4247]">Sem página ligada</span>
+      <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#B8BFC6] bg-white/80 px-2.5 py-0.5 text-[12.5px] font-medium text-[#3D4247]"><Plus className="h-3.5 w-3.5" aria-hidden="true" /> Ligar página</span>
+    </div>;
     return <Vazia acao={mini.acao} cor={def.cor} fundo={def.fundo} Icone={Icone} />;
   };
 
@@ -213,15 +221,19 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   }
 
   if (def.forma === "pagina") {
+    const padrao = tamanhoDa({ ...e, altura: undefined, alturaDeExibicao: undefined }).h;
+    const alturaFixa = typeof e.altura === "number";
     return (
-      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="pagina">
+      <div className="relative" style={{ width: t.w, ...(alturaFixa ? { height: t.h } : { minHeight: padrao }) }} data-forma="pagina">
         <Preco e={e} />
-        <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel }}>
-          <div className="min-h-[56px] flex-1 overflow-hidden border-b border-[#EEF0F2]">{areaDaMiniatura()}</div>
-          <div className="flex shrink-0 flex-col justify-center px-4 py-2">
-            <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
-            <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || def.rotulo}</p>
-            <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
+        <div className="overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel, ...(alturaFixa ? { height: t.h } : { minHeight: padrao }) }}>
+          <div data-medida-do-cartao={e.id}>
+            <div className="w-full overflow-hidden" style={{ height: Math.round((t.w - 2) * 10 / 16) }} data-area-da-pagina="" data-proporcao="16:10">{areaDaMiniatura()}</div>
+            <div className="flex flex-col justify-center px-4 py-1.5">
+              <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
+              <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || def.rotulo}</p>
+              <Sinais e={e} temFilho={temFilho} semReserva />
+            </div>
           </div>
         </div>
       </div>
@@ -247,9 +259,9 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   return (
     <div className="relative" style={{ width: t.w, minHeight: t.h }} data-forma="bloco">
       <Preco e={e} />
-      <div className="flex items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4 py-3" style={{ boxShadow: anel, minHeight: t.h }}>
-        {e.imagem ? (
-          <MidiaDoCriativo key={e.imagem} src={e.imagem} altura={Math.max(0, t.h - 26)} largura={t.w} fundo={def.fundo} Icone={Icone} cor={def.cor} />
+      <div className={`flex items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4 ${imagem ? "py-2" : "py-3"}`} style={{ boxShadow: anel, minHeight: t.h }}>
+        {imagem ? (
+          <MidiaDoCriativo key={imagem} src={imagem} origemLocal={capaLocal?.origem} altura={Math.max(0, t.h - 18)} largura={t.w} fundo={def.fundo} Icone={Icone} cor={def.cor} />
         ) : (
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: def.fundo }}>
             <Icone className="h-7 w-7" style={{ color: def.cor }} aria-hidden="true" />
@@ -258,19 +270,19 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
         <div className="min-w-0 flex-1">
           <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
           <p className="truncate text-[14px] text-[#4A5057]">{e.legenda || e.ferramenta || def.rotulo}</p>
-          <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
+          <Sinais e={e} temFilho={temFilho} />
         </div>
       </div>
     </div>
   );
 }
 
-function MidiaDoCriativo({ src, altura, largura, fundo, Icone, cor }: { src: string; altura: number; largura: number; fundo: string; Icone: typeof Plus; cor: string }) {
+function MidiaDoCriativo({ src, altura, largura, fundo, Icone, cor, origemLocal }: { origemLocal?: string; src: string; altura: number; largura: number; fundo: string; Icone: typeof Plus; cor: string }) {
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [falhou, setFalhou] = useState(false);
   if (falhou) return <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl" style={{ background: fundo }} data-imagem-falhou="" title="Imagem do criativo indisponível"><Icone className="h-7 w-7" style={{ color: cor }} aria-hidden="true" /></span>;
   const w = natural ? larguraDaMidia(natural, altura, largura) : Math.min(altura, largura / 2);
-  return <span className="block shrink-0 overflow-hidden rounded-2xl" style={{ width: w, height: natural ? altura : w, background: fundo }} data-miniatura="criativo" data-proporcao={natural ? rotuloDaProporcao(natural.w, natural.h) : undefined}>
-    <img src={src} alt="" draggable={false} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" style={{ objectFit: "contain" }} onLoad={ev => setNatural({ w: ev.currentTarget.naturalWidth, h: ev.currentTarget.naturalHeight })} onError={() => setFalhou(true)} />
+  return <span className="block shrink-0 overflow-hidden rounded-md" data-raio="6" title={origemLocal !== undefined ? `Capa local da prévia: ${origemLocal}` : undefined} style={{ width: w, height: natural ? altura : w, background: fundo, borderRadius: 6 }} data-miniatura="criativo" data-proporcao={natural ? rotuloDaProporcao(natural.w, natural.h) : undefined}>
+    <img data-capa-local={origemLocal !== undefined ? "" : undefined} src={src} alt="" draggable={false} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-contain" style={{ objectFit: "contain" }} onLoad={ev => setNatural({ w: ev.currentTarget.naturalWidth, h: ev.currentTarget.naturalHeight })} onError={() => setFalhou(true)} />
   </span>;
 }

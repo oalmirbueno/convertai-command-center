@@ -72,6 +72,8 @@ export interface EtapaDoMapa {
   /** INF-27: largura e altura escolhidas na alça do canto (px do mundo). Sem elas vale o tamanho do tipo. */
   largura?: number;
   altura?: number;
+  /** só tela; nunca salvo */
+  alturaDeExibicao?: number;
   /** Nota / caixa de texto livre (tipo "nota"). */
   texto?: string;
   variante?: "nota" | "texto";

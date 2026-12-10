@@ -42,8 +42,8 @@ describe("INF-34 criativos reais", () => {
     carregar(img, Number(w), Number(h));
     const caixa = r.container.querySelector<HTMLElement>('[data-miniatura="criativo"]')!;
     expect(caixa.dataset.proporcao).toBe(razao); expect(img.style.objectFit).toBe("contain");
-    expect(parseFloat(caixa.style.width)).toBeCloseTo(larguraDaMidia({ w: Number(w), h: Number(h) }, 78, 224));
-    expect(caixa.style.height).toBe("78px");
+    expect(parseFloat(caixa.style.width)).toBeCloseTo(larguraDaMidia({ w: Number(w), h: Number(h) }, 86, 224));
+    expect(caixa.style.height).toBe("86px");
   });
   it("erro volta ao ícone, e criativo sem imagem nunca inventa foto", () => {
     const r = render(<CartaoDaEtapa e={criativo} selecionada={false} temFilho={false} />);
@@ -59,7 +59,7 @@ describe("INF-34 criativos reais", () => {
     const r = render(<CartaoDaEtapa e={{ ...criativo, titulo }} selecionada={false} temFilho={false} />);
     carregar(r.container.querySelector("img")!, 1920, 1080);
     expect(r.container.querySelector<HTMLElement>('[data-forma="bloco"]')!.style.minHeight).toBe("104px");
-    expect(r.container.querySelector<HTMLElement>('[data-miniatura="criativo"]')!.style.height).toBe("78px");
+    expect(r.container.querySelector<HTMLElement>('[data-miniatura="criativo"]')!.style.height).toBe("86px");
     const t = r.container.querySelector<HTMLElement>("[data-titulo-do-cartao]")!;
     expect(t.textContent).toBe(titulo); expect(t.className).not.toContain("line-clamp");
   });

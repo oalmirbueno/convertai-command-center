@@ -29,7 +29,7 @@ export function tamanhoDa(e: EtapaDoMapa) {
   const padrao = f === 1 ? base : { w: Math.round(base.w * f), h: Math.round(base.h * f) };
   // INF-27: medida da alça de tamanho manda (o círculo do canal continua redondo).
   const w = typeof e.largura === "number" ? e.largura : padrao.w;
-  const h = typeof e.altura === "number" ? e.altura : padrao.h;
+  const h = typeof e.altura === "number" ? e.altura : e.alturaDeExibicao ?? padrao.h;
   if (forma === "canal" && (typeof e.largura === "number" || typeof e.altura === "number")) { const l = Math.max(w, h); return { w: l, h: l }; }
   return { w, h };
 }
