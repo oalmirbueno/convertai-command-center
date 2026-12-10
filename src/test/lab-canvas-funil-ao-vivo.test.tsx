@@ -321,10 +321,39 @@ describe("5. nós na tela com os números reais do GMN", () => {
     for (const s of ["anuncio", "landing", "rafael", "crm", "fechamento", "n8n"]) expect(leg.querySelector(`[data-legenda="${s}"]`)).not.toBeNull();
     expect(leg.textContent).toMatch(/Lido às \d{2}:\d{2}:\d{2} · a cada 60 s/);
     const cores = new Set(Array.from(document.querySelectorAll("[data-trilha]")).map((p) => `${p.getAttribute("data-trilha")}:${p.getAttribute("stroke")}`));
-    expect(cores).toContain("landing:#111111");
-    expect(cores).toContain("crm:#007A00");
+    expect(cores).toContain("landing:#9AAEBF");
+    expect(cores).toContain("crm:#89A3A6");
     expect(cores).toContain("fechamento:#00A500");
-    expect(cores).toContain("anuncio:#6B7178");
+    // Não redesenha anúncio → landing por cima da ligação do mapa.
+    expect(document.querySelector('[data-trilha][data-de^="etapa:"][data-para^="etapa:"]')).toBeNull();
+    expect(leg.querySelector("svg")).toBeNull();
+    for (const path of document.querySelectorAll("[data-trilha]")) {
+      expect(path.getAttribute("stroke-width")).toBe("1");
+      expect(path.getAttribute("stroke-opacity")).toBe("0.5");
+      expect(path.getAttribute("stroke-dasharray")).toBe("4 6");
+    }
+  });
+
+  it("realça só vínculos ligados ao hover da etapa/CRM e à seleção do CRM", () => {
+    render(<Quadro mapa={gmnMapa} funil={dados} />);
+    const v = document.querySelector('[data-vinculo="entrada:oferta_1"]')!;
+    const outro = document.querySelector('[data-vinculo^="principal:"]')!;
+    expect(v.getAttribute("stroke-opacity")).toBe("0.28");
+    expect(v.getAttribute("stroke-width")).toBe("1");
+    fireEvent.pointerEnter(document.querySelector('[data-etapa="oferta_1"]')!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
+    expect(v.getAttribute("stroke-width")).toBe("1.5");
+    expect(outro.getAttribute("stroke-opacity")).toBe("0.28");
+    fireEvent.pointerLeave(document.querySelector('[data-etapa="oferta_1"]')!);
+    fireEvent.pointerEnter(no("crm-entrada")!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
+    fireEvent.pointerLeave(no("crm-entrada")!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.28");
+    fireEvent(document.querySelector('[data-etapa="oferta_1"]')!, new MouseEvent("pointerdown", { bubbles: true, button: 0, shiftKey: true }));
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
+    expect(outro.getAttribute("stroke-opacity")).toBe("0.28");
+    fireEvent.click(no("crm-entrada")!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
   });
 
   it("o botão 'Ao vivo' liga e desliga a camada inteira (e nada vai para o mapa salvo)", () => {
@@ -332,6 +361,7 @@ describe("5. nós na tela com os números reais do GMN", () => {
     expect(document.querySelector("[data-camada-ao-vivo]")).not.toBeNull();
     fireEvent.click(document.querySelector("[data-alternar-ao-vivo]")!);
     expect(document.querySelector("[data-camada-ao-vivo]")).toBeNull();
+    expect(document.querySelector("[data-trilha]")).toBeNull();
     expect(document.querySelector("[data-legenda-da-trilha]")).toBeNull();
     fireEvent.click(document.querySelector("[data-alternar-ao-vivo]")!);
     expect(document.querySelector("[data-camada-ao-vivo]")).not.toBeNull();
