@@ -417,10 +417,6 @@ export default function QuadroDoMapa(p: Props) {
   const troncos = agruparPorDestino(setasExibidas, nivel.etapas.map(deslocada));
   const grupoDaSeta = new Map(troncos.flatMap(grupo => grupo.setas.map(s => [s.id, grupo] as const)));
   const trechoDaSeta = (s: SetaDoMapa) => grupoDaSeta.get(s.id)?.trechos.get(s.id) || geometria(s);
-  const rotuloDaSeta = (s: SetaDoMapa) => {
-    const grupo = grupoDaSeta.get(s.id);
-    return grupo && grupo.setas.filter(s => s.rotulo || s.valor).length === 1 ? grupo.tronco : trechoDaSeta(s);
-  };
 
   const selecionadas = marcadas.map((id) => porId[id]).filter(Boolean) as EtapaDoMapa[];
   const grupos = nivel.grupos || [];
@@ -442,7 +438,7 @@ export default function QuadroDoMapa(p: Props) {
   const [miniLigado, setMiniLigado] = useState<boolean | null>(null);
   const mostrarMini = miniLigado === null ? foraDaVista : miniLigado;
   const setaSel = setaAtiva ? nivel.setas.find((s) => s.id === setaAtiva) : null;
-  const geoSel = setaSel ? rotuloDaSeta(setaSel) : null;
+  const geoSel = setaSel ? trechoDaSeta(setaSel) : null;
 
   return (
     <div
@@ -607,7 +603,7 @@ export default function QuadroDoMapa(p: Props) {
         {/* Rótulos e valores das setas por cima dos cartões: nunca ficam escondidos atrás de um cartão. */}
         <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} style={{ zIndex: 5 }} aria-hidden="true">
           {setasExibidas.map((s) => {
-            const g = rotuloDaSeta(s);
+            const g = trechoDaSeta(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
             const cor = COR_DA_SETA[tom];

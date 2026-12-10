@@ -205,21 +205,35 @@ export function agruparPorDestino(setas: readonly SetaDoMapa[], etapas: readonly
     // Amostragem de 1/128 da cúbica, incluindo a junção e os extremos.
     return Array.from({ length: 129 }, (_, i) => curva.ponto(i / 128)).some(q => q.x > p.x && q.x < p.x+p.w && q.y > p.y && q.y < p.y+p.h);
   });
-  for (const [para, candidatas] of destinos) {
-    if (new Set(candidatas.map(s => s.de)).size < 2) continue;
+  for (const [para, entradas] of destinos) {
+    if (new Set(entradas.map(s => s.de)).size < 2) continue;
     const destino = posicaoDa(porId.get(para)!);
-    const origens = candidatas.map(s => posicaoDa(porId.get(s.de)!));
-    const media = origens.reduce((a, p) => ({ x: a.x + p.cx / origens.length, y: a.y + p.cy / origens.length }), { x: 0, y: 0 });
-    // O lado é comum aos centros das origens, não às antigas pontas individuais.
-    // Se dois lados forem possíveis (diagonal), prevalece a maior separação relativa.
+    const todasOrigens = entradas.map(s => posicaoDa(porId.get(s.de)!));
+    // Escolhe o maior conjunto pelo mesmo lado; entradas dos outros lados
+    // continuam com sua curva individual. Diagonais desempatam por distância.
     const lados = [
-      { lado: "h" as const, sinal: 1, comum: origens.every(p => p.cx < destino.x), distancia: (destino.cx - media.x) / destino.w },
-      { lado: "h" as const, sinal: -1, comum: origens.every(p => p.cx > destino.x + destino.w), distancia: (media.x - destino.cx) / destino.w },
-      { lado: "v" as const, sinal: 1, comum: origens.every(p => p.cy < destino.y), distancia: (destino.cy - media.y) / destino.h },
-      { lado: "v" as const, sinal: -1, comum: origens.every(p => p.cy > destino.y + destino.h), distancia: (media.y - destino.cy) / destino.h },
-    ].filter(l => l.comum).sort((a, b) => b.distancia - a.distancia);
+      { lado: "h" as const, sinal: 1 },
+      { lado: "h" as const, sinal: -1 },
+      { lado: "v" as const, sinal: 1 },
+      { lado: "v" as const, sinal: -1 },
+    ].map(l => {
+      const indices = todasOrigens.flatMap((p, i) => {
+        const comum = l.lado === "h"
+          ? (l.sinal === 1 ? p.cx < destino.x : p.cx > destino.x + destino.w)
+          : (l.sinal === 1 ? p.cy < destino.y : p.cy > destino.y + destino.h);
+        return comum ? [i] : [];
+      });
+      const candidatas = indices.map(i => entradas[i]);
+      const origens = indices.map(i => todasOrigens[i]);
+      const media = origens.reduce((a, p) => ({ x: a.x + p.cx / origens.length, y: a.y + p.cy / origens.length }), { x: 0, y: 0 });
+      const quantidade = new Set(candidatas.map(s => s.de)).size;
+      const distancia = l.lado === "h"
+        ? l.sinal * (destino.cx - media.x) / destino.w
+        : l.sinal * (destino.cy - media.y) / destino.h;
+      return { ...l, candidatas, origens, media, quantidade, distancia };
+    }).filter(l => l.quantidade >= 2).sort((a, b) => b.quantidade - a.quantidade || b.distancia - a.distancia);
     if (!lados.length) continue;
-    const { lado, sinal } = lados[0];
+    const { lado, sinal, candidatas, origens, media } = lados[0];
     const horizontal = lado === "h";
     const chegada: Ponta = horizontal
       ? { x: destino.cx - sinal * (destino.w / 2 + 6), y: destino.cy, lado }

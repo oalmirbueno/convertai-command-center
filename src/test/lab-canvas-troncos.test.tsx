@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { agruparPorDestino, distribuir, posicaoDa, setasVisiveis } from "@/features/lab-canvas/layout";
+import { agruparPorDestino, curvaDaSeta, distribuir, pontaDaSeta, posicaoDa, setasVisiveis } from "@/features/lab-canvas/layout";
 import QuadroDoMapa from "@/features/lab-canvas/telas/QuadroDoMapa";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa } from "@/features/lab-canvas/tipos";
 import reais from "./fixtures/lab-cinza-topologia-real.json";
@@ -27,7 +27,7 @@ describe("troncos por destino, somente na exibição", () => {
   it("não junta destinos diferentes, lados opostos nem origem única", () => {
     expect(agruparPorDestino(setas.map((s,i)=>({...s,para:etapas[i].id,de:"d"})),etapas)).toEqual([]);
     expect(agruparPorDestino(setas.slice(0,1),etapas)).toEqual([]);
-    expect(agruparPorDestino(setas,[...etapas.slice(0,2),etapa("c",1600,0),etapas[3]])).toEqual([]);
+    expect(agruparPorDestino(setas.slice(0,2),[etapa("a",0,0),etapa("b",1600,0),etapas[3]])).toEqual([]);
   });
   it.each(["esquerda", "direita", "acima", "abaixo"])("agrupa pelo lado comum %s e ancora no meio da borda", (lado) => {
     const horizontal = lado === "esquerda" || lado === "direita";
@@ -74,12 +74,52 @@ describe("troncos por destino, somente na exibição", () => {
     expect(container.querySelector("[data-seta-ativa]")?.getAttribute("data-seta")).toBe("a");
     expect(nivel).toEqual(antes);
   });
-  it("coloca a única pílula no tronco", () => {
-    const n = {...nivel,setas:setas.map((s,i)=>({...s,rotulo:i===0?"Única":undefined,valor:undefined}))};
+  it.each(["rotulo", "valor"] as const)("mantém a única pílula de %s no próprio trecho e Delete individual", (campo) => {
+    const n = {...nivel,setas:setas.map((s,i)=>({...s,rotulo:undefined,valor:undefined,[campo]:i===2?"Única":undefined}))};
     const grupo = agruparPorDestino(n.setas,n.etapas)[0];
-    const {container} = montar(n);
+    const trecho = grupo.trechos.get("c")!;
+    const apagar = vi.fn();
+    const {container} = montar(n, apagar);
+    const pilula = container.querySelector('[data-rotulo-da-seta="c"]')!;
+    const largura = Math.max(40, "Única".length * 6.4 + 18);
     expect(container.querySelectorAll("[data-rotulo-da-seta]")).toHaveLength(1);
-    expect(container.querySelector("[data-rotulo-da-seta]")?.getAttribute("transform")).toContain(`, ${grupo.tronco.my-10})`);
+    expect(pilula.getAttribute("transform")).toBe(`translate(${trecho.mx-largura/2}, ${trecho.my-10})`);
+    expect(container.querySelector('[data-tronco-de-setas] [data-rotulo-da-seta]')).toBeNull();
+    for (const alvo of [pilula, container.querySelector('[data-seta="c"] [data-toque-da-seta]')!]) {
+      fireEvent.pointerDown(alvo);
+      expect(container.querySelector('[data-seta-ativa]')?.getAttribute('data-seta')).toBe("c");
+      fireEvent.keyDown(window,{key:"Delete"});
+      expect(apagar).toHaveBeenLastCalledWith("c");
+    }
+    fireEvent.pointerDown(container.querySelector("[data-toque-do-tronco]")!);
+    expect(container.querySelector('[data-seta-ativa]')?.getAttribute('data-seta')).toBe("a");
+    fireEvent.keyDown(window,{key:"Delete"});
+    expect(apagar).toHaveBeenLastCalledWith("a");
+  });
+  it.each(["esquerda", "direita", "acima", "abaixo"])("escolhe o maior conjunto à %s e preserva as curvas opostas", (lado) => {
+    const horizontal = lado === "esquerda" || lado === "direita";
+    const sinal = lado === "esquerda" || lado === "acima" ? -1 : 1;
+    const origens = ["a", "b", "c", "e", "f"].map((id, i) => {
+      const eixo = (i < 3 ? sinal : -sinal) * 800;
+      const transversal = (i < 3 ? i - 1 : i - 3.5) * 250;
+      return etapa(id, horizontal ? eixo : transversal, horizontal ? transversal : eixo);
+    });
+    const destino = etapa("d", 0, 0);
+    // Insere o conjunto menor primeiro para não depender da ordem das setas.
+    const entradas = [...origens.slice(3), ...origens.slice(0, 3)].map(e => ({ id:e.id, de:e.id, para:"d" }));
+    const n = {...nivel, etapas:[...origens, destino], setas:entradas};
+    const antes = structuredClone(n);
+    const grupos = agruparPorDestino(n.setas, n.etapas);
+    expect(grupos).toHaveLength(1);
+    expect(grupos[0].setas.map(s=>s.id)).toEqual(["a", "b", "c"]);
+    const {container} = montar(n);
+    expect(container.querySelectorAll("path[marker-end]")).toHaveLength(3);
+    for (const origem of origens.slice(3)) {
+      const pt = pontaDaSeta(origem, destino);
+      const curva = curvaDaSeta(pt.de, pt.para);
+      expect(container.querySelector(`[data-seta="${origem.id}"] path[marker-end]`)?.getAttribute("d")).toBe(curva.d);
+    }
+    expect(n).toEqual(antes);
   });
   it("GMN real tem somente criativos→Landing; Apps não tem convergências", () => {
     for (const [i, r] of reais.entries()) {
