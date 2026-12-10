@@ -251,12 +251,26 @@ export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly 
   const saidas = troncos.saida === undefined ? [saida, ...xs.filter(dentro)] : [saida];
   const entradas = troncos.entrada === undefined ? [entrada, ...xs.filter(dentro)] : [entrada];
   const candidatosU = (linhas: number[]) => linhas.flatMap(y => saidas.flatMap(x => entradas.map(ex => u(x, y, ex))));
-  // Um card intermediário na mesma linha exige saída própria, pelo vão acima.
-  // Não confundir esta ligação com o leque dos destinos na coluna intermediária.
+  // INF-34 (rodada 4): um card intermediário na mesma linha exige saída própria. Sair pela lateral usaria o
+  // mesmo ponto da seta para o card do meio e contornaria esse card por três lados ("quadro").
+  // Por isso a ligação sai pela borda de baixo da origem, segue pelo vão livre abaixo da linha e entra
+  // pela borda de baixo do destino; se esse vão não estiver livre, tenta o vão acima, saindo pelo topo.
   const desvioProprio = !vertical && Math.abs(a.cy - b.cy) < 1 && caixas.some(c => Math.abs(c.cy - a.cy) < 1 && segmentoColide(inicio, fim, c, 12));
   if (desvioProprio) {
-    const acima = Math.min(a.y, b.y, ...locais.filter(c => segmentoColide(inicio, fim, c, 12)).map(c => c.y)) - (FOLGA_DA_ROTA + 8);
-    pontos = melhor(candidatosU([acima])) ?? pontos;
+    const x0 = Math.min(a.cx, b.cx), x1 = Math.max(a.cx, b.cx);
+    const naFaixa = caixas.filter(c => c.x + c.w >= x0 && c.x <= x1);
+    // A linha inclui os cards intermediários (que podem ser mais altos que origem/destino).
+    const naLinha = naFaixa.filter(c => c.y < Math.max(a.y + a.h, b.y + b.h) && c.y + c.h > Math.min(a.y, b.y));
+    const topoLinha = Math.min(a.y, b.y, ...naLinha.map(c => c.y)), baseLinha = Math.max(a.y + a.h, b.y + b.h, ...naLinha.map(c => c.y + c.h));
+    const folga = FOLGA_DA_ROTA + 8;
+    const sob = naFaixa.filter(c => c.y >= baseLinha - 1).map(c => c.y);
+    const yAbaixo = sob.length ? (baseLinha + Math.min(...sob)) / 2 : baseLinha + folga;
+    const sobre = naFaixa.filter(c => c.y + c.h <= topoLinha + 1).map(c => c.y + c.h);
+    const yAcima = sobre.length ? (topoLinha + Math.max(...sobre)) / 2 : topoLinha - folga;
+    const uVertical = (lado: 1 | -1, y: number): PontoDaRota[] => [
+      { x: a.cx, y: lado > 0 ? a.y + a.h + 6 : a.y - 6 }, { x: a.cx, y }, { x: b.cx, y }, { x: b.cx, y: lado > 0 ? b.y + b.h + 6 : b.y - 6 },
+    ];
+    pontos = [uVertical(1, yAbaixo), uVertical(-1, yAcima)].find(livre) ?? pontos;
   }
   if (!pontos) pontos = melhor(candidatosU(ys));
   let corredor = false;
@@ -281,7 +295,18 @@ export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly 
   const mundo = (p: PontoDaRota) => vertical ? { x: p.y, y: p.x } : p;
   const pts = (pontos ?? []).map(mundo);
   const ultimo = pontos?.[pontos.length - 2];
-  const rotulo = mundo(ultimo ? { x: (ultimo.x + fim.x) / 2, y: fim.y } : fim);
+  const fimReal = pontos?.[pontos.length - 1] ?? fim;
+  // Desvio próprio: o rótulo (20 px de altura) fica no trecho final, mas recuado do card de destino o bastante
+  // para não invadi-lo; se o trecho for curto, vai para o trecho horizontal do vão.
+  let rotulo = mundo(ultimo ? { x: (ultimo.x + fim.x) / 2, y: fim.y } : fim);
+  if (desvioProprio && ultimo && pontos && pontos.length >= 3) {
+    const comp = Math.abs(fimReal.y - ultimo.y) + Math.abs(fimReal.x - ultimo.x);
+    const recuo = Math.min(24, comp / 2);
+    const dir = { x: Math.sign(ultimo.x - fimReal.x), y: Math.sign(ultimo.y - fimReal.y) };
+    rotulo = comp >= 40 ? { x: fimReal.x + dir.x * recuo, y: fimReal.y + dir.y * recuo }
+      : { x: (pontos[1].x + pontos[2].x) / 2, y: pontos[1].y };
+  }
+
   return { d: pts.length ? caminhoArredondado(pts) : "", mx: rotulo.x, my: rotulo.y, pontos: pts, corredor, bloqueada, vertical, externa, desvioProprio };
 }
 

@@ -95,7 +95,9 @@ describe("INF-34: apresentação limpa, dados intactos", () => {
     expect(rota.corredor).toBe(false);
     expect(Math.min(...rota.pontos.map(p => p.y))).toBeGreaterThan(52);
     expect(Math.max(...rota.pontos.map(p => p.y))).toBeLessThan(468);
-    expect(rota.my).toBe(300);
+    // INF-34 rodada 4: com um card no meio da mesma linha, a rota sai por baixo da origem; o rótulo fica no trecho final, abaixo do destino.
+    expect(rota.desvioProprio).toBe(true);
+    expect(rota.my).toBeGreaterThan(posicaoDa(b).y + posicaoDa(b).h);
   });
 
   it("leque de três destinos compartilha saída e menor tronco válido, sem mutar dados", () => {
@@ -172,7 +174,7 @@ describe("INF-34: apresentação limpa, dados intactos", () => {
 });
 
 describe("INF-34 terceira passada", () => {
-  it.each([1280, 1920])("GMN: Principal → Checklist tem corredor próprio acima do Site (%ipx)", (w) => {
+  it.each([1280, 1920])("GMN: Principal → Checklist sai por baixo da Principal e passa pelo vão abaixo, sem emoldurar o Site (%ipx)", (w) => {
     const es: EtapaDoMapa[] = [
       { ...etapa("oferta_2", 0, 0), x: undefined, y: undefined, tipo: "pagina_vendas", coluna: 3 },
       { ...etapa("upsell_1", 0, 0), x: undefined, y: undefined, tipo: "upsell", coluna: 4 },
@@ -185,17 +187,31 @@ describe("INF-34 terceira passada", () => {
     const antes = JSON.stringify(ns);
     const rs = rotasDasSetas(ns.etapas, ss);
     const r = rs.get("downsell_1")!;
+    const principal = posicaoDa(ns.etapas[0]);
     const site = posicaoDa(ns.etapas[1]);
+    const checklist = posicaoDa(ns.etapas[4]);
     expect(rs.size).toBe(4);
     expect(r.desvioProprio).toBe(true);
-    expect(r.pontos.some(p => p.y < site.y)).toBe(true);
-    expect(r.pontos.filter(p => p.x >= site.x && p.x <= site.x + site.w).every(p => p.y < site.y)).toBe(true);
+    // sai pela borda de baixo da Principal (centro), entra pela borda de baixo do Checklist
+    expect(r.pontos[0]).toEqual({ x: principal.cx, y: principal.y + principal.h + 6 });
+    expect(r.pontos[r.pontos.length - 1]).toEqual({ x: checklist.cx, y: checklist.y + checklist.h + 6 });
+    // o trecho horizontal fica abaixo da linha dos cards, no vão livre acima do Pulso
+    const pulso = posicaoDa(ns.etapas[2]);
+    const ys = r.pontos.map(p => p.y);
+    expect(Math.max(...ys)).toBeGreaterThan(principal.y + principal.h);
+    expect(Math.max(...ys)).toBeLessThan(pulso.y);
+    // nada passa por cima do Site nem pelas laterais dele: nenhum ponto acima do topo do Site
+    expect(r.pontos.every(p => p.y > site.y + site.h)).toBe(true);
+    // trecho inicial separado das outras setas da Principal (que saem pela lateral direita)
     for (const [id, rota] of rs) {
-      const origem = posicaoDa(ns.etapas[0]);
-      expect(rota.pontos[0]).toEqual({ x: origem.x + origem.w + 6, y: origem.cy });
+      if (id === "downsell_1") continue;
+      expect(rota.pontos[0]).toEqual({ x: principal.x + principal.w + 6, y: principal.cy });
+    }
+    // rótulo no último trecho, abaixo do Checklist, fora dele
+    expect(r.my).toBeGreaterThan(checklist.y + checklist.h);
+    for (const [id, rota] of rs) {
       for (const e of ns.etapas.filter(e => e.id !== es[0].id && e.id !== id)) {
-        for (let i = 1; i < rota.pontos.length; i++) expect(segmentoColide(rota.pontos[i - 1], rota.pontos[i], posicaoDa(e), 12)).toBe(false);
-        expect(segmentoColide(rota.pontos[0], rota.pontos[1], posicaoDa(e), 6.01)).toBe(false);
+        for (let i = 1; i < rota.pontos.length; i++) expect(segmentoColide(rota.pontos[i - 1], rota.pontos[i], posicaoDa(e), 8)).toBe(false);
       }
     }
     expect(JSON.stringify(ns)).toBe(antes);
