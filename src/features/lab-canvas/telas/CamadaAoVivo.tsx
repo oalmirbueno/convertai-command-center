@@ -150,13 +150,13 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
       <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} aria-hidden="true">
         <defs>
           {(Object.keys(SISTEMAS) as Sistema[]).filter((s) => usados.has(s)).map((s) => (
-            <marker key={s} id={`trilha-${s}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={SISTEMAS[s].cor} /></marker>
+            <marker key={s} id={`trilha-${s}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={SISTEMAS[s].cor} fillOpacity={0.75} /></marker>
           ))}
         </defs>
-        {camada.vinculos.map((v) => <path key={v.id} d={v.d} fill="none" stroke={SISTEMAS.crm.cor} strokeOpacity={0.18} strokeWidth={1} strokeDasharray="2 5" strokeLinecap="round" data-vinculo={v.id} />)}
+        {camada.vinculos.map((v) => <path key={v.id} d={v.d} fill="none" stroke="#98A2AD" strokeOpacity={0.5} strokeWidth={1.25} strokeDasharray="2 5" strokeLinecap="round" data-vinculo={v.id} />)}
         {camada.ligacoes.filter((l) => !(l.de.startsWith("etapa:") && l.para.startsWith("etapa:"))).map((l) => {
           const s = SISTEMAS[l.sistema];
-          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.28} strokeWidth={1} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
+          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.6} strokeWidth={1.5} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
         })}
       </svg>
       {camada.nos.map((no) => {

@@ -54,7 +54,9 @@ function PaginaNoCartao({ url, sugerida }: { url: string; sugerida: boolean }) {
   const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
   return (
     <div ref={ref} className="relative h-full w-full bg-[#292D33]" data-miniatura="pagina" data-sem-roda={navegando ? "" : undefined} onPointerLeave={() => setNavegando(false)}>
-      {medida.w > 0 && medida.h > 0 ? <PaginaAoVivo url={url} largura={medida.w} altura={medida.h} ativo={perto} interativo={navegando} compacto /> : null}
+      {medida.w > 0 && medida.h > 0 ? <PaginaAoVivo url={url} largura={medida.w} altura={medida.h} ativo={perto} interativo={navegando} compacto escuro /> : null}
+      {/* INF-34: a página real costuma ser clara; parada, ela ganha um véu grafite para não virar um bloco branco no canvas escuro. "Navegar" tira o véu. */}
+      {!navegando ? <div className="pointer-events-none absolute inset-0 z-[1] bg-[#171A1D]/60" data-veu-da-miniatura="" aria-hidden="true" /> : null}
       {!navegando ? (
         <button
           type="button"
@@ -216,8 +218,8 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="pagina">
         <Preco e={e} />
         <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#1F2226]" style={{ boxShadow: anel }}>
-          <div className="min-h-[56px] flex-1 overflow-hidden border-b border-white/[0.08]">{areaDaMiniatura()}</div>
-          <div className="flex shrink-0 flex-col justify-center px-4 py-2">
+          <div className={mini.tipo === "pagina" ? "h-[34%] min-h-[48px] shrink-0 overflow-hidden border-b border-white/[0.08]" : "min-h-[56px] flex-1 overflow-hidden border-b border-white/[0.08]"} data-area-da-miniatura={mini.tipo}>{areaDaMiniatura()}</div>
+          <div className={`flex flex-col justify-center px-4 py-2 ${mini.tipo === "pagina" ? "min-h-0 flex-1" : "shrink-0"}`}>
             <p className="text-[18px] font-semibold leading-tight text-[#E8EAED]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
             <p className="truncate text-[14px] text-[#A9AFB6]">{e.legenda || def.rotulo}</p>
             <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>

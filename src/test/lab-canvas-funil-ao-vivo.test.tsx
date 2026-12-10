@@ -328,8 +328,8 @@ describe("5. nós na tela com os números reais do GMN", () => {
     expect(document.querySelector('[data-trilha][data-de^="etapa:"][data-para^="etapa:"]')).toBeNull();
     expect(leg.querySelector("svg")).toBeNull();
     for (const path of document.querySelectorAll("[data-trilha]")) {
-      expect(path.getAttribute("stroke-width")).toBe("1");
-      expect(path.getAttribute("stroke-opacity")).toBe("0.28");
+      expect(path.getAttribute("stroke-width")).toBe("1.5");
+      expect(path.getAttribute("stroke-opacity")).toBe("0.6");
       expect(path.getAttribute("stroke-dasharray")).toBe("4 6");
     }
   });
