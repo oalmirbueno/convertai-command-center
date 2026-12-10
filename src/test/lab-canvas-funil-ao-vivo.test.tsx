@@ -321,10 +321,17 @@ describe("5. nós na tela com os números reais do GMN", () => {
     for (const s of ["anuncio", "landing", "rafael", "crm", "fechamento", "n8n"]) expect(leg.querySelector(`[data-legenda="${s}"]`)).not.toBeNull();
     expect(leg.textContent).toMatch(/Lido às \d{2}:\d{2}:\d{2} · a cada 60 s/);
     const cores = new Set(Array.from(document.querySelectorAll("[data-trilha]")).map((p) => `${p.getAttribute("data-trilha")}:${p.getAttribute("stroke")}`));
-    expect(cores).toContain("landing:#111111");
-    expect(cores).toContain("crm:#007A00");
+    expect(cores).toContain("landing:#9AAEBF");
+    expect(cores).toContain("crm:#89A3A6");
     expect(cores).toContain("fechamento:#00A500");
-    expect(cores).toContain("anuncio:#6B7178");
+    // Não redesenha anúncio → landing por cima da ligação do mapa.
+    expect(document.querySelector('[data-trilha][data-de^="etapa:"][data-para^="etapa:"]')).toBeNull();
+    expect(leg.querySelector("svg")).toBeNull();
+    for (const path of document.querySelectorAll("[data-trilha]")) {
+      expect(path.getAttribute("stroke-width")).toBe("1");
+      expect(path.getAttribute("stroke-opacity")).toBe("0.28");
+      expect(path.getAttribute("stroke-dasharray")).toBe("4 6");
+    }
   });
 
   it("o botão 'Ao vivo' liga e desliga a camada inteira (e nada vai para o mapa salvo)", () => {
@@ -332,6 +339,7 @@ describe("5. nós na tela com os números reais do GMN", () => {
     expect(document.querySelector("[data-camada-ao-vivo]")).not.toBeNull();
     fireEvent.click(document.querySelector("[data-alternar-ao-vivo]")!);
     expect(document.querySelector("[data-camada-ao-vivo]")).toBeNull();
+    expect(document.querySelector("[data-trilha]")).toBeNull();
     expect(document.querySelector("[data-legenda-da-trilha]")).toBeNull();
     fireEvent.click(document.querySelector("[data-alternar-ao-vivo]")!);
     expect(document.querySelector("[data-camada-ao-vivo]")).not.toBeNull();

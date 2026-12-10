@@ -14,10 +14,10 @@ export type Sistema = "anuncio" | "landing" | "rafael" | "crm" | "fechamento" | 
 
 /** Cores de identidade Aceleriq (verde, preto, cinzas). Os sistemas se distinguem também pelo traço. */
 export const SISTEMAS: Record<Sistema, { rotulo: string; cor: string; traco?: string; largura: number }> = {
-  anuncio: { rotulo: "Anúncio → landing", cor: "#6B7178", largura: 2.4 },
-  landing: { rotulo: "Landing → Rafael", cor: "#111111", largura: 2.4 },
+  anuncio: { rotulo: "Anúncio → landing", cor: "#8D969F", largura: 2.4 },
+  landing: { rotulo: "Landing → Rafael", cor: "#9AAEBF", largura: 2.4 },
   rafael: { rotulo: "Rafael → CRM", cor: "#00A500", traco: "9 6", largura: 2.6 },
-  crm: { rotulo: "Dentro do CRM", cor: "#007A00", largura: 2.8 },
+  crm: { rotulo: "Dentro do CRM", cor: "#89A3A6", largura: 2.8 },
   fechamento: { rotulo: "Fechamento", cor: "#00A500", largura: 4.2 },
   n8n: { rotulo: "Fluxo n8n", cor: "#8F969D", traco: "2 5", largura: 2.4 },
 };

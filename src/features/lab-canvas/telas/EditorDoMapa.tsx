@@ -292,8 +292,8 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-white text-[#111]" style={{ paddingTop: "env(safe-area-inset-top)" }} data-editor-do-mapa="" data-nivel={caminho.join("/") || "raiz"}>
-      <header className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#EEF0F2] px-3 py-1.5 sm:px-4" data-barra-do-editor="">
-        <button type="button" onClick={caminho.length ? () => { setCaminho((c) => c.slice(0, -1)); setSelecionada(null); } : onVoltar} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label={caminho.length ? "Voltar um nível" : "Voltar ao Laboratório"}>
+      <header className="flex min-h-[44px] flex-wrap items-center gap-x-2 gap-y-1 border-b border-[#EEF0F2] px-3 py-1.5 sm:px-4" data-barra-do-editor="">
+        <button type="button" onClick={caminho.length ? () => { setCaminho((c) => c.slice(0, -1)); setSelecionada(null); } : onVoltar} className="flex h-8 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label={caminho.length ? "Voltar um nível" : "Voltar ao Laboratório"}>
           <ArrowLeft className="h-5 w-5" />
         </button>
         <nav className="flex min-w-0 flex-1 items-center gap-1 text-[14px]" aria-label="Caminho dos canvas" data-breadcrumb="">
@@ -333,18 +333,18 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
           {estado === "salvo" ? "Salvo" : estado === "salvando" ? "Salvando" : estado === "erro" ? "Não salvou" : "Alterado"}
         </span>
         <div className="flex items-center rounded-full border border-[#E4E7EA] p-0.5" role="group" aria-label="Desfazer e refazer">
-          <button type="button" onClick={desfazer} disabled={!historia.current.passado.length} className="flex h-9 w-9 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-desfazer=""><Undo2 className="h-4 w-4" /></button>
-          <button type="button" onClick={refazer} disabled={!historia.current.futuro.length} className="flex h-9 w-9 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" data-refazer=""><Redo2 className="h-4 w-4" /></button>
+          <button type="button" onClick={desfazer} disabled={!historia.current.passado.length} className="flex h-8 w-8 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-desfazer=""><Undo2 className="h-4 w-4" /></button>
+          <button type="button" onClick={refazer} disabled={!historia.current.futuro.length} className="flex h-8 w-8 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" data-refazer=""><Redo2 className="h-4 w-4" /></button>
         </div>
-        <button type="button" onClick={() => adicionarNota("nota")} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Nota livre no canvas" data-nova-nota=""><StickyNote className="h-4 w-4" aria-hidden="true" />Nota</button>
-        <button type="button" onClick={() => adicionarNota("texto")} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Caixa de texto livre" data-novo-texto=""><Type className="h-4 w-4" aria-hidden="true" />Texto</button>
-        <button type="button" onClick={() => { setLateral("etapas"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full bg-[#00A500] px-4 text-[13px] font-semibold text-white hover:bg-[#008F00]" data-abrir-biblioteca="">
+        <button type="button" onClick={() => adicionarNota("nota")} className="flex h-8 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Nota livre no canvas" data-nova-nota=""><StickyNote className="h-4 w-4" aria-hidden="true" />Nota</button>
+        <button type="button" onClick={() => adicionarNota("texto")} className="flex h-8 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Caixa de texto livre" data-novo-texto=""><Type className="h-4 w-4" aria-hidden="true" />Texto</button>
+        <button type="button" onClick={() => { setLateral("etapas"); setSelecionada(null); }} className="flex h-8 items-center gap-1.5 rounded-full bg-[#00A500] px-4 text-[13px] font-semibold text-white hover:bg-[#008F00]" data-abrir-biblioteca="">
           <Plus className="h-4 w-4" aria-hidden="true" /> Etapa
         </button>
-        <button type="button" onClick={() => { setLateral("resumo"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3.5 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" data-abrir-resumo="">
+        <button type="button" onClick={() => { setLateral("resumo"); setSelecionada(null); }} className="flex h-8 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3.5 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" data-abrir-resumo="">
           <PieChart className="h-4 w-4" aria-hidden="true" /> Resumo
         </button>
-        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-pressed={resumoAberto} className="flex h-10 w-10 items-center justify-center rounded-full text-[#3D4247] hover:bg-[#F1F3F5]" aria-label={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar a faixa de produto e números"} title={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar produto, entrada e objetivo"} data-alternar-faixa="">
+        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-pressed={resumoAberto} className="flex h-8 w-10 items-center justify-center rounded-full text-[#3D4247] hover:bg-[#F1F3F5]" aria-label={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar a faixa de produto e números"} title={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar produto, entrada e objetivo"} data-alternar-faixa="">
           {resumoAberto ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
         </button>
         {resumoAberto && ((nivel.chips && nivel.chips.length) || mapa.oferta.produto) ? (

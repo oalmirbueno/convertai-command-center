@@ -1,5 +1,5 @@
 import { ETAPAS } from "./catalogo";
-import type { EtapaDoMapa, NivelDoMapa } from "./tipos";
+import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa } from "./tipos";
 
 /**
  * Posições do canvas. A etapa nasce numa célula da grade (coluna/linha dos
@@ -153,8 +153,54 @@ export function distribuir(nivel: NivelDoMapa, area: { w: number; h: number }): 
   const largura = (px: number) => cols * px + BORDA * 2;
   const altura = (py: number) => rows * py + BORDA * 2;
   const s = Math.max(zoomMinimoPara(area.w), Math.min(1, area.w / largura(PASSO_X_MINIMO), area.h / altura(PASSO_Y_MINIMO)));
-  const px = Math.round(Math.max(PASSO_X_MINIMO, Math.min(PASSO_X_MAXIMO, (area.w / s - BORDA * 2) / cols)));
-  const py = Math.round(Math.max(PASSO_Y_MINIMO, Math.min(PASSO_Y_MAXIMO, (area.h / s - BORDA * 2) / rows)));
+  const px = encaixar(Math.max(PASSO_X_MINIMO, Math.min(PASSO_X_MAXIMO, (area.w / s - BORDA * 2) / cols)));
+  const py = encaixar(Math.max(PASSO_Y_MINIMO, Math.min(PASSO_Y_MAXIMO, (area.h / s - BORDA * 2) / rows)));
   const etapas = nivel.etapas.map((e) => (typeof e.x === "number" && typeof e.y === "number" ? e : { ...e, x: MARGEM + e.coluna * px + px / 2, y: MARGEM + e.linha * py + py / 2 }));
   return { nivel: { ...nivel, etapas }, grade: { px, py }, s };
+}
+
+/** Só uma conexão por par na apresentação; as referências e a ordem salvas ficam intactas. */
+export function setasVisiveis(setas: readonly SetaDoMapa[]): SetaDoMapa[] {
+  const pares = new Map<string, SetaDoMapa>();
+  for (const seta of setas) {
+    const chave = JSON.stringify([seta.de, seta.para].sort());
+    const anterior = pares.get(chave);
+    if (!anterior || (!anterior.rotulo?.trim() && seta.rotulo?.trim())) pares.set(chave, seta);
+  }
+  return [...pares.values()];
+}
+
+/** Polilinha ortogonal com cantos suaves, sem alterar os pontos de conexão. */
+function caminhoArredondado(pontos: { x: number; y: number }[]) {
+  const pts = pontos.filter((p, i) => !i || p.x !== pontos[i - 1].x || p.y !== pontos[i - 1].y);
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const ab = Math.hypot(b.x - a.x, b.y - a.y), bc = Math.hypot(c.x - b.x, c.y - b.y);
+    const r = Math.min(8, ab / 2, bc / 2);
+    d += ` L${b.x - (b.x - a.x) * r / ab},${b.y - (b.y - a.y) * r / ab} Q${b.x},${b.y} ${b.x + (c.x - b.x) * r / bc},${b.y + (c.y - b.y) * r / bc}`;
+  }
+  const fim = pts[pts.length - 1];
+  return `${d} L${fim.x},${fim.y}`;
+}
+
+/** Saída e tronco comuns por origem. Saltos longos usam o corredor externo acima do mapa. */
+export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly EtapaDoMapa[]) {
+  const a = posicaoDa(de), b = posicaoDa(para);
+  const caixas = etapas.map(posicaoDa);
+  const inicio = { x: a.x + a.w + 6, y: a.cy };
+  const mesmaColuna = b.x < a.x + a.w && b.x + b.w > a.x;
+  const direita = !mesmaColuna && b.cx > a.cx;
+  const fim = { x: direita ? b.x - 6 : b.x + b.w + 6, y: b.cy };
+  // Mesmo x para todo o leque, mesmo quando os destinos estão em linhas diferentes.
+  const coluna = caixas.filter((p) => p.x < a.x + a.w && p.x + p.w > a.x);
+  const tronco = Math.max(...coluna.map((p) => p.x + p.w)) + 24;
+  const entrada = direita ? b.x - 24 : b.x + b.w + 24;
+  const intermediaria = caixas.some((p) => p.cx > a.cx && p.cx < b.cx && p.x < b.x - 24 && p.x + p.w > tronco);
+  const longa = !mesmaColuna && (!direita || intermediaria);
+  const corredor = Math.min(...caixas.map((p) => p.y)) - 64;
+  const pontos = longa
+    ? [inicio, { x: tronco, y: a.cy }, { x: tronco, y: corredor }, { x: entrada, y: corredor }, { x: entrada, y: b.cy }, fim]
+    : [inicio, { x: tronco, y: a.cy }, { x: tronco, y: b.cy }, fim];
+  return { d: caminhoArredondado(pontos), mx: longa ? (tronco + entrada) / 2 : tronco, my: longa ? corredor : (a.cy + b.cy) / 2 };
 }
