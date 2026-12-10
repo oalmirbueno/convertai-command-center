@@ -291,34 +291,34 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   const EstadoIcone = estado === "salvando" ? Loader2 : estado === "salvo" ? Check : estado === "erro" ? RefreshCw : Cloud;
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-white text-[#111]" style={{ paddingTop: "env(safe-area-inset-top)" }} data-editor-do-mapa="" data-nivel={caminho.join("/") || "raiz"}>
-      <header className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#EEF0F2] px-3 py-1.5 sm:px-4" data-barra-do-editor="">
-        <button type="button" onClick={caminho.length ? () => { setCaminho((c) => c.slice(0, -1)); setSelecionada(null); } : onVoltar} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-[#F1F3F5]" aria-label={caminho.length ? "Voltar um nível" : "Voltar ao Laboratório"}>
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#15171A] text-[#E8EAED]" style={{ paddingTop: "env(safe-area-inset-top)" }} data-editor-do-mapa="" data-nivel={caminho.join("/") || "raiz"}>
+      <header className="flex min-h-[44px] flex-wrap items-center gap-x-2 gap-y-1 border-b border-white/[0.06] bg-[#1A1C20] px-3 py-1.5 sm:px-4" data-barra-do-editor="">
+        <button type="button" onClick={caminho.length ? () => { setCaminho((c) => c.slice(0, -1)); setSelecionada(null); } : onVoltar} className="flex h-8 w-10 items-center justify-center rounded-full hover:bg-white/[0.06]" aria-label={caminho.length ? "Voltar um nível" : "Voltar ao Laboratório"}>
           <ArrowLeft className="h-5 w-5" />
         </button>
         <nav className="flex min-w-0 flex-1 items-center gap-1 text-[14px]" aria-label="Caminho dos canvas" data-breadcrumb="">
-          <button type="button" onClick={() => { setCaminho([]); setSelecionada(null); }} className={`truncate rounded-full px-2.5 py-1 ${caminho.length ? "text-[#6B7178] hover:bg-[#F1F3F5]" : "font-semibold text-[#111]"}`}>
+          <button type="button" onClick={() => { setCaminho([]); setSelecionada(null); }} className={`truncate rounded-full px-2.5 py-1 ${caminho.length ? "text-[#8F969D] hover:bg-white/[0.06]" : "font-semibold text-[#E8EAED]"}`}>
             {mapa.nome}
           </button>
           {titulosDoCaminho.map((t, i) => (
             <span key={`${t}-${i}`} className="flex min-w-0 items-center gap-1">
               <ChevronRight className="h-4 w-4 shrink-0 text-[#B0B6BC]" aria-hidden="true" />
-              <button type="button" onClick={() => { setCaminho((c) => c.slice(0, i + 1)); setSelecionada(null); }} className={`truncate rounded-full px-2.5 py-1 ${i === titulosDoCaminho.length - 1 ? "font-semibold text-[#111]" : "text-[#6B7178] hover:bg-[#F1F3F5]"}`}>
+              <button type="button" onClick={() => { setCaminho((c) => c.slice(0, i + 1)); setSelecionada(null); }} className={`truncate rounded-full px-2.5 py-1 ${i === titulosDoCaminho.length - 1 ? "font-semibold text-[#E8EAED]" : "text-[#8F969D] hover:bg-white/[0.06]"}`}>
                 {t}
               </button>
             </span>
           ))}
         </nav>
-        <span className="inline-flex rounded-full border border-[#E4E7EA] p-0.5" role="group" aria-label="Tipo do mapa (em que aba aparece)" data-tipo-do-mapa={mapa.tipo === "projeto" ? "projeto" : "funil"}>
+        <span className="inline-flex rounded-full border border-white/[0.08] p-0.5" role="group" aria-label="Tipo do mapa (em que aba aparece)" data-tipo-do-mapa={mapa.tipo === "projeto" ? "projeto" : "funil"}>
           {(["funil", "projeto"] as const).map((t) => (
-            <button key={t} type="button" aria-pressed={(mapa.tipo === "projeto" ? "projeto" : "funil") === t} onClick={() => mudarMapa((m) => ({ ...m, tipo: t }))} className={`h-8 rounded-full px-3 text-[13px] font-medium ${(mapa.tipo === "projeto" ? "projeto" : "funil") === t ? "bg-[#111] text-white" : "text-[#5B6168] hover:bg-[#F1F3F5]"}`} data-trocar-tipo={t}>
+            <button key={t} type="button" aria-pressed={(mapa.tipo === "projeto" ? "projeto" : "funil") === t} onClick={() => mudarMapa((m) => ({ ...m, tipo: t }))} className={`h-8 rounded-full px-3 text-[13px] font-medium ${(mapa.tipo === "projeto" ? "projeto" : "funil") === t ? "bg-[#343941] text-[#F1F3F5]" : "text-[#8F969D] hover:bg-white/[0.06]"}`} data-trocar-tipo={t}>
               {t === "funil" ? "Funil" : "Projeto"}
             </button>
           ))}
         </span>
-        <label className="flex items-center gap-2 rounded-full border border-[#E4E7EA] py-1 pl-3 pr-1 text-[12.5px] text-[#6B7178]" title="Dono do produto: com a Aceleriq, o canvas se preenche com objetivo, produto, preço e entregas">
+        <label className="flex items-center gap-2 rounded-full border border-white/[0.08] py-1 pl-3 pr-1 text-[12.5px] text-[#8F969D]" title="Dono do produto: com a Aceleriq, o canvas se preenche com objetivo, produto, preço e entregas">
           Dono
-          <select value={valorDoDono} onChange={(e) => mudarDono(e.target.value)} className="max-w-[220px] rounded-full bg-[#F6F7F8] px-2 py-1.5 text-[13px] font-medium text-[#111] outline-none" aria-label="Dono do produto" data-dono="">
+          <select value={valorDoDono} onChange={(e) => mudarDono(e.target.value)} className="max-w-[220px] rounded-full bg-[#23262B] px-2 py-1.5 text-[13px] font-medium text-[#E8EAED] outline-none" aria-label="Dono do produto" data-dono="">
             <optgroup label="Aceleriq">
               {produtosDaAceleriq().map((p) => <option key={p.produto.id} value={`aceleriq:${p.produto.id}`}>Aceleriq · {p.produto.nome}</option>)}
             </optgroup>
@@ -328,33 +328,33 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
             <option value="livre">Livre</option>
           </select>
         </label>
-        <span className="flex items-center gap-1.5 px-2 text-[12px] text-[#6B7178]" aria-live="polite" data-estado-do-salvar={estado}>
+        <span className="flex items-center gap-1.5 px-2 text-[12px] text-[#8F969D]" aria-live="polite" data-estado-do-salvar={estado}>
           <EstadoIcone className={`h-4 w-4 ${estado === "salvando" ? "animate-spin" : ""} ${estado === "erro" ? "text-[#B4231A]" : ""}`} aria-hidden="true" />
           {estado === "salvo" ? "Salvo" : estado === "salvando" ? "Salvando" : estado === "erro" ? "Não salvou" : "Alterado"}
         </span>
-        <div className="flex items-center rounded-full border border-[#E4E7EA] p-0.5" role="group" aria-label="Desfazer e refazer">
-          <button type="button" onClick={desfazer} disabled={!historia.current.passado.length} className="flex h-9 w-9 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-desfazer=""><Undo2 className="h-4 w-4" /></button>
-          <button type="button" onClick={refazer} disabled={!historia.current.futuro.length} className="flex h-9 w-9 items-center justify-center rounded-full text-[#2B2F33] hover:bg-[#F1F3F5] disabled:opacity-35" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" data-refazer=""><Redo2 className="h-4 w-4" /></button>
+        <div className="flex items-center rounded-full border border-white/[0.08] p-0.5" role="group" aria-label="Desfazer e refazer">
+          <button type="button" onClick={desfazer} disabled={!historia.current.passado.length} className="flex h-8 w-8 items-center justify-center rounded-full text-[#C9CED4] hover:bg-white/[0.06] disabled:opacity-35" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-desfazer=""><Undo2 className="h-4 w-4" /></button>
+          <button type="button" onClick={refazer} disabled={!historia.current.futuro.length} className="flex h-8 w-8 items-center justify-center rounded-full text-[#C9CED4] hover:bg-white/[0.06] disabled:opacity-35" aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" data-refazer=""><Redo2 className="h-4 w-4" /></button>
         </div>
-        <button type="button" onClick={() => adicionarNota("nota")} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Nota livre no canvas" data-nova-nota=""><StickyNote className="h-4 w-4" aria-hidden="true" />Nota</button>
-        <button type="button" onClick={() => adicionarNota("texto")} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" title="Caixa de texto livre" data-novo-texto=""><Type className="h-4 w-4" aria-hidden="true" />Texto</button>
-        <button type="button" onClick={() => { setLateral("etapas"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full bg-[#00A500] px-4 text-[13px] font-semibold text-white hover:bg-[#008F00]" data-abrir-biblioteca="">
+        <button type="button" onClick={() => adicionarNota("nota")} className="flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] px-3 text-[13px] font-medium text-[#E8EAED] hover:bg-[#23262B]" title="Nota livre no canvas" data-nova-nota=""><StickyNote className="h-4 w-4" aria-hidden="true" />Nota</button>
+        <button type="button" onClick={() => adicionarNota("texto")} className="flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] px-3 text-[13px] font-medium text-[#E8EAED] hover:bg-[#23262B]" title="Caixa de texto livre" data-novo-texto=""><Type className="h-4 w-4" aria-hidden="true" />Texto</button>
+        <button type="button" onClick={() => { setLateral("etapas"); setSelecionada(null); }} className="flex h-8 items-center gap-1.5 rounded-full bg-[#00A500] px-4 text-[13px] font-semibold text-white hover:bg-[#008F00]" data-abrir-biblioteca="">
           <Plus className="h-4 w-4" aria-hidden="true" /> Etapa
         </button>
-        <button type="button" onClick={() => { setLateral("resumo"); setSelecionada(null); }} className="flex h-10 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3.5 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]" data-abrir-resumo="">
+        <button type="button" onClick={() => { setLateral("resumo"); setSelecionada(null); }} className="flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] px-3.5 text-[13px] font-medium text-[#E8EAED] hover:bg-[#23262B]" data-abrir-resumo="">
           <PieChart className="h-4 w-4" aria-hidden="true" /> Resumo
         </button>
-        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-pressed={resumoAberto} className="flex h-10 w-10 items-center justify-center rounded-full text-[#3D4247] hover:bg-[#F1F3F5]" aria-label={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar a faixa de produto e números"} title={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar produto, entrada e objetivo"} data-alternar-faixa="">
+        <button type="button" onClick={() => setResumoAberto((v) => !v)} aria-pressed={resumoAberto} className="flex h-8 w-10 items-center justify-center rounded-full text-[#C9CED4] hover:bg-white/[0.06]" aria-label={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar a faixa de produto e números"} title={resumoAberto ? "Recolher a faixa de produto e números" : "Mostrar produto, entrada e objetivo"} data-alternar-faixa="">
           {resumoAberto ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
         </button>
         {resumoAberto && ((nivel.chips && nivel.chips.length) || mapa.oferta.produto) ? (
-          <div className="order-last flex w-full flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-[#F1F3F5] pt-1.5 text-[13.5px] text-[#3D4247]" data-resumo-do-topo="">
+          <div className="order-last flex w-full flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-white/[0.06] pt-1.5 text-[13.5px] text-[#C9CED4]" data-resumo-do-topo="">
             {mapa.oferta.produto ? (
-              <span data-oferta-do-mapa=""><span className="text-[#6B7178]">{mapa.dono.tipo === "aceleriq" ? "Produto da Aceleriq" : mapa.dono.tipo === "cliente" ? mapa.dono.nome : "Produto"}:</span> <b className="text-[#111]">{mapa.oferta.produto}</b>{mapa.oferta.preco ? <span> · {mapa.oferta.preco}</span> : null}</span>
+              <span data-oferta-do-mapa=""><span className="text-[#8F969D]">{mapa.dono.tipo === "aceleriq" ? "Produto da Aceleriq" : mapa.dono.tipo === "cliente" ? mapa.dono.nome : "Produto"}:</span> <b className="text-[#E8EAED]">{mapa.oferta.produto}</b>{mapa.oferta.preco ? <span> · {mapa.oferta.preco}</span> : null}</span>
             ) : null}
             {(nivel.chips || []).map((c) => (
               <span key={c.rotulo} title={`fonte: ${c.fonte}`}>
-                <span className="text-[#6B7178]">{c.rotulo}:</span> <b className={c.valor ? "text-[#111]" : "font-normal italic text-[#9AA0A6]"}>{c.valor ?? "sem dado"}</b>
+                <span className="text-[#8F969D]">{c.rotulo}:</span> <b className={c.valor ? "text-[#E8EAED]" : "font-normal italic text-[#A9AFB6]"}>{c.valor ?? "sem dado"}</b>
                 {c.fonte === "exemplo" ? <span className="ml-1 text-[11px] font-medium text-[#5A9A5A]">ex.</span> : null}
               </span>
             ))}
@@ -420,15 +420,15 @@ function FaixaAoVivo({ v }: { v: AoVivo }) {
   const chips = chipsAoVivo(v);
   const hora = v.atualizado ? new Date(v.atualizado).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
   return (
-    <div className="order-last flex w-full items-center gap-x-4 gap-y-1 overflow-x-auto whitespace-nowrap pb-0.5 text-[13px] text-[#3D4247]" data-ao-vivo="">
-      <span className="flex shrink-0 items-center gap-1.5 font-semibold text-[#007A00]">
+    <div className="order-last flex w-full items-center gap-x-4 gap-y-1 overflow-x-auto whitespace-nowrap pb-0.5 text-[13px] text-[#C9CED4]" data-ao-vivo="">
+      <span className="flex shrink-0 items-center gap-1.5 font-semibold text-[#81C784]">
         <span className={`h-2 w-2 rounded-full bg-[#00A500] ${v.buscando ? "animate-ping" : "animate-pulse"}`} aria-hidden="true" />
-        Ao vivo{hora ? <span className="font-normal text-[#4A5057]">· {hora}</span> : null}
+        Ao vivo{hora ? <span className="font-normal text-[#B7BDC4]">· {hora}</span> : null}
       </span>
-      {v.carregando ? <span className="text-[#4A5057]">lendo as fontes…</span> : chips.map((c) => (
+      {v.carregando ? <span className="text-[#B7BDC4]">lendo as fontes…</span> : chips.map((c) => (
         c.fonte === "conectar"
-          ? <a key={c.rotulo} href={c.conectar} className="shrink-0 rounded-full border border-dashed border-[#B9BFC6] px-2 py-0.5 text-[12.5px] text-[#3D4247] hover:border-[#111]" title="Sem fonte no painel ainda: abre a tela onde se conecta" data-conectar-fonte={c.rotulo}>{c.rotulo}: conectar</a>
-          : <span key={c.rotulo} className="shrink-0" title={`fonte: ${c.fonte}`} data-chip-vivo={c.rotulo}><span className="text-[#4A5057]">{c.rotulo}:</span> <b className={c.valor && c.valor !== "sem dado" ? "text-[#111]" : "font-normal italic text-[#8A9097]"}>{c.valor ?? "sem dado"}</b></span>
+          ? <a key={c.rotulo} href={c.conectar} className="shrink-0 rounded-full border border-dashed border-[#4A505A] px-2 py-0.5 text-[12.5px] text-[#C9CED4] hover:border-[#B7BDC4]" title="Sem fonte no painel ainda: abre a tela onde se conecta" data-conectar-fonte={c.rotulo}>{c.rotulo}: conectar</a>
+          : <span key={c.rotulo} className="shrink-0" title={`fonte: ${c.fonte}`} data-chip-vivo={c.rotulo}><span className="text-[#B7BDC4]">{c.rotulo}:</span> <b className={c.valor && c.valor !== "sem dado" ? "text-[#E8EAED]" : "font-normal italic text-[#A9AFB6]"}>{c.valor ?? "sem dado"}</b></span>
       ))}
     </div>
   );

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Layers, Loader2, PenTool } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Layers, Loader2, PenTool, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { textoDoErro, usd } from "@/lib/mesa/api";
 import { type AlvoDasCamadas, type CamadaDaImagem, camadasExistentes, ESTIMATIVA_DAS_CAMADAS_USD, separarEmCamadas } from "./ferramentasApi";
-import { EditorDeCamadas } from "./EditorDeCamadas";
+import { baixarArquivo, EditorDeCamadas, nomeDoArquivo, rotuloDaCamada } from "./EditorDeCamadas";
 
 /**
  * "Separar em camadas" (08/12/2026, Nano Banana 3): na Mesa Foto (foto do
@@ -33,6 +33,14 @@ export function SepararEmCamadas({
   const [segundos, setSegundos] = useState(0);
   const [origemUrl, setOrigemUrl] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
+  // Recolhido por padrão: a lâmina fica limpa; abre quando há camadas para ver.
+  const [aberto, setAberto] = useState(false);
+  const baixarTodas = async () => {
+    for (const c of camadas.filter((x) => x.url)) {
+      await baixarArquivo(c.url!, nomeDoArquivo(c)).catch(() => {});
+      await new Promise((r) => window.setTimeout(r, 350));
+    }
+  };
   const vivo = useRef(true);
   const chave = "trabalhoId" in alvo ? `${alvo.trabalhoId}:${alvo.ordem}:${alvo.versao ?? ""}` : alvo.imagemId;
 
@@ -93,48 +101,66 @@ export function SepararEmCamadas({
     }
   };
 
+  const temCamadas = camadas.length > 1;
   return (
-    <div className={`flex flex-col gap-2 ${className}`} data-separar-em-camadas="">
-      <div className="flex flex-wrap gap-2">
-        {camadas.length > 1 ? (
-          <Button type="button" size="sm" onClick={() => setEditando(true)} disabled={separando || ocupado} title="Mover, redimensionar, esconder ou excluir elementos direto na imagem">
-            <PenTool className="mr-1 h-3.5 w-3.5" /> Editar camadas
-          </Button>
-        ) : null}
-        <Button
+    <div className={`rounded-md border border-border bg-card/40 ${className}`} data-separar-em-camadas="">
+      {/* Cabeçalho: sempre uma linha só; o resto recolhe. */}
+      <div className="flex flex-wrap items-center gap-2 px-2.5 py-2">
+        <button
           type="button"
-          size="sm"
-          variant={armado ? "default" : "outline"}
-          disabled={separando || ocupado}
-          aria-busy={separando}
-          title="Nano Banana 3: fundo refeito atrás dos objetos e cada objeto ou texto como PNG transparente, para editar camada a camada. Tudo vai para o acervo; a original não muda."
-          onClick={() => void separar()}
+          className="flex items-center gap-1.5 text-[12px] font-medium"
+          onClick={() => setAberto((a) => !a)}
+          aria-expanded={aberto}
+          title={aberto ? "Recolher" : "Mostrar as camadas"}
         >
-          {separando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Layers className="mr-1 h-3.5 w-3.5" />}
-          {separando ? `Separando · ${segundos}s` : armado ? `Confirmar ~${usd(ESTIMATIVA_DAS_CAMADAS_USD)}` : `${camadas.length ? "Separar de novo" : "Separar em camadas"} · ~${usd(ESTIMATIVA_DAS_CAMADAS_USD)}`}
-        </Button>
+          {aberto ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          <Layers className="h-3.5 w-3.5" />
+          Camadas{temCamadas ? ` · ${camadas.length}` : ""}
+        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {temCamadas ? (
+            <Button type="button" size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => setEditando(true)} disabled={separando || ocupado} title="Mover, redimensionar, esconder ou excluir elementos direto na imagem">
+              <PenTool className="mr-1 h-3.5 w-3.5" /> Editar na imagem
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            className="h-7 px-2.5 text-[12px]"
+            variant={armado ? "default" : temCamadas ? "ghost" : "outline"}
+            disabled={separando || ocupado}
+            aria-busy={separando}
+            title="Nano Banana 3: fundo refeito atrás dos objetos e cada objeto ou texto como PNG transparente. Tudo vai para o acervo; a original não muda."
+            onClick={() => void separar()}
+          >
+            {separando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : temCamadas ? <RefreshCw className="mr-1 h-3.5 w-3.5" /> : <Layers className="mr-1 h-3.5 w-3.5" />}
+            {separando ? `Separando · ${segundos}s` : armado ? `Confirmar ~${usd(ESTIMATIVA_DAS_CAMADAS_USD)}` : temCamadas ? "Separar de novo" : `Separar em camadas · ~${usd(ESTIMATIVA_DAS_CAMADAS_USD)}`}
+          </Button>
+        </div>
       </div>
-      {separando ? <p className="text-[12px] text-muted-foreground">Costuma levar de 20 a 40 s. Deixe esta tela aberta até terminar.</p> : null}
-      {camadas.length ? (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" data-camadas-da-imagem="">
-          {camadas.map((c) => (
-            <figure key={c.imagemId || c.ordem} className="flex flex-col gap-1">
-              <div
-                className="aspect-square overflow-hidden rounded-md border border-border"
-                style={{ backgroundImage: "repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%)", backgroundSize: "16px 16px" }}
+      {separando ? <p className="px-2.5 pb-2 text-[12px] text-muted-foreground">Costuma levar de 20 a 40 s. Deixe esta tela aberta; o editor abre sozinho.</p> : null}
+      {aberto && temCamadas ? (
+        <div className="border-t border-border px-2.5 py-2">
+          <div className="flex gap-1.5 overflow-x-auto pb-1" data-camadas-da-imagem="">
+            {camadas.map((c) => (
+              <button
+                key={c.imagemId || c.ordem}
+                type="button"
+                onClick={() => setEditando(true)}
+                title={`${rotuloDaCamada(c)}: abrir no editor`}
+                className="h-14 w-14 shrink-0 overflow-hidden rounded border border-border hover:border-primary"
+                style={{ backgroundImage: "repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%)", backgroundSize: "8px 8px" }}
               >
                 {c.url ? <img src={c.url} alt={c.nome} className="h-full w-full object-contain" loading="lazy" /> : null}
-              </div>
-              <figcaption className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground">
-                <span>{c.papel === "fundo" ? "Fundo" : `Camada ${c.ordem}`}</span>
-                {c.url ? (
-                  <a href={c.url} download target="_blank" rel="noreferrer" aria-label={`Baixar ${c.papel === "fundo" ? "fundo" : `camada ${c.ordem}`}`} className="hover:text-foreground">
-                    <Download className="h-3 w-3" />
-                  </a>
-                ) : null}
-              </figcaption>
-            </figure>
-          ))}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+            <span>Fundo + {camadas.length - 1} elemento{camadas.length - 1 === 1 ? "" : "s"}, já no acervo.</span>
+            <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => void baixarTodas()}>
+              <Download className="h-3 w-3" /> Baixar elementos
+            </button>
+          </div>
         </div>
       ) : null}
       {editando ? (

@@ -64,3 +64,30 @@ describe("Editor de camadas: seleção pelo pixel visível", () => {
     expect(acertaCamada(movida, 0.75, 0.75)).toBe(true);
   });
 });
+
+describe("encaixe das camadas no quadro (09/12)", () => {
+  it("mesma proporção ocupa o quadro todo; 1:1 sobre 4:5 fica centrada sem esticar", async () => {
+    const { encaixe } = await import("@/components/ferramentas/EditorDeCamadas");
+    expect(encaixe(0.8, 0.8)).toEqual({ x: 0, y: 0, base: [1, 1] });
+    const e = encaixe(1, 0.8);
+    expect(e.x).toBe(0);
+    expect(e.base[0]).toBe(1);
+    expect(e.base[1]).toBeCloseTo(0.8);
+    expect(e.y).toBeCloseTo(0.1);
+  });
+});
+
+describe("editor de camadas: nomes e ímã (10/12)", () => {
+  it("nome legível da camada e do arquivo", async () => {
+    const { rotuloDaCamada, nomeDoArquivo } = await import("@/components/ferramentas/EditorDeCamadas");
+    expect(rotuloDaCamada({ papel: "camada", ordem: 2, nome: "Lâmina 1 v1 (Xícara)" })).toBe("Xícara");
+    expect(rotuloDaCamada({ papel: "camada", ordem: 3, nome: "Lâmina 1 v1 (camada 3)" })).toBe("Elemento 3");
+    expect(rotuloDaCamada({ papel: "fundo", ordem: 0, nome: "x (fundo)" })).toBe("Fundo");
+    expect(nomeDoArquivo({ papel: "camada", ordem: 1, nome: "Arte (Título principal)" })).toBe("titulo-principal.png");
+  });
+  it("ímã puxa a borda ou o centro mais perto e ignora o que está longe", async () => {
+    const { ima } = await import("@/components/ferramentas/EditorDeCamadas");
+    expect(ima([0.3, 0.495, 0.69], [0, 0.5, 1], 0.01)).toEqual({ ajuste: expect.closeTo(0.005, 6), alvo: 0.5 });
+    expect(ima([0.3, 0.4], [0, 0.5, 1], 0.01)).toBeNull();
+  });
+});

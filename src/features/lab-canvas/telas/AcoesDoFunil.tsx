@@ -107,24 +107,24 @@ export default function AcoesDoFunil({ etapa: e, mapa, clienteId, mesaAds, onMud
     toast.success("Rascunho arquivado na Agenda.");
   };
 
-  const CARTAO = "rounded-2xl border border-[#E4E7EA] bg-white/85 p-4";
+  const CARTAO = "rounded-2xl border border-[#E4E7EA] bg-white/85 p-3";
   const SELO = <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF3CC] px-2 py-0.5 text-[11.5px] font-semibold text-[#7A5600]"><Lock className="h-3 w-3" aria-hidden="true" />Rascunho · aguarda aprovação</span>;
   const nada = !ADS.includes(e.tipo) && !POST.includes(e.tipo) && !SEQUENCIA.includes(e.tipo);
 
   return (
-    <div className="grid grid-cols-12 gap-4" data-acoes-do-funil="">
-      <p className="col-span-12 rounded-2xl bg-[#F1FBF1] px-4 py-3 text-[13.5px] leading-relaxed text-[#1E5E1E]">
+    <div className="grid grid-cols-12 gap-3" data-acoes-do-funil="">
+      <p className="col-span-12 rounded-2xl bg-[#F1FBF1] px-4 py-2 text-[13.5px] leading-relaxed text-[#1E5E1E]">
         Rodar conforme o funil: cada ação usa um fluxo que o painel já tem e <b>nasce como rascunho</b>. Nada publica anúncio, mexe em verba, envia WhatsApp ou e-mail para cliente.
       </p>
       {!temCopy ? (
-        <button type="button" onClick={onIrParaCopy} className="col-span-12 rounded-2xl border border-dashed border-[#B9A8EE] bg-[#F7F4FF] px-4 py-3 text-left text-[13.5px] text-[#3D2A8A] hover:bg-[#F1ECFF]">Este nó ainda não tem copy. Gere em “Copy com IA” para levar o texto junto.</button>
+        <button type="button" onClick={onIrParaCopy} className="col-span-12 rounded-2xl border border-dashed border-[#B9A8EE] bg-[#F7F4FF] px-4 py-2 text-left text-[13.5px] text-[#3D2A8A] hover:bg-[#F1ECFF]">Este nó ainda não tem copy. Gere em “Copy com IA” para levar o texto junto.</button>
       ) : null}
 
       {ADS.includes(e.tipo) ? (
         <section className={`col-span-12 md:col-span-6 ${CARTAO}`} data-acao="mesa-ads">
           <div className="mb-1 flex items-center justify-between"><p className="flex items-center gap-2 text-[15px] font-semibold text-[#111]"><Megaphone className="h-4 w-4" aria-hidden="true" />Rascunho de campanha na Mesa Ads</p>{SELO}</div>
           <p className="mb-3 text-[13px] text-[#4A5057]">Abre o plano da Mesa Ads com a copy do nó na área de transferência. O rascunho nasce lá e passa pela trava de aprovação de anúncio que já existe.</p>
-          <button type="button" onClick={levarParaMesa} className="flex h-10 items-center gap-2 rounded-full bg-[#111] px-4 text-[13.5px] font-semibold text-white hover:bg-[#2B2F33]" data-levar-mesa-ads="">
+          <button type="button" onClick={levarParaMesa} className="flex h-8 items-center gap-2 rounded-full bg-[#111] px-4 text-[13.5px] font-semibold text-white hover:bg-[#2B2F33]" data-levar-mesa-ads="">
             {temCopy ? <ClipboardCopy className="h-4 w-4" aria-hidden="true" /> : null}Abrir na Mesa Ads<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </section>
@@ -138,17 +138,17 @@ export default function AcoesDoFunil({ etapa: e, mapa, clienteId, mesaAds, onMud
             : postId ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-[#007A00]"><Check className="h-4 w-4" aria-hidden="true" />Rascunho criado</span>
-                <a href="/calendario" className="flex h-9 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]">Abrir a Agenda<ArrowUpRight className="h-4 w-4" aria-hidden="true" /></a>
-                <button type="button" onClick={desfazerAgenda} disabled={indo} className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] text-[#4A5057] hover:bg-[#F1F3F5]"><Undo2 className="h-4 w-4" aria-hidden="true" />Desfazer</button>
+                <a href="/calendario" className="flex h-8 items-center gap-1.5 rounded-full border border-[#E4E7EA] px-3 text-[13px] font-medium text-[#111] hover:bg-[#F6F7F8]">Abrir a Agenda<ArrowUpRight className="h-4 w-4" aria-hidden="true" /></a>
+                <button type="button" onClick={desfazerAgenda} disabled={indo} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] text-[#4A5057] hover:bg-[#F1F3F5]"><Undo2 className="h-4 w-4" aria-hidden="true" />Desfazer</button>
               </div>
             ) : confirmar ? (
               <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FFF8E1] p-2.5">
                 <span className="text-[13px] text-[#5C4300]">Criar o rascunho na Agenda real deste dono?</span>
-                <button type="button" onClick={agenda} disabled={indo} className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" data-confirmar-agenda="">{indo ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}Criar rascunho</button>
-                <button type="button" onClick={() => setConfirmar(false)} className="h-9 rounded-full px-3 text-[13px] text-[#4A5057]">Cancelar</button>
+                <button type="button" onClick={agenda} disabled={indo} className="flex h-8 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" data-confirmar-agenda="">{indo ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}Criar rascunho</button>
+                <button type="button" onClick={() => setConfirmar(false)} className="h-8 rounded-full px-3 text-[13px] text-[#4A5057]">Cancelar</button>
               </div>
             ) : (
-              <button type="button" onClick={() => setConfirmar(true)} className="flex h-10 items-center gap-2 rounded-full bg-[#111] px-4 text-[13.5px] font-semibold text-white hover:bg-[#2B2F33]" data-criar-rascunho-agenda="">
+              <button type="button" onClick={() => setConfirmar(true)} className="flex h-8 items-center gap-2 rounded-full bg-[#111] px-4 text-[13.5px] font-semibold text-white hover:bg-[#2B2F33]" data-criar-rascunho-agenda="">
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />Criar rascunho na Agenda
               </button>
             )}
@@ -159,7 +159,7 @@ export default function AcoesDoFunil({ etapa: e, mapa, clienteId, mesaAds, onMud
         <section className={`col-span-12 md:col-span-6 ${CARTAO}`} data-acao="sequencia">
           <div className="mb-1 flex items-center justify-between"><p className="flex items-center gap-2 text-[15px] font-semibold text-[#111]"><Mail className="h-4 w-4" aria-hidden="true" />Sequência de {e.tipo.startsWith("whatsapp") ? "recuperação" : "e-mail"}</p>{SELO}</div>
           <p className="mb-3 text-[13px] text-[#4A5057]">A sequência fica como rascunho neste nó (copy). O disparo para cliente não é ligado daqui: <b>conectar</b> o envio é um passo à parte, com aprovação.</p>
-          <button type="button" onClick={onIrParaCopy} className="flex h-10 items-center gap-2 rounded-full border border-[#E4E7EA] px-4 text-[13.5px] font-semibold text-[#111] hover:bg-[#F6F7F8]">{temCopy ? "Editar o rascunho" : "Escrever a sequência com IA"}</button>
+          <button type="button" onClick={onIrParaCopy} className="flex h-8 items-center gap-2 rounded-full border border-[#E4E7EA] px-4 text-[13.5px] font-semibold text-[#111] hover:bg-[#F6F7F8]">{temCopy ? "Editar o rascunho" : "Escrever a sequência com IA"}</button>
         </section>
       ) : null}
 
