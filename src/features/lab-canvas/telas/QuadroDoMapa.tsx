@@ -397,6 +397,8 @@ export default function QuadroDoMapa(p: Props) {
     if ((ev.target as Element).closest("[data-etapa], [data-sem-roda], button, input, textarea, a, [data-camada-ao-vivo]")) return;
     cancelarFundo.current?.();
     direitoArrastado.current = false;
+    // O foco vem para o canvas: Espaço passa a valer como pan e não reativa o último botão/cartão focado.
+    area.current?.focus({ preventScroll: true });
     const pan = ev.button !== 0 || espacoRef.current || ev.pointerType === "touch";
     if (ev.button !== 2) ev.preventDefault();
     const x0 = ev.clientX, y0 = ev.clientY, v0 = refs.current.visao;
@@ -501,10 +503,11 @@ export default function QuadroDoMapa(p: Props) {
   return (
     <div
       ref={area}
-      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none"
+      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none outline-none"
       style={{ backgroundColor: FUNDO_DO_CANVAS, backgroundImage: "radial-gradient(circle, rgba(17,17,17,0.16) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto || panAtivo ? "grabbing" : espaco ? "grab" : ligando || caixa ? "crosshair" : redim ? "nwse-resize" : undefined }}
       onPointerDown={comecarFundo}
       title={DICA_DO_QUADRO}
+      tabIndex={-1}
       onContextMenu={ev => { if (direitoArrastado.current) { ev.preventDefault(); direitoArrastado.current = false; } }}
       data-quadro-do-mapa=""
       data-escala={visao.s.toFixed(3)}

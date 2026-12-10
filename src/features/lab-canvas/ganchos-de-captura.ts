@@ -17,19 +17,20 @@ export function usePertoDaTela(ref: RefObject<Element>): boolean {
 }
 
 export function useCaptura(url: string | null, ativo = true, tela: TelaDaCaptura = "computador"): { src: string | null; estado: "carregando" | "ok" | "falhou" } {
-  const [src, setSrc] = useState<string | null>(null);
-  const [estado, setEstado] = useState<"carregando" | "ok" | "falhou">(url ? "carregando" : "falhou");
+  // O resultado guarda a chave pedida: trocar de URL (inclusive de null para uma URL) nunca devolve o estado da anterior.
+  const chave = url ? `${url}|${tela}` : null;
+  const [r, setR] = useState<{ chave: string | null; src: string | null; estado: "carregando" | "ok" | "falhou" }>({ chave, src: null, estado: url ? "carregando" : "falhou" });
   useEffect(() => {
     let vivo = true;
-    if (!url) { setSrc(null); setEstado("falhou"); return; }
+    if (!url) { setR({ chave: null, src: null, estado: "falhou" }); return; }
     if (!ativo) return;
-    setEstado("carregando");
-    obterCaptura(url, tela).then((r) => {
+    setR({ chave, src: null, estado: "carregando" });
+    obterCaptura(url, tela).then((res) => {
       if (!vivo) return;
-      setSrc(r);
-      setEstado(r ? "ok" : "falhou");
+      setR({ chave, src: res, estado: res ? "ok" : "falhou" });
     });
     return () => { vivo = false; };
-  }, [url, ativo, tela]);
-  return { src, estado };
+  }, [url, ativo, tela, chave]);
+  if (r.chave !== chave) return { src: null, estado: url ? "carregando" : "falhou" };
+  return { src: r.src, estado: r.estado };
 }
