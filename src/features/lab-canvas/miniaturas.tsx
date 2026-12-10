@@ -29,6 +29,10 @@ export type Miniatura =
 const CANAIS_DE_CRIATIVO = new Set(["anuncio", "organico", "instagram", "facebook", "youtube", "linkedin", "tiktok", "google", "criativo"]);
 const WHATS = new Set(["whatsapp_recuperacao", "whatsapp_grupo"]);
 
+export function linkEhDoPerfil(e: EtapaDoMapa) {
+  return !!e.url?.trim() && e.escolhas?.link_origem === "perfil";
+}
+
 export function linkProprioDaPagina(e: EtapaDoMapa) {
   return normalizarLink(e.url) || normalizarLink(e.escolhas?.link_do_arquivo);
 }

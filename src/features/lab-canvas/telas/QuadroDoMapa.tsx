@@ -3,7 +3,7 @@ import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } f
 import { toast } from "sonner";
 import { deslocamentoDoGrupo, etapasNaCaixa, type CaixaDeSelecao } from "../selecao";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { agruparPorDestino, curvaDaSeta, caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis, tamanhoDa } from "../layout";
+import { agruparPorDestino, curvaDaSeta, caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDoRotulo, posicaoDaVista, setasVisiveis, tamanhoDa } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
 import type { FunilAoVivo, PapelDoFunil } from "../funil-ao-vivo";
 import { montarCamada, unirCaixas, type Retangulo } from "../funil-camada";
@@ -514,6 +514,19 @@ export default function QuadroDoMapa(p: Props) {
   const grupoDaSeta = new Map(troncos.flatMap(grupo => grupo.setas.map(s => [s.id, grupo] as const)));
   const trechoDaSeta = (s: SetaDoMapa) => grupoDaSeta.get(s.id)?.trechos.get(s.id) || geometria(s);
 
+  const caixasDosCartoes = nivel.etapas.map(e => posicaoDa(deslocada(e)));
+  const ocupados: { x: number; y: number; w: number; h: number }[] = [];
+  const rotulos = new Map<string, { x: number; y: number; largura: number; texto: string }>();
+  for (const s of setasExibidas) {
+    const curva = trechoDaSeta(s);
+    const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
+    if (!curva || !texto) continue;
+    const largura = Math.max(40, texto.length * 6.4 + 18);
+    const { x, y } = posicaoDoRotulo(curva, caixasDosCartoes, largura, ocupados);
+    rotulos.set(s.id, { x, y, largura, texto });
+    ocupados.push({ x: x - largura / 2, y: y - 10, w: largura, h: 20 });
+  }
+
   const selecionadas = marcadas.map((id) => porId[id]).filter(Boolean) as EtapaDoMapa[];
   const grupos = nivel.grupos || [];
   const agrupadas = selecionadas.length > 0 && grupos.some((g) => selecionadas.every((e) => g.ids.includes(e.id)));
@@ -697,16 +710,15 @@ export default function QuadroDoMapa(p: Props) {
         {/* Rótulos e valores das setas por cima dos cartões: nunca ficam escondidos atrás de um cartão. */}
         <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} style={{ zIndex: 5 }} aria-hidden="true">
           {setasExibidas.map((s) => {
-            const g = trechoDaSeta(s);
-            if (!g) return null;
+            const rotulo = rotulos.get(s.id);
+            if (!rotulo) return null;
             const tom = s.tom || "neutro";
             const cor = COR_DA_SETA[tom];
             const ativa = setaAtiva === s.id;
-            const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
-            const largura = texto ? Math.max(40, texto.length * 6.4 + 18) : 0;
+            const { texto, largura, x, y } = rotulo;
             const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
             return texto ? (
-              <g key={s.id} transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta={s.id} style={{ pointerEvents: "all", cursor: "pointer" }} onPointerDown={escolher}>
+              <g key={s.id} transform={`translate(${x - largura / 2}, ${y - 10})`} data-rotulo-da-seta={s.id} style={{ pointerEvents: "all", cursor: "pointer" }} onPointerDown={escolher}>
                 <rect width={largura} height={20} rx={10} fill="#fff" stroke={ativa ? "#00A500" : tom === "neutro" ? "#DDE1E5" : cor} strokeWidth={ativa ? 1.5 : 1} />
                 <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill={TEXTO_DA_SETA[tom]} style={{ fontFamily: "inherit" }}>{texto}</text>
               </g>

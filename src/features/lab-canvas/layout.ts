@@ -193,6 +193,31 @@ export function curvaDaSeta(de: Ponta, para: Ponta) {
   return { d: `M${de.x},${de.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${para.x},${para.y}`, mx: meio.x, my: meio.y, ponto };
 }
 
+type CaixaDoRotulo = { x: number; y: number; w: number; h: number };
+
+/** Procura espaço sobre a curva; caixas ocupadas usam o canto superior esquerdo. */
+export function posicaoDoRotulo(
+  curva: Pick<ReturnType<typeof curvaDaSeta>, "ponto">,
+  caixas: readonly CaixaDoRotulo[], largura: number,
+  ocupados: readonly CaixaDoRotulo[], altura = 20,
+) {
+  const candidato = (t: number) => ({ ...curva.ponto(t), t });
+  const livre = ({ x, y }: { x: number; y: number }) => {
+    const cruza = (c: CaixaDoRotulo) => x + largura / 2 + 4 > c.x && x - largura / 2 - 4 < c.x + c.w
+      && y + altura / 2 + 4 > c.y && y - altura / 2 - 4 < c.y + c.h;
+    return !caixas.some(cruza) && !ocupados.some(cruza);
+  };
+  const meio = candidato(0.5);
+  if (livre(meio)) return meio;
+  for (let k = 1; k <= 45; k++) {
+    for (const t of [(50 + k) / 100, (50 - k) / 100]) {
+      const p = candidato(t);
+      if (livre(p)) return p;
+    }
+  }
+  return meio;
+}
+
 /** Só apresentação: nunca reescreve setas, coordenadas ou tamanhos salvos. */
 export function agruparPorDestino(
   setas: readonly SetaDoMapa[], etapas: readonly EtapaDoMapa[],

@@ -3,7 +3,7 @@ import { larguraDaMidia, rotuloDaProporcao } from "../proporcao";
 import { ChevronRight, MousePointerClick, Plus } from "lucide-react";
 import { ETAPAS, visualDa } from "../catalogo";
 import { tamanhoDa } from "../layout";
-import { linkProprioDaPagina, miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
+import { linkEhDoPerfil, linkProprioDaPagina, miniaturaDa, useDadosDasMiniaturas } from "../miniaturas";
 import { usePertoDaTela } from "../ganchos-de-captura";
 import PaginaAoVivo from "./PaginaAoVivo";
 import { lerNota, linhaLegivel, SECAO, secaoDaNota } from "../notas";
@@ -230,6 +230,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           <div className={alturaFixa ? "flex h-full flex-col" : undefined} data-medida-do-cartao={e.id}>
             <div className="relative w-full overflow-hidden" style={{ height: Math.round((t.w - 2) * 10 / 16), ...(alturaFixa ? { flexShrink: 1, minHeight: 0 } : {}) }} data-area-da-pagina="" data-proporcao="16:10">
               {areaDaMiniatura()}
+              {linkEhDoPerfil(e) ? <span className={`pointer-events-none absolute top-2 left-2 z-[2] rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#3D4247] shadow-sm${t.w < 200 ? " transition-opacity group-hover:opacity-0" : ""}`} data-selo-link-do-perfil="" title="Este endereço é o link do perfil (link da bio), não uma página própria desta etapa">Link do perfil</span> : null}
               {mini.tipo === "criativo" && !linkProprioDaPagina(e) ? <span className="pointer-events-none absolute bottom-2 left-2 z-[2] rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#111] shadow-sm" data-selo-sem-pagina="">Sem página ligada</span> : null}
             </div>
             <div className={`flex flex-col justify-center px-4 py-1.5${alturaFixa ? " shrink-0" : ""}`}>
