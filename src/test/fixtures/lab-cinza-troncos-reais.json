@@ -1,0 +1,1153 @@
+[
+  {
+    "nome": "Rascunho · Tráfego pago (Pulso, Ritmo e Potência)",
+    "id": "raiz",
+    "titulo": "Teste",
+    "filhos": {},
+    "etapas": [
+      {
+        "x": 784,
+        "y": 144,
+        "id": "oferta_1",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 2,
+        "titulo": "oferta_1"
+      },
+      {
+        "x": 1152,
+        "y": 144,
+        "id": "oferta_2",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 3,
+        "titulo": "oferta_2"
+      },
+      {
+        "x": 816,
+        "y": -288,
+        "id": "upsell_1",
+        "tipo": "upsell",
+        "linha": 0,
+        "coluna": 4,
+        "titulo": "upsell_1"
+      },
+      {
+        "x": 1152,
+        "y": -272,
+        "id": "upsell_2",
+        "tipo": "upsell",
+        "linha": 1,
+        "coluna": 4,
+        "titulo": "upsell_2"
+      },
+      {
+        "x": 1504,
+        "y": -320,
+        "id": "upsell_3",
+        "tipo": "upsell",
+        "linha": 2,
+        "coluna": 4,
+        "titulo": "upsell_3"
+      },
+      {
+        "x": 1536,
+        "y": 576,
+        "id": "upsell_4",
+        "tipo": "upsell",
+        "linha": 3,
+        "coluna": 4,
+        "titulo": "upsell_4"
+      },
+      {
+        "x": 1168,
+        "y": 608,
+        "id": "upsell_5",
+        "tipo": "upsell",
+        "linha": 4,
+        "coluna": 4,
+        "titulo": "upsell_5"
+      },
+      {
+        "x": 784,
+        "y": 640,
+        "id": "upsell_6",
+        "tipo": "upsell",
+        "linha": 5,
+        "coluna": 4,
+        "titulo": "upsell_6"
+      },
+      {
+        "x": 1664,
+        "y": 48,
+        "id": "downsell_1",
+        "tipo": "downsell",
+        "linha": 0,
+        "coluna": 5,
+        "titulo": "downsell_1"
+      },
+      {
+        "x": 1664,
+        "y": 288,
+        "id": "downsell_2",
+        "tipo": "downsell",
+        "linha": 1,
+        "coluna": 5,
+        "titulo": "downsell_2"
+      },
+      {
+        "x": 224,
+        "y": 64,
+        "id": "landing_1",
+        "tipo": "landing",
+        "linha": 0,
+        "coluna": 1,
+        "titulo": "landing_1"
+      },
+      {
+        "x": -464,
+        "y": -464,
+        "id": "anuncio_1",
+        "tipo": "criativo",
+        "linha": 0,
+        "coluna": 0,
+        "titulo": "anuncio_1"
+      },
+      {
+        "x": -656,
+        "y": 0,
+        "id": "anuncio_2",
+        "tipo": "criativo",
+        "linha": 1,
+        "coluna": 0,
+        "titulo": "anuncio_2"
+      },
+      {
+        "x": -768,
+        "y": 192,
+        "id": "anuncio_3",
+        "tipo": "criativo",
+        "linha": 2,
+        "coluna": 0,
+        "titulo": "anuncio_3"
+      },
+      {
+        "x": -432,
+        "y": 320,
+        "id": "anuncio_4",
+        "tipo": "criativo",
+        "linha": 3,
+        "coluna": 0,
+        "titulo": "anuncio_4"
+      },
+      {
+        "x": -80,
+        "y": 736,
+        "id": "anuncio_5",
+        "tipo": "criativo",
+        "linha": 4,
+        "coluna": 0,
+        "titulo": "anuncio_5"
+      },
+      {
+        "x": -288,
+        "y": 592,
+        "id": "anuncio_6",
+        "tipo": "criativo",
+        "linha": 5,
+        "coluna": 0,
+        "titulo": "anuncio_6"
+      },
+      {
+        "x": 2032,
+        "y": 656,
+        "id": "nota_1",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 6,
+        "titulo": "nota_1"
+      },
+      {
+        "x": 2304,
+        "y": 480,
+        "id": "nota_2",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 6,
+        "titulo": "nota_2"
+      },
+      {
+        "x": 2000,
+        "y": 464,
+        "id": "nota_3",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 6,
+        "titulo": "nota_3"
+      },
+      {
+        "x": 2016,
+        "y": -80,
+        "id": "nota_4",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 7,
+        "titulo": "nota_4"
+      },
+      {
+        "x": 2016,
+        "y": 96,
+        "id": "nota_5",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 7,
+        "titulo": "nota_5"
+      },
+      {
+        "x": 2000,
+        "y": 256,
+        "id": "nota_6",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 7,
+        "titulo": "nota_6"
+      },
+      {
+        "x": 2304,
+        "y": -80,
+        "id": "nota_7",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 8,
+        "titulo": "nota_7"
+      },
+      {
+        "x": 2304,
+        "y": 96,
+        "id": "nota_8",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 8,
+        "titulo": "nota_8"
+      },
+      {
+        "x": 2320,
+        "y": 240,
+        "id": "nota_9",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 8,
+        "titulo": "nota_9"
+      }
+    ],
+    "setas": [
+      {
+        "de": "oferta_1",
+        "id": "oferta_1__oferta_2",
+        "para": "oferta_2"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_1",
+        "para": "upsell_1"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_2",
+        "para": "upsell_2"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_3",
+        "para": "upsell_3"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_4",
+        "para": "upsell_4"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_5",
+        "para": "upsell_5"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_6",
+        "para": "upsell_6"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__downsell_1",
+        "para": "downsell_1"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__downsell_2",
+        "para": "downsell_2"
+      },
+      {
+        "de": "landing_1",
+        "id": "landing_1__oferta_1",
+        "para": "oferta_1"
+      },
+      {
+        "de": "anuncio_1",
+        "id": "anuncio_1__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_2",
+        "id": "anuncio_2__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_3",
+        "id": "anuncio_3__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_4",
+        "id": "anuncio_4__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_5",
+        "id": "anuncio_5__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_6",
+        "id": "anuncio_6__landing_1",
+        "para": "landing_1"
+      }
+    ]
+  },
+  {
+    "nome": "Rascunho · Atrai (mês de conteúdo pronto)",
+    "id": "raiz",
+    "titulo": "Teste",
+    "filhos": {},
+    "etapas": [
+      {
+        "id": "oferta_1",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 2,
+        "titulo": "oferta_1"
+      },
+      {
+        "id": "oferta_2",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 3,
+        "titulo": "oferta_2"
+      },
+      {
+        "id": "upsell_1",
+        "tipo": "upsell",
+        "linha": 0,
+        "coluna": 4,
+        "titulo": "upsell_1"
+      },
+      {
+        "id": "upsell_2",
+        "tipo": "upsell",
+        "linha": 1,
+        "coluna": 4,
+        "titulo": "upsell_2"
+      },
+      {
+        "id": "upsell_3",
+        "tipo": "upsell",
+        "linha": 2,
+        "coluna": 4,
+        "titulo": "upsell_3"
+      },
+      {
+        "id": "downsell_1",
+        "tipo": "downsell",
+        "linha": 0,
+        "coluna": 5,
+        "titulo": "downsell_1"
+      },
+      {
+        "id": "landing_1",
+        "tipo": "landing",
+        "linha": 0,
+        "coluna": 1,
+        "titulo": "landing_1"
+      },
+      {
+        "id": "anuncio_1",
+        "tipo": "criativo",
+        "linha": 0,
+        "coluna": 0,
+        "titulo": "anuncio_1"
+      },
+      {
+        "id": "anuncio_2",
+        "tipo": "criativo",
+        "linha": 1,
+        "coluna": 0,
+        "titulo": "anuncio_2"
+      },
+      {
+        "id": "anuncio_3",
+        "tipo": "criativo",
+        "linha": 2,
+        "coluna": 0,
+        "titulo": "anuncio_3"
+      },
+      {
+        "id": "anuncio_4",
+        "tipo": "criativo",
+        "linha": 3,
+        "coluna": 0,
+        "titulo": "anuncio_4"
+      },
+      {
+        "id": "anuncio_5",
+        "tipo": "criativo",
+        "linha": 4,
+        "coluna": 0,
+        "titulo": "anuncio_5"
+      },
+      {
+        "id": "nota_1",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 6,
+        "titulo": "nota_1"
+      },
+      {
+        "id": "nota_2",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 6,
+        "titulo": "nota_2"
+      },
+      {
+        "id": "nota_3",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 6,
+        "titulo": "nota_3"
+      },
+      {
+        "id": "nota_4",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 7,
+        "titulo": "nota_4"
+      },
+      {
+        "id": "nota_5",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 7,
+        "titulo": "nota_5"
+      },
+      {
+        "id": "nota_6",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 7,
+        "titulo": "nota_6"
+      },
+      {
+        "id": "nota_7",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 8,
+        "titulo": "nota_7"
+      },
+      {
+        "id": "nota_8",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 8,
+        "titulo": "nota_8"
+      },
+      {
+        "id": "nota_9",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 8,
+        "titulo": "nota_9"
+      }
+    ],
+    "setas": [
+      {
+        "de": "oferta_1",
+        "id": "oferta_1__oferta_2",
+        "para": "oferta_2"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_1",
+        "para": "upsell_1"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_2",
+        "para": "upsell_2"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_3",
+        "para": "upsell_3"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__downsell_1",
+        "para": "downsell_1"
+      },
+      {
+        "de": "landing_1",
+        "id": "landing_1__oferta_1",
+        "para": "oferta_1"
+      },
+      {
+        "de": "anuncio_1",
+        "id": "anuncio_1__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_2",
+        "id": "anuncio_2__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_3",
+        "id": "anuncio_3__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_4",
+        "id": "anuncio_4__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_5",
+        "id": "anuncio_5__landing_1",
+        "para": "landing_1"
+      }
+    ]
+  },
+  {
+    "nome": "Rascunho · GATUM",
+    "id": "raiz",
+    "titulo": "Teste",
+    "filhos": {},
+    "etapas": [
+      {
+        "id": "oferta_1",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 2,
+        "titulo": "oferta_1"
+      },
+      {
+        "id": "oferta_2",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 3,
+        "titulo": "oferta_2"
+      },
+      {
+        "id": "landing_1",
+        "tipo": "landing",
+        "linha": 0,
+        "coluna": 1,
+        "titulo": "landing_1"
+      },
+      {
+        "id": "anuncio_1",
+        "tipo": "criativo",
+        "linha": 0,
+        "coluna": 0,
+        "titulo": "anuncio_1"
+      },
+      {
+        "id": "anuncio_2",
+        "tipo": "criativo",
+        "linha": 1,
+        "coluna": 0,
+        "titulo": "anuncio_2"
+      },
+      {
+        "id": "anuncio_3",
+        "tipo": "criativo",
+        "linha": 2,
+        "coluna": 0,
+        "titulo": "anuncio_3"
+      },
+      {
+        "id": "anuncio_4",
+        "tipo": "criativo",
+        "linha": 3,
+        "coluna": 0,
+        "titulo": "anuncio_4"
+      },
+      {
+        "id": "anuncio_5",
+        "tipo": "criativo",
+        "linha": 4,
+        "coluna": 0,
+        "titulo": "anuncio_5"
+      },
+      {
+        "id": "nota_1",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 6,
+        "titulo": "nota_1"
+      },
+      {
+        "id": "nota_2",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 6,
+        "titulo": "nota_2"
+      },
+      {
+        "id": "nota_3",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 6,
+        "titulo": "nota_3"
+      },
+      {
+        "id": "nota_4",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 7,
+        "titulo": "nota_4"
+      },
+      {
+        "id": "nota_5",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 7,
+        "titulo": "nota_5"
+      },
+      {
+        "id": "nota_6",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 7,
+        "titulo": "nota_6"
+      },
+      {
+        "id": "nota_7",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 8,
+        "titulo": "nota_7"
+      },
+      {
+        "id": "nota_8",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 8,
+        "titulo": "nota_8"
+      }
+    ],
+    "setas": [
+      {
+        "de": "oferta_1",
+        "id": "oferta_1__oferta_2",
+        "para": "oferta_2"
+      },
+      {
+        "de": "landing_1",
+        "id": "landing_1__oferta_1",
+        "para": "oferta_1"
+      },
+      {
+        "de": "anuncio_1",
+        "id": "anuncio_1__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_2",
+        "id": "anuncio_2__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_3",
+        "id": "anuncio_3__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_4",
+        "id": "anuncio_4__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_5",
+        "id": "anuncio_5__landing_1",
+        "para": "landing_1"
+      }
+    ]
+  },
+  {
+    "nome": "Rascunho · Cliente de Volta (Cliente Devolve, por inferência)",
+    "id": "raiz",
+    "titulo": "Teste",
+    "filhos": {},
+    "etapas": [
+      {
+        "id": "oferta_1",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 2,
+        "titulo": "oferta_1"
+      },
+      {
+        "id": "oferta_2",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 3,
+        "titulo": "oferta_2"
+      },
+      {
+        "id": "upsell_1",
+        "tipo": "upsell",
+        "linha": 0,
+        "coluna": 4,
+        "titulo": "upsell_1"
+      },
+      {
+        "id": "upsell_2",
+        "tipo": "upsell",
+        "linha": 1,
+        "coluna": 4,
+        "titulo": "upsell_2"
+      },
+      {
+        "id": "upsell_3",
+        "tipo": "upsell",
+        "linha": 2,
+        "coluna": 4,
+        "titulo": "upsell_3"
+      },
+      {
+        "id": "upsell_4",
+        "tipo": "upsell",
+        "linha": 3,
+        "coluna": 4,
+        "titulo": "upsell_4"
+      },
+      {
+        "id": "landing_1",
+        "tipo": "landing",
+        "linha": 0,
+        "coluna": 1,
+        "titulo": "landing_1"
+      },
+      {
+        "id": "anuncio_1",
+        "tipo": "criativo",
+        "linha": 0,
+        "coluna": 0,
+        "titulo": "anuncio_1"
+      },
+      {
+        "id": "anuncio_2",
+        "tipo": "criativo",
+        "linha": 1,
+        "coluna": 0,
+        "titulo": "anuncio_2"
+      },
+      {
+        "id": "anuncio_3",
+        "tipo": "criativo",
+        "linha": 2,
+        "coluna": 0,
+        "titulo": "anuncio_3"
+      },
+      {
+        "id": "anuncio_4",
+        "tipo": "criativo",
+        "linha": 3,
+        "coluna": 0,
+        "titulo": "anuncio_4"
+      },
+      {
+        "id": "anuncio_5",
+        "tipo": "criativo",
+        "linha": 4,
+        "coluna": 0,
+        "titulo": "anuncio_5"
+      },
+      {
+        "id": "anuncio_6",
+        "tipo": "criativo",
+        "linha": 5,
+        "coluna": 0,
+        "titulo": "anuncio_6"
+      },
+      {
+        "id": "nota_1",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 6,
+        "titulo": "nota_1"
+      },
+      {
+        "id": "nota_2",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 6,
+        "titulo": "nota_2"
+      },
+      {
+        "id": "nota_3",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 6,
+        "titulo": "nota_3"
+      },
+      {
+        "id": "nota_4",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 7,
+        "titulo": "nota_4"
+      },
+      {
+        "id": "nota_5",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 7,
+        "titulo": "nota_5"
+      },
+      {
+        "id": "nota_6",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 7,
+        "titulo": "nota_6"
+      },
+      {
+        "id": "nota_7",
+        "tipo": "nota",
+        "linha": 0,
+        "coluna": 8,
+        "titulo": "nota_7"
+      },
+      {
+        "id": "nota_8",
+        "tipo": "nota",
+        "linha": 1,
+        "coluna": 8,
+        "titulo": "nota_8"
+      },
+      {
+        "id": "nota_9",
+        "tipo": "nota",
+        "linha": 2,
+        "coluna": 8,
+        "titulo": "nota_9"
+      }
+    ],
+    "setas": [
+      {
+        "de": "oferta_1",
+        "id": "oferta_1__oferta_2",
+        "para": "oferta_2"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_1",
+        "para": "upsell_1"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_2",
+        "para": "upsell_2"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_3",
+        "para": "upsell_3"
+      },
+      {
+        "de": "oferta_2",
+        "id": "oferta_2__upsell_4",
+        "para": "upsell_4"
+      },
+      {
+        "de": "landing_1",
+        "id": "landing_1__oferta_1",
+        "para": "oferta_1"
+      },
+      {
+        "de": "anuncio_1",
+        "id": "anuncio_1__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_2",
+        "id": "anuncio_2__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_3",
+        "id": "anuncio_3__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_4",
+        "id": "anuncio_4__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_5",
+        "id": "anuncio_5__landing_1",
+        "para": "landing_1"
+      },
+      {
+        "de": "anuncio_6",
+        "id": "anuncio_6__landing_1",
+        "para": "landing_1"
+      }
+    ]
+  },
+  {
+    "nome": "Tripwire (oferta de entrada) · Pulso",
+    "id": "raiz",
+    "titulo": "Teste",
+    "filhos": {},
+    "etapas": [
+      {
+        "id": "anuncio",
+        "tipo": "anuncio",
+        "linha": 0,
+        "coluna": 0,
+        "titulo": "anuncio"
+      },
+      {
+        "id": "organico",
+        "tipo": "organico",
+        "linha": 1,
+        "coluna": 0,
+        "titulo": "organico"
+      },
+      {
+        "id": "instagram_canal",
+        "tipo": "instagram",
+        "linha": 3,
+        "coluna": 0,
+        "titulo": "instagram_canal"
+      },
+      {
+        "id": "vendas",
+        "tipo": "pagina_vendas",
+        "linha": 0,
+        "coluna": 1,
+        "titulo": "vendas"
+      },
+      {
+        "id": "checkout",
+        "tipo": "checkout",
+        "linha": 1,
+        "coluna": 2,
+        "titulo": "checkout"
+      },
+      {
+        "id": "bump",
+        "tipo": "order_bump",
+        "linha": 2,
+        "coluna": 2,
+        "titulo": "bump"
+      },
+      {
+        "id": "up1",
+        "tipo": "upsell",
+        "linha": 1,
+        "coluna": 3,
+        "titulo": "up1"
+      },
+      {
+        "id": "down1",
+        "tipo": "downsell",
+        "linha": 2,
+        "coluna": 3,
+        "titulo": "down1"
+      },
+      {
+        "id": "up2",
+        "tipo": "upsell",
+        "linha": 1,
+        "coluna": 4,
+        "titulo": "up2"
+      },
+      {
+        "id": "down2",
+        "tipo": "downsell",
+        "linha": 2,
+        "coluna": 4,
+        "titulo": "down2"
+      },
+      {
+        "id": "up3",
+        "tipo": "upsell",
+        "linha": 1,
+        "coluna": 5,
+        "titulo": "up3"
+      },
+      {
+        "id": "down3",
+        "tipo": "downsell",
+        "linha": 2,
+        "coluna": 5,
+        "titulo": "down3"
+      },
+      {
+        "id": "obrigado",
+        "tipo": "obrigado",
+        "linha": 0,
+        "coluna": 6,
+        "titulo": "obrigado"
+      },
+      {
+        "id": "membros",
+        "tipo": "membros",
+        "linha": 1,
+        "coluna": 6,
+        "titulo": "membros"
+      },
+      {
+        "id": "emailpos",
+        "tipo": "email_pos",
+        "linha": 2,
+        "coluna": 6,
+        "titulo": "emailpos"
+      },
+      {
+        "id": "remk",
+        "tipo": "remarketing",
+        "linha": 3,
+        "coluna": 1,
+        "titulo": "remk"
+      },
+      {
+        "id": "zap",
+        "tipo": "whatsapp_recuperacao",
+        "linha": 3,
+        "coluna": 2,
+        "titulo": "zap"
+      }
+    ],
+    "setas": [
+      {
+        "de": "anuncio",
+        "id": "anuncio__vendas",
+        "para": "vendas"
+      },
+      {
+        "de": "organico",
+        "id": "organico__vendas",
+        "para": "vendas"
+      },
+      {
+        "de": "instagram_canal",
+        "id": "instagram_canal__vendas",
+        "para": "vendas"
+      },
+      {
+        "de": "vendas",
+        "id": "vendas__checkout",
+        "para": "checkout"
+      },
+      {
+        "de": "checkout",
+        "id": "checkout__bump",
+        "para": "bump"
+      },
+      {
+        "de": "checkout",
+        "id": "checkout__up1",
+        "para": "up1"
+      },
+      {
+        "de": "up1",
+        "id": "up1__down1",
+        "para": "down1"
+      },
+      {
+        "de": "up1",
+        "id": "up1__up2",
+        "para": "up2"
+      },
+      {
+        "de": "down1",
+        "id": "down1__up2",
+        "para": "up2"
+      },
+      {
+        "de": "up2",
+        "id": "up2__down2",
+        "para": "down2"
+      },
+      {
+        "de": "up2",
+        "id": "up2__up3",
+        "para": "up3"
+      },
+      {
+        "de": "down2",
+        "id": "down2__up3",
+        "para": "up3"
+      },
+      {
+        "de": "up3",
+        "id": "up3__down3",
+        "para": "down3"
+      },
+      {
+        "de": "up3",
+        "id": "up3__obrigado",
+        "para": "obrigado"
+      },
+      {
+        "de": "down3",
+        "id": "down3__membros",
+        "para": "membros"
+      },
+      {
+        "de": "obrigado",
+        "id": "obrigado__membros",
+        "para": "membros"
+      },
+      {
+        "de": "membros",
+        "id": "membros__emailpos",
+        "para": "emailpos"
+      },
+      {
+        "de": "vendas",
+        "id": "vendas__remk",
+        "para": "remk"
+      },
+      {
+        "de": "checkout",
+        "id": "checkout__zap",
+        "para": "zap"
+      },
+      {
+        "de": "zap",
+        "id": "zap__checkout",
+        "para": "checkout"
+      },
+      {
+        "de": "remk",
+        "id": "remk__anuncio",
+        "para": "anuncio"
+      }
+    ]
+  }
+]

@@ -114,7 +114,10 @@ export function celulaLivre(nivel: NivelDoMapa, coluna?: number): { coluna: numb
 /** Ponto de saída/entrada da seta na borda do cartão, na direção do outro. */
 export function pontaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa) {
   const a = posicaoDa(de), b = posicaoDa(para);
-  const borda = (p: typeof a, alvo: { cx: number; cy: number }) => {
+  return { de: bordaVoltada(a, b), para: bordaVoltada(b, a) };
+}
+
+function bordaVoltada(p: ReturnType<typeof posicaoDa>, alvo: { cx: number; cy: number }): Ponta {
     const dx = alvo.cx - p.cx, dy = alvo.cy - p.cy;
     if (Math.abs(dx) * p.h >= Math.abs(dy) * p.w) {
       const x = p.cx + Math.sign(dx || 1) * (p.w / 2 + 6);
@@ -122,9 +125,8 @@ export function pontaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa) {
     }
     const y = p.cy + Math.sign(dy || 1) * (p.h / 2 + 6);
     return { x: p.cx + (dx * (p.h / 2)) / (Math.abs(dy) || 1) * 0.35, y, lado: "v" as const };
-  };
-  return { de: borda(a, b), para: borda(b, a) };
 }
+
 
 
 // ------------------------------------------------------------------ distribuição na tela (t145u)
@@ -200,73 +202,71 @@ export function agruparPorDestino(setas: readonly SetaDoMapa[], etapas: readonly
   }
   type Curva = ReturnType<typeof curvaDaSeta>;
   const grupos: { para: string; setas: SetaDoMapa[]; tronco: Curva; trechos: Map<string, Curva> }[] = [];
-  const cruza = (curva: Curva) => etapas.some(e => {
-    const p = posicaoDa(e);
+  const caixas = etapas.map(posicaoDa);
+  const cruza = (curva: Curva) => {
     // Amostragem de 1/128 da cúbica, incluindo a junção e os extremos.
-    return Array.from({ length: 129 }, (_, i) => curva.ponto(i / 128)).some(q => q.x > p.x && q.x < p.x+p.w && q.y > p.y && q.y < p.y+p.h);
-  });
+    for (let i = 0; i <= 128; i++) {
+      const q = curva.ponto(i / 128);
+      if (caixas.some(p => q.x > p.x && q.x < p.x+p.w && q.y > p.y && q.y < p.y+p.h)) return true;
+    }
+    return false;
+  };
   for (const [para, entradas] of destinos) {
     if (new Set(entradas.map(s => s.de)).size < 2) continue;
     const destino = posicaoDa(porId.get(para)!);
-    const todasOrigens = entradas.map(s => posicaoDa(porId.get(s.de)!));
-    // Escolhe o maior conjunto pelo mesmo lado; entradas dos outros lados
-    // continuam com sua curva individual. Diagonais desempatam por distância.
+    const origens = entradas.map(s => posicaoDa(porId.get(s.de)!));
     const lados = [
-      { lado: "h" as const, sinal: 1 },
-      { lado: "h" as const, sinal: -1 },
-      { lado: "v" as const, sinal: 1 },
-      { lado: "v" as const, sinal: -1 },
-    ].map(l => {
-      const indices = todasOrigens.flatMap((p, i) => {
-        const comum = l.lado === "h"
-          ? (l.sinal === 1 ? p.cx < destino.x : p.cx > destino.x + destino.w)
-          : (l.sinal === 1 ? p.cy < destino.y : p.cy > destino.y + destino.h);
-        return comum ? [i] : [];
-      });
-      const candidatas = indices.map(i => entradas[i]);
-      const origens = indices.map(i => todasOrigens[i]);
-      const media = origens.reduce((a, p) => ({ x: a.x + p.cx / origens.length, y: a.y + p.cy / origens.length }), { x: 0, y: 0 });
-      const quantidade = new Set(candidatas.map(s => s.de)).size;
-      const distancia = l.lado === "h"
-        ? l.sinal * (destino.cx - media.x) / destino.w
-        : l.sinal * (destino.cy - media.y) / destino.h;
-      return { ...l, candidatas, origens, media, quantidade, distancia };
-    }).filter(l => l.quantidade >= 2).sort((a, b) => b.quantidade - a.quantidade || b.distancia - a.distancia);
-    if (!lados.length) continue;
-    const { lado, sinal, candidatas, origens, media } = lados[0];
-    const horizontal = lado === "h";
-    const chegada: Ponta = horizontal
-      ? { x: destino.cx - sinal * (destino.w / 2 + 6), y: destino.cy, lado }
-      : { x: destino.cx, y: destino.cy - sinal * (destino.h / 2 + 6), lado };
-    // A junção fica no corredor livre após TODAS as bordas das origens. No GMN,
-    // 50% entre centros cairia dentro do primeiro criativo; use o meio do vão.
-    const saidas = origens.map(p => horizontal ? p.cx + sinal * (p.w / 2 + 6) : p.cy + sinal * (p.h / 2 + 6));
-    const inicio = sinal === 1 ? Math.max(...saidas) : Math.min(...saidas);
-    const fim = horizontal ? chegada.x : chegada.y;
-    if ((fim - inicio) * sinal <= 0) continue;
-    for (const fracao of [0.5, 0.6, 0.4]) {
-      const medio = horizontal ? media.x : media.y;
-      const ideal = medio + (fim - medio) * fracao;
-      const eixo = (ideal - inicio) * sinal > 6 && (fim - ideal) * sinal > 6
-        ? ideal : inicio + (fim - inicio) * fracao;
-      const t: Ponta = horizontal ? { x: eixo, y: chegada.y, lado } : { x: chegada.x, y: eixo, lado };
-      const tronco = curvaDaSeta(t, chegada);
-      if (cruza(tronco)) continue;
-      const trechos = new Map<string, Curva>();
-      candidatas.forEach((s, i) => {
-        const p = origens[i];
-        // A face voltada ao corredor evita sair pelo topo e atravessar outro criativo.
-        const de: Ponta = horizontal
-          ? { x: saidas[i], y: p.cy, lado }
-          : { x: p.cx, y: saidas[i], lado };
-        const c = curvaDaSeta(de, t);
-        if (!cruza(c)) trechos.set(s.id, c);
-      });
-      const participantes = candidatas.filter(s => trechos.has(s.id));
-      if (participantes.length < 2) continue;
-      grupos.push({ para, setas: participantes, tronco, trechos });
-      break;
-    }
+      { lado: "h" as const, nx: -1, ny: 0 },
+      { lado: "h" as const, nx: 1, ny: 0 },
+      { lado: "v" as const, nx: 0, ny: -1 },
+      { lado: "v" as const, nx: 0, ny: 1 },
+    ];
+    // O lado dominante só desempata: origens de qualquer lado podem participar.
+    const dominancia = lados.map(l => origens.filter(p => {
+      const ponta = bordaVoltada(destino, p);
+      return ponta.lado === l.lado && (l.nx
+        ? Math.sign(ponta.x - destino.cx) === l.nx
+        : Math.sign(ponta.y - destino.cy) === l.ny);
+    }).length);
+    const comprimento = (c: Curva) => {
+      let total = 0, anterior = c.ponto(0);
+      for (let i = 1; i <= 128; i++) {
+        const atual = c.ponto(i / 128);
+        total += Math.hypot(atual.x - anterior.x, atual.y - anterior.y);
+        anterior = atual;
+      }
+      return total;
+    };
+    const candidatas: { grupo: typeof grupos[number]; comprimento: number; distancia: number; dominante: number }[] = [];
+    lados.forEach((l, indice) => {
+      const chegada: Ponta = {
+        x: destino.cx + l.nx * (destino.w / 2 + 6),
+        y: destino.cy + l.ny * (destino.h / 2 + 6), lado: l.lado,
+      };
+      for (const d of [110, 90, 130, 70, 150, 180]) {
+        const t: Ponta = { x: chegada.x + d * l.nx, y: chegada.y + d * l.ny, lado: l.lado };
+        if (caixas.some(p => {
+          return t.x >= p.x - 10 && t.x <= p.x + p.w + 10 && t.y >= p.y - 10 && t.y <= p.y + p.h + 10;
+        })) continue;
+        const tronco = curvaDaSeta(t, chegada);
+        if (cruza(tronco)) continue;
+        const trechos = new Map<string, Curva>();
+        let soma = 0;
+        entradas.forEach((s, i) => {
+          const saida = bordaVoltada(origens[i], { cx: t.x, cy: t.y });
+          const trecho = curvaDaSeta(saida, t);
+          if (cruza(trecho)) return;
+          trechos.set(s.id, trecho);
+          soma += comprimento(trecho);
+        });
+        const participantes = entradas.filter(s => trechos.has(s.id));
+        if (new Set(participantes.map(s => s.de)).size < 2) continue;
+        candidatas.push({ grupo: { para, setas: participantes, tronco, trechos }, comprimento: soma, distancia: Math.abs(d - 110), dominante: dominancia[indice] });
+      }
+    });
+    candidatas.sort((a, b) => b.grupo.setas.length - a.grupo.setas.length
+      || a.comprimento - b.comprimento || a.distancia - b.distancia || b.dominante - a.dominante);
+    if (candidatas.length) grupos.push(candidatas[0].grupo);
   }
   return grupos;
 }

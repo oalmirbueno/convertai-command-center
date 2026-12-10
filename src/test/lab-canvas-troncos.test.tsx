@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { agruparPorDestino, curvaDaSeta, distribuir, pontaDaSeta, posicaoDa, setasVisiveis } from "@/features/lab-canvas/layout";
 import QuadroDoMapa from "@/features/lab-canvas/telas/QuadroDoMapa";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa } from "@/features/lab-canvas/tipos";
+import outros from "./fixtures/lab-cinza-troncos-reais.json";
 import reais from "./fixtures/lab-cinza-topologia-real.json";
 class RO { observe() {} disconnect() {} unobserve() {} }
 globalThis.ResizeObserver = globalThis.ResizeObserver || RO;
@@ -24,10 +25,10 @@ describe("troncos por destino, somente na exibição", () => {
     expect(grupo[0].tronco.d).toContain("C");
     expect(nivel).toEqual(antes);
   });
-  it("não junta destinos diferentes, lados opostos nem origem única", () => {
+  it("não junta destinos diferentes nem origem única; aceita lados opostos", () => {
     expect(agruparPorDestino(setas.map((s,i)=>({...s,para:etapas[i].id,de:"d"})),etapas)).toEqual([]);
     expect(agruparPorDestino(setas.slice(0,1),etapas)).toEqual([]);
-    expect(agruparPorDestino(setas.slice(0,2),[etapa("a",0,0),etapa("b",1600,0),etapas[3]])).toEqual([]);
+    expect(agruparPorDestino(setas.slice(0,2),[etapa("a",0,0),etapa("b",1600,0),etapas[3]])[0].setas).toHaveLength(2);
   });
   it.each(["esquerda", "direita", "acima", "abaixo"])("agrupa pelo lado comum %s e ancora no meio da borda", (lado) => {
     const horizontal = lado === "esquerda" || lado === "direita";
@@ -41,15 +42,14 @@ describe("troncos por destino, somente na exibição", () => {
       ? { x: sinal * (destino.w / 2 + 6), y: 0 }
       : { x: 0, y: sinal * (destino.h / 2 + 6) });
     for (const origem of n.slice(1)) {
-      const p = posicaoDa(origem);
-      expect(grupo.trechos.get(origem.id)!.ponto(0)).toEqual(horizontal
-        ? { x: p.cx - sinal * (p.w / 2 + 6), y: p.cy }
-        : { x: p.cx, y: p.cy - sinal * (p.h / 2 + 6) });
+      const t = grupo.tronco.ponto(0);
+      const { x, y } = pontaDaSeta(origem, etapa("junção", t.x, t.y)).de;
+      expect(grupo.trechos.get(origem.id)!.ponto(0)).toEqual({ x, y });
     }
   });
-  it("não agrupa acima e abaixo nem centros dentro da borda do destino", () => {
-    expect(agruparPorDestino(setas.slice(0, 2), [etapa("a", 0, -800), etapa("b", 0, 800), etapa("d", 0, 0)])).toEqual([]);
-    expect(agruparPorDestino(setas.slice(0, 2), [etapa("a", -50, 0), etapa("b", -60, 0), etapa("d", 0, 0)])).toEqual([]);
+  it("aceita acima e abaixo; recusa origens encerradas em outro cartão", () => {
+    expect(agruparPorDestino(setas.slice(0, 2), [etapa("a", 0, -800), etapa("b", 0, 800), etapa("d", 0, 0)])[0].setas).toHaveLength(2);
+    expect(agruparPorDestino(setas.slice(0, 2), [etapa("a", -50, 0), etapa("b", -60, 0), {...etapa("d", 0, 0), largura:1000, altura:1000}])).toEqual([]);
   });
   it("deixa na curva padrão a origem cujo trecho cruza um cartão", () => {
     const grupo = agruparPorDestino(setas,[...etapas,etapa("obstaculo",220,-240)]);
@@ -96,7 +96,7 @@ describe("troncos por destino, somente na exibição", () => {
     fireEvent.keyDown(window,{key:"Delete"});
     expect(apagar).toHaveBeenLastCalledWith("a");
   });
-  it.each(["esquerda", "direita", "acima", "abaixo"])("escolhe o maior conjunto à %s e preserva as curvas opostas", (lado) => {
+  it.each(["esquerda", "direita", "acima", "abaixo"])("maximiza participantes com origens à %s e preserva excluídas", (lado) => {
     const horizontal = lado === "esquerda" || lado === "direita";
     const sinal = lado === "esquerda" || lado === "acima" ? -1 : 1;
     const origens = ["a", "b", "c", "e", "f"].map((id, i) => {
@@ -111,10 +111,10 @@ describe("troncos por destino, somente na exibição", () => {
     const antes = structuredClone(n);
     const grupos = agruparPorDestino(n.setas, n.etapas);
     expect(grupos).toHaveLength(1);
-    expect(grupos[0].setas.map(s=>s.id)).toEqual(["a", "b", "c"]);
+    expect(grupos[0].setas.map(s=>s.id)).toEqual(["e", "f", "a", "b"]);
     const {container} = montar(n);
-    expect(container.querySelectorAll("path[marker-end]")).toHaveLength(3);
-    for (const origem of origens.slice(3)) {
+    expect(container.querySelectorAll("path[marker-end]")).toHaveLength(2);
+    for (const origem of origens.filter(e => !grupos[0].setas.some(s => s.de === e.id))) {
       const pt = pontaDaSeta(origem, destino);
       const curva = curvaDaSeta(pt.de, pt.para);
       expect(container.querySelector(`[data-seta="${origem.id}"] path[marker-end]`)?.getAttribute("d")).toBe(curva.d);
@@ -144,6 +144,55 @@ describe("troncos por destino, somente na exibição", () => {
         }
       }
       expect(n).toEqual(antes);
+      unmount();
+    }
+  });
+});
+
+
+describe("INF-34 rodada 7 — topologias reais", () => {
+  it.each([1440, 1920])("troncos seguros e uma ponta por destino em %i", largura => {
+    for (const r of [reais[0], ...outros]) {
+      const original = structuredClone(r);
+      const n = distribuir(r as NivelDoMapa, { w: largura, h: 900 }).nivel;
+      const grupos = agruparPorDestino(n.setas, n.etapas);
+      const tripwire = r.nome.startsWith("Tripwire");
+      expect(grupos.map(g => ({para:g.para, origens:g.setas.length})), r.nome).toEqual([
+        {para:tripwire ? "vendas" : "landing_1", origens:r.nome.includes("Tráfego pago") ? 6 : 3},
+      ]);
+      expect(new Set(grupos.map(g => g.para)).size).toBe(grupos.length);
+      const { container, unmount } = montar(n);
+      for (const g of grupos) {
+        const inicio = g.tronco.ponto(0), fim = g.tronco.ponto(1);
+        expect(Math.hypot(inicio.x-fim.x, inicio.y-fim.y)).toBeGreaterThanOrEqual(70);
+        expect(new Set(g.setas.map(s => s.para))).toEqual(new Set([g.para]));
+        expect(new Set(g.setas.map(s => s.de)).size).toBeGreaterThanOrEqual(2);
+        expect(container.querySelectorAll(`[data-tronco-de-setas="${g.para}"] path[marker-end]`)).toHaveLength(1);
+        for (const s of g.setas) {
+          expect(container.querySelector(`[data-seta="${s.id}"] path[marker-end]`)).toBeNull();
+          expect(g.trechos.get(s.id)!.ponto(1)).toEqual(inicio);
+        }
+        for (const e of n.etapas) {
+          const p = posicaoDa(e);
+          expect(inicio.x >= p.x-10 && inicio.x <= p.x+p.w+10 && inicio.y >= p.y-10 && inicio.y <= p.y+p.h+10).toBe(false);
+          for (const c of [g.tronco, ...g.trechos.values()]) {
+            for (let i=0; i<=128; i++) {
+              const q = c.ponto(i/128);
+              expect(q.x>p.x && q.x<p.x+p.w && q.y>p.y && q.y<p.y+p.h, `${r.nome}: ${g.para} / ${e.id}`).toBe(false);
+            }
+          }
+        }
+      }
+      if (r === reais[0]) {
+        const g = grupos.find(g => g.para === "landing_1")!;
+        const p = posicaoDa(n.etapas.find(e => e.id === "landing_1")!);
+        expect(g.setas.map(s => s.de)).toEqual(["anuncio_1", "anuncio_2", "anuncio_3"]);
+        expect(g.tronco.ponto(1)).toEqual({ x:p.cx, y:p.cy+p.h/2+6 });
+        expect(g.tronco.ponto(0).y).toBeGreaterThan(g.tronco.ponto(1).y);
+      }
+      const convergencias = [...new Set(n.setas.map(s => s.para))].filter(id => new Set(setasVisiveis(n.setas).filter(s => s.para === id).map(s => s.de)).size >= 2);
+      expect(convergencias.filter(id => !grupos.some(g => g.para === id))).toEqual(tripwire ? ["up2", "up3", "membros"] : []);
+      expect(r).toEqual(original);
       unmount();
     }
   });
