@@ -1,7 +1,10 @@
+import CartaoDaEtapa, { temMaisAbaixo } from "@/features/lab-canvas/telas/CartaoDaEtapa";
+import { AvisoDeBloqueio } from "@/features/lab-canvas/telas/PaginaAoVivo";
+import { montarCamada } from "@/features/lab-canvas/funil-camada";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import QuadroDoMapa from "@/features/lab-canvas/telas/QuadroDoMapa";
-import { posicaoDa, rotasDasSetas, rotaDaSeta, segmentoColide, setasVisiveis } from "@/features/lab-canvas/layout";
+import { distribuir, caixaDoNivel, posicaoDa, rotasDasSetas, rotaDaSeta, segmentoColide, setasVisiveis } from "@/features/lab-canvas/layout";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa } from "@/features/lab-canvas/tipos";
 
 class RO { observe() {} disconnect() {} unobserve() {} }
@@ -165,5 +168,85 @@ describe("INF-34: apresentação limpa, dados intactos", () => {
     expect(container.querySelectorAll("[data-etiqueta-da-coluna]")).toHaveLength(1);
     expect(container.querySelectorAll("[data-preco]")).toHaveLength(1);
     expect(JSON.stringify(n)).toBe(antes);
+  });
+});
+
+describe("INF-34 terceira passada", () => {
+  it.each([1280, 1920])("GMN: Principal → Checklist tem corredor próprio acima do Site (%ipx)", (w) => {
+    const es: EtapaDoMapa[] = [
+      { ...etapa("oferta_2", 0, 0), x: undefined, y: undefined, tipo: "pagina_vendas", coluna: 3 },
+      { ...etapa("upsell_1", 0, 0), x: undefined, y: undefined, tipo: "upsell", coluna: 4 },
+      { ...etapa("upsell_2", 0, 0), x: undefined, y: undefined, tipo: "upsell", coluna: 4, linha: 1 },
+      { ...etapa("upsell_3", 0, 0), x: undefined, y: undefined, tipo: "upsell", coluna: 4, linha: 2 },
+      { ...etapa("downsell_1", 0, 0), x: undefined, y: undefined, tipo: "downsell", coluna: 5 },
+    ];
+    const ss = es.slice(1).map(e => ({ id: e.id, de: es[0].id, para: e.id }));
+    const ns = distribuir({ ...nivel, etapas: es, setas: ss }, { w, h: 800 }).nivel;
+    const antes = JSON.stringify(ns);
+    const rs = rotasDasSetas(ns.etapas, ss);
+    const r = rs.get("downsell_1")!;
+    const site = posicaoDa(ns.etapas[1]);
+    expect(rs.size).toBe(4);
+    expect(r.desvioProprio).toBe(true);
+    expect(r.pontos.some(p => p.y < site.y)).toBe(true);
+    expect(r.pontos.filter(p => p.x >= site.x && p.x <= site.x + site.w).every(p => p.y < site.y)).toBe(true);
+    for (const [id, rota] of rs) {
+      const origem = posicaoDa(ns.etapas[0]);
+      expect(rota.pontos[0]).toEqual({ x: origem.x + origem.w + 6, y: origem.cy });
+      for (const e of ns.etapas.filter(e => e.id !== es[0].id && e.id !== id)) {
+        for (let i = 1; i < rota.pontos.length; i++) expect(segmentoColide(rota.pontos[i - 1], rota.pontos[i], posicaoDa(e), 12)).toBe(false);
+        expect(segmentoColide(rota.pontos[0], rota.pontos[1], posicaoDa(e), 6.01)).toBe(false);
+      }
+    }
+    expect(JSON.stringify(ns)).toBe(antes);
+  });
+
+  it("vínculos CRM ortogonais contornam etapas intermediárias sem modificar dados", () => {
+    const es = [etapa("entrada", 480, 400), etapa("principal", 800, 400), etapa("barreira", 480, 160)];
+    es[0].titulo = "Entrada: oferta"; es[0].tipo = "pagina_vendas";
+    es[1].titulo = "Principal: oferta"; es[1].tipo = "pagina_vendas";
+    const antes = JSON.stringify(es);
+    const camada = montarCamada({ etapas: es, caixa: caixaDoNivel({ ...nivel, etapas: es }), fluxos: [], aviso: false });
+    expect(camada.vinculos.length).toBeGreaterThan(0);
+    for (const v of camada.vinculos) {
+      const no = camada.nos.find(n => n.id === `crm-${v.papel}`)!;
+      const origem = { ...etapa(no.id, no.x + no.w / 2, no.y + no.h / 2), largura: no.w, altura: no.h };
+      const r = rotaDaSeta(origem, es.find(e => e.id === v.etapaId)!, [origem, ...es], {}, true);
+      expect(v.d).toBe(r.d);
+      expect(v.d).not.toMatch(/C|NaN/);
+      expect(r.pontos[0].x).toBe(origem.x);
+      for (let i = 1; i < r.pontos.length; i++) {
+        const a = r.pontos[i - 1], b = r.pontos[i];
+        expect(a.x === b.x || a.y === b.y).toBe(true);
+        for (const e of es.filter(e => e.id !== v.etapaId)) expect(segmentoColide(a, b, posicaoDa(e), 0)).toBe(false);
+      }
+    }
+    expect(JSON.stringify(es)).toBe(antes);
+  });
+
+  it.each([[0, 171, 226, true], [54, 171, 226, false], [55, 171, 226, false], [0, 171, 171, false], [0, 171, 120, false]])("dica de rolagem (%i, %i, %i)", (top, height, total, esperado) => {
+    expect(temMaisAbaixo(top, height, total)).toBe(esperado);
+  });
+
+  it("nota mostra dica sem bloquear scroll e a remove no fim, preservando tamanho e texto", () => {
+    const e: EtapaDoMapa = { ...etapa("nota", 0, 0), tipo: "nota", titulo: "Dor, promessa e copy", texto: "DOR: Dor real\n\nPROMESSA: Promessa\n\nÂNGULO DE COPY: Ângulo", largura: 320, altura: 175 };
+    const antes = JSON.stringify(e);
+    const { container } = render(<CartaoDaEtapa e={e} selecionada={false} temFilho={false} />);
+    const corpo = container.querySelector<HTMLElement>("[data-conteudo-da-nota]")!;
+    Object.defineProperties(corpo, { scrollHeight: { value: 226 }, clientHeight: { value: 171 } });
+    fireEvent.scroll(corpo);
+    expect(container.querySelector("[data-dica-rolagem]")?.className).toContain("pointer-events-none");
+    expect(container.textContent).toContain("role ↓");
+    corpo.scrollTop = 55;
+    fireEvent.scroll(corpo);
+    expect(container.querySelector("[data-dica-rolagem]")).toBeNull();
+    expect(container.querySelector<HTMLElement>('[data-forma="nota"]')!.style.height).toBe("175px");
+    expect(JSON.stringify(e)).toBe(antes);
+  });
+
+  it("aviso escuro fica acima do véu e usa texto claro também fora do modo compacto", () => {
+    const { container } = render(<AvisoDeBloqueio url="https://aceleriq.com" escuro motivo="bloqueado" />);
+    expect(container.querySelector("[data-quadro-bloqueado]")?.className).toContain("z-[2]");
+    expect(container.querySelectorAll("p")[1].className).toContain("text-[#B7BDC4]");
   });
 });

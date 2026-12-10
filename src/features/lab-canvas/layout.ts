@@ -218,9 +218,9 @@ const comprimentoDaRota = (p: PontoDaRota[]) => p.slice(1).reduce((n, b, i) => n
 type Troncos = { saida?: number; entrada?: number };
 
 /** Função pura: Z, outros vãos, U interno e, por último, exterior. */
-export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly EtapaDoMapa[], troncos: Troncos = {}) {
+export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly EtapaDoMapa[], troncos: Troncos = {}, forcarVertical = false) {
   const originalA = posicaoDa(de), originalB = posicaoDa(para);
-  const vertical = originalB.x < originalA.x + originalA.w && originalB.x + originalB.w > originalA.x;
+  const vertical = forcarVertical || originalB.x < originalA.x + originalA.w && originalB.x + originalB.w > originalA.x;
   // Transpor os eixos permite usar o mesmo algoritmo de baixo→cima e de cima→baixo.
   const transformar = (p: ReturnType<typeof posicaoDa>) => vertical
     ? { x: p.y, y: p.x, w: p.h, h: p.w, cx: p.cy, cy: p.cx } : p;
@@ -251,6 +251,13 @@ export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly 
   const saidas = troncos.saida === undefined ? [saida, ...xs.filter(dentro)] : [saida];
   const entradas = troncos.entrada === undefined ? [entrada, ...xs.filter(dentro)] : [entrada];
   const candidatosU = (linhas: number[]) => linhas.flatMap(y => saidas.flatMap(x => entradas.map(ex => u(x, y, ex))));
+  // Um card intermediário na mesma linha exige saída própria, pelo vão acima.
+  // Não confundir esta ligação com o leque dos destinos na coluna intermediária.
+  const desvioProprio = !vertical && Math.abs(a.cy - b.cy) < 1 && caixas.some(c => Math.abs(c.cy - a.cy) < 1 && segmentoColide(inicio, fim, c, 12));
+  if (desvioProprio) {
+    const acima = Math.min(a.y, b.y, ...locais.filter(c => segmentoColide(inicio, fim, c, 12)).map(c => c.y)) - (FOLGA_DA_ROTA + 8);
+    pontos = melhor(candidatosU([acima])) ?? pontos;
+  }
   if (!pontos) pontos = melhor(candidatosU(ys));
   let corredor = false;
   if (!pontos) {
@@ -275,7 +282,7 @@ export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly 
   const pts = (pontos ?? []).map(mundo);
   const ultimo = pontos?.[pontos.length - 2];
   const rotulo = mundo(ultimo ? { x: (ultimo.x + fim.x) / 2, y: fim.y } : fim);
-  return { d: pts.length ? caminhoArredondado(pts) : "", mx: rotulo.x, my: rotulo.y, pontos: pts, corredor, bloqueada, vertical, externa };
+  return { d: pts.length ? caminhoArredondado(pts) : "", mx: rotulo.x, my: rotulo.y, pontos: pts, corredor, bloqueada, vertical, externa, desvioProprio };
 }
 
 /** Planeja o leque e a convergência usando apenas as conexões apresentadas. */
@@ -288,7 +295,7 @@ export function rotasDasSetas(etapas: readonly EtapaDoMapa[], setas: readonly Se
   for (const lado of ["saida", "entrada"] as const) {
     const grupos = new Map<string, typeof pares>();
     for (const p of pares) {
-      if (p.rota.vertical || p.rota.bloqueada || p.rota.externa) continue;
+      if (p.rota.vertical || p.rota.bloqueada || p.rota.externa || p.rota.desvioProprio) continue;
       const chave = `${lado === "saida" ? p.a.id : p.b.id}:${Math.sign(centroDa(p.b).cx - centroDa(p.a).cx)}`;
       grupos.set(chave, [...(grupos.get(chave) ?? []), p]);
     }
@@ -299,7 +306,7 @@ export function rotasDasSetas(etapas: readonly EtapaDoMapa[], setas: readonly Se
       const outrosVaos = vaos(caixas.map(c => [c.x, c.x + c.w])).sort((a, b) => a - b);
       for (const x of [...new Set([...candidatos, ...outrosVaos])]) {
         const rotas = grupo.map(p => rotaDaSeta(p.a, p.b, etapas, { ...p.troncos, [lado]: x }));
-        if (rotas.some((r, i) => r.bloqueada || (r.corredor && !grupo[i].rota.corredor))) continue;
+        if (rotas.some((r, i) => r.bloqueada || r.externa || r.desvioProprio || (r.corredor && !grupo[i].rota.corredor))) continue;
         grupo.forEach((p, i) => { p.troncos[lado] = x; p.rota = rotas[i]; });
         break;
       }

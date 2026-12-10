@@ -1,5 +1,5 @@
 import { ETAPAS } from "./catalogo";
-import { posicaoDa } from "./layout";
+import { posicaoDa, rotaDaSeta } from "./layout";
 import { TIPOS_DE_LANDING } from "./notas";
 import type { EtapaDoMapa } from "./tipos";
 import type { PapelDoFunil } from "./funil-ao-vivo";
@@ -32,7 +32,7 @@ export type NoDaCamada =
   | (Retangulo & { id: string; tipo: "aviso" });
 
 export interface LigacaoDaCamada { id: string; de: string; para: string; sistema: Sistema; d: string; mx: number; my: number }
-export interface VinculoDaCamada { id: string; d: string; papel: PapelDoFunil }
+export interface VinculoDaCamada { id: string; d: string; papel: PapelDoFunil; etapaId: string }
 
 export interface EntradaDaCamada {
   /** Etapas do nível (já com o arrasto aplicado). */
@@ -218,8 +218,10 @@ export function montarCamada(entrada: EntradaDaCamada): SaidaDaCamada {
     const no = caixas[`crm-${papel}`];
     if (!no) continue;
     for (const e of cls.papeis[papel]) {
-      const c = caminhoEntre(no, caixas[idDaEtapa(e.id)]);
-      vinculos.push({ id: `${papel}:${e.id}`, d: c.d, papel });
+      const origem: EtapaDoMapa = { id: `crm-${papel}`, tipo: "espera", titulo: "", coluna: 0, linha: 0,
+        x: no.x + no.w / 2, y: no.y + no.h / 2, largura: no.w, altura: no.h };
+      const c = rotaDaSeta(origem, e, [origem, ...etapas], {}, true);
+      vinculos.push({ id: `${papel}:${e.id}`, d: c.d, papel, etapaId: e.id });
     }
   }
 

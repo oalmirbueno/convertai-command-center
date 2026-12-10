@@ -328,10 +328,32 @@ describe("5. nós na tela com os números reais do GMN", () => {
     expect(document.querySelector('[data-trilha][data-de^="etapa:"][data-para^="etapa:"]')).toBeNull();
     expect(leg.querySelector("svg")).toBeNull();
     for (const path of document.querySelectorAll("[data-trilha]")) {
-      expect(path.getAttribute("stroke-width")).toBe("1.5");
-      expect(path.getAttribute("stroke-opacity")).toBe("0.8");
+      expect(path.getAttribute("stroke-width")).toBe("1");
+      expect(path.getAttribute("stroke-opacity")).toBe("0.5");
       expect(path.getAttribute("stroke-dasharray")).toBe("4 6");
     }
+  });
+
+  it("realça só vínculos ligados ao hover da etapa/CRM e à seleção do CRM", () => {
+    render(<Quadro mapa={gmnMapa} funil={dados} />);
+    const v = document.querySelector('[data-vinculo="entrada:oferta_1"]')!;
+    const outro = document.querySelector('[data-vinculo^="principal:"]')!;
+    expect(v.getAttribute("stroke-opacity")).toBe("0.28");
+    expect(v.getAttribute("stroke-width")).toBe("1");
+    fireEvent.pointerEnter(document.querySelector('[data-etapa="oferta_1"]')!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
+    expect(v.getAttribute("stroke-width")).toBe("1.5");
+    expect(outro.getAttribute("stroke-opacity")).toBe("0.28");
+    fireEvent.pointerLeave(document.querySelector('[data-etapa="oferta_1"]')!);
+    fireEvent.pointerEnter(no("crm-entrada")!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
+    fireEvent.pointerLeave(no("crm-entrada")!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.28");
+    fireEvent(document.querySelector('[data-etapa="oferta_1"]')!, new MouseEvent("pointerdown", { bubbles: true, button: 0, shiftKey: true }));
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
+    expect(outro.getAttribute("stroke-opacity")).toBe("0.28");
+    fireEvent.click(no("crm-entrada")!);
+    expect(v.getAttribute("stroke-opacity")).toBe("0.9");
   });
 
   it("o botão 'Ao vivo' liga e desliga a camada inteira (e nada vai para o mapa salvo)", () => {

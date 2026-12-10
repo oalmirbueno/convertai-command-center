@@ -10,7 +10,7 @@ import { SISTEMAS, type NoDaCamada, type SaidaDaCamada, type Sistema } from "../
  */
 
 const CARTAO = "absolute overflow-hidden rounded-[18px] bg-[#1F2226] text-left text-[#E8EAED] shadow-[0_10px_30px_-18px_rgba(17,17,17,.45)]";
-const CINZA = "text-[#A9AFB6]";
+const CINZA = "text-[#B7BDC4]";
 
 function Cabecalho({ cor, titulo, sub }: { cor: string; titulo: string; sub?: string }) {
   return (
@@ -64,7 +64,7 @@ function CartaoDoCrm({ no, papel, m, leitura, produto, slug, onAbrir }: { no: No
             const c = conversaoDoPapel(m, papel);
             return (
               <>
-                <span className="mt-2 block text-[11px] leading-[14px] text-[#A9AFB6]">Conversão para a próxima etapa</span>
+                <span className="mt-2 block text-[11px] leading-[14px] text-[#B7BDC4]">Conversão para a próxima etapa</span>
                 <span className="block text-[18px] font-semibold leading-[22px] tabular-nums" data-numero="conversao">{c.saida ? pct(c.saida.taxa) : "sem base"}</span>
                 {c.saida ? <span className={`block text-[11px] leading-[14px] ${CINZA}`}>{c.saida.alcancaramPara} de {c.saida.alcancaramDe} · {nomeCurto(c.saida.de)} → {nomeCurto(c.saida.para)}</span> : null}
                 {c.dentro.length ? <span className={`block text-[11px] leading-[14px] ${CINZA}`}>{c.dentro.map((x) => linhaDaConversao(x, nomeCurto)).join(" · ")}</span> : null}
@@ -119,7 +119,7 @@ function CartaoDoFluxo({ no, f }: { no: NoDaCamada; f: FluxoDoFunil | null }) {
     <a href="/automacoes" target="_blank" rel="noreferrer" className={`${CARTAO} flex flex-col justify-between border border-dashed p-3 hover:shadow-[0_14px_34px_-16px_rgba(17,17,17,.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00A500]`} style={{ left: no.x, top: no.y, width: no.w, height: no.h, borderColor: "rgba(255,255,255,0.08)" }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no={no.id} title="Abrir a Central de Automações">
       <span className="flex items-start justify-between gap-2">
         <span className="line-clamp-2 text-[13px] font-semibold leading-[16px]">{f ? f.nome : "Fluxo"}</span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${f && f.lido && f.ativo ? "bg-[#25372A] text-[#A4C6AB]" : "bg-[#292D33] text-[#A9AFB6]"}`} data-situacao="">{!f || !f.lido ? "sem leitura" : f.ativo ? "ativo" : "desligado"}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${f && f.lido && f.ativo ? "bg-[#25372A] text-[#A4C6AB]" : "bg-[#292D33] text-[#B7BDC4]"}`} data-situacao="">{!f || !f.lido ? "sem leitura" : f.ativo ? "ativo" : "desligado"}</span>
       </span>
       <span className={`block text-[11px] leading-[15px] ${CINZA}`}>
         {f && f.lido ? <>Última execução: {haQuanto(f.ultimaExecucao)}<br /><span className={f.erros24h > 0 ? "font-semibold text-[#D7A7A0]" : ""}>Erros em 24 h: {f.erros24h}</span> · execuções: {f.total24h}</> : "O coletor do painel ainda não trouxe este fluxo."}
@@ -129,6 +129,9 @@ function CartaoDoFluxo({ no, f }: { no: NoDaCamada; f: FluxoDoFunil | null }) {
 }
 
 interface Props {
+  foco?: string | null;
+  selecionados?: string[];
+  onFoco?: (id: string | null) => void;
   camada: SaidaDaCamada;
   dados: FunilAoVivo;
   produtoNome: string;
@@ -136,7 +139,7 @@ interface Props {
   onAbrirLeads: (papel: PapelDoFunil) => void;
 }
 
-export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrirLeads }: Props) {
+export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrirLeads, foco, selecionados = [], onFoco }: Props) {
   const m = dados.metricas && dados.metricas.estado === "ok" ? dados.metricas.dados : null;
   const fluxos = useMemo(() => {
     const mapa = new Map<string, FluxoDoFunil>();
@@ -153,10 +156,13 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
             <marker key={s} id={`trilha-${s}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={SISTEMAS[s].cor} fillOpacity={0.75} /></marker>
           ))}
         </defs>
-        {camada.vinculos.map((v) => <path key={v.id} d={v.d} fill="none" stroke="#AEB7C1" strokeOpacity={0.85} strokeWidth={1.5} strokeDasharray="3 4" strokeLinecap="round" data-vinculo={v.id} />)}
+        {camada.vinculos.map((v) => {
+          const realce = [v.etapaId, `crm-${v.papel}`].some(id => foco === id || selecionados.includes(id));
+          return <path key={v.id} d={v.d} fill="none" stroke="#AEB7C1" strokeOpacity={realce ? 0.9 : 0.28} strokeWidth={realce ? 1.5 : 1} strokeDasharray="3 4" strokeLinecap="round" data-vinculo={v.id} />;
+        })}
         {camada.ligacoes.filter((l) => !(l.de.startsWith("etapa:") && l.para.startsWith("etapa:"))).map((l) => {
           const s = SISTEMAS[l.sistema];
-          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
+          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
         })}
       </svg>
       {camada.nos.map((no) => {
@@ -176,12 +182,12 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
             </div>
           );
         }
-        if (no.tipo === "crm") return <CartaoDoCrm key={no.id} no={no} papel={no.papel} m={m} leitura={dados.metricas} produto={produtoNome} slug={slug || ""} onAbrir={onAbrirLeads} />;
+        if (no.tipo === "crm") return <div key={no.id} onPointerEnter={() => onFoco?.(no.id)} onPointerLeave={() => onFoco?.(null)} onFocus={() => onFoco?.(no.id)} onBlur={() => onFoco?.(null)}><CartaoDoCrm no={no} papel={no.papel} m={m} leitura={dados.metricas} produto={produtoNome} slug={slug || ""} onAbrir={onAbrirLeads} /></div>;
         if (no.tipo === "rafael") return <CartaoDoRafael key={no.id} no={no} m={m} leituraM={dados.metricas} rafael={dados.rafael} produto={produtoNome} />;
         if (no.tipo === "n8n-titulo") {
           return (
             <div key={no.id} className="absolute flex items-center justify-between gap-3" style={{ left: no.x, top: no.y, width: no.w, height: no.h }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no="n8n-titulo">
-              <span className="flex items-center gap-2 text-[14px] font-semibold"><Workflow className="h-4 w-4 text-[#A9AFB6]" aria-hidden="true" />Fluxos n8n ligados a {produtoNome}</span>
+              <span className="flex items-center gap-2 text-[14px] font-semibold"><Workflow className="h-4 w-4 text-[#B7BDC4]" aria-hidden="true" />Fluxos n8n ligados a {produtoNome}</span>
               <a href="/automacoes" target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[13px] font-semibold text-[#81C784] hover:underline">Abrir Automações <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
             </div>
           );
@@ -199,13 +205,13 @@ export function LegendaDaTrilha({ dados, comFluxos }: { dados: FunilAoVivo; comF
     <div className="pointer-events-auto absolute left-1/2 top-2 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-xl border border-white/[0.08] bg-[#1F2226] px-2.5 py-1 shadow-[0_8px_30px_-14px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-legenda-da-trilha="">
       <span className="text-[11px] font-semibold text-[#E8EAED]">Trilha ao vivo</span>
       {itens.map((s) => (
-        <span key={s} className="flex items-center gap-1 rounded-full bg-[#292D33] px-1.5 py-0.5 text-[11px] text-[#A9AFB6]" data-legenda={s}>
+        <span key={s} className="flex items-center gap-1 rounded-full bg-[#292D33] px-1.5 py-0.5 text-[11px] text-[#B7BDC4]" data-legenda={s}>
           <span className="h-1.5 w-1.5 rounded-full opacity-60" style={{ background: SISTEMAS[s].cor }} aria-hidden="true" />
           {SISTEMAS[s].rotulo}
         </span>
       ))}
-      {comFluxos ? <span className="flex items-center gap-1 rounded-full bg-[#292D33] px-1.5 py-0.5 text-[11px] text-[#A9AFB6]" data-legenda="n8n"><span className="h-3 w-5 rounded-[4px] border border-dashed" style={{ borderColor: SISTEMAS.n8n.cor }} aria-hidden="true" />Fluxo n8n</span> : null}
-      <span className="text-[11px] text-[#A9AFB6]" data-leitura-ao-vivo="">{dados.atualizadoEm ? `Lido às ${horaDaLeitura(dados.atualizadoEm)} · a cada 60 s` : "Lendo…"}</span>
+      {comFluxos ? <span className="flex items-center gap-1 rounded-full bg-[#292D33] px-1.5 py-0.5 text-[11px] text-[#B7BDC4]" data-legenda="n8n"><span className="h-3 w-5 rounded-[4px] border border-dashed" style={{ borderColor: SISTEMAS.n8n.cor }} aria-hidden="true" />Fluxo n8n</span> : null}
+      <span className="text-[11px] text-[#B7BDC4]" data-leitura-ao-vivo="">{dados.atualizadoEm ? `Lido às ${horaDaLeitura(dados.atualizadoEm)} · a cada 60 s` : "Lendo…"}</span>
     </div>
   );
 }

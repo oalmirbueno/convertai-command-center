@@ -30,10 +30,10 @@ export function AbrirEmNovaAba({ url, className, rotulo = "Abrir em nova aba" }:
 export function AvisoDeBloqueio({ url, motivo, compacto, extra, escuro }: { url: string; motivo?: string; compacto?: boolean; extra?: ReactNode; escuro?: boolean }) {
   const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
   return (
-    <div className={`absolute inset-0 flex flex-col items-center justify-center text-center ${escuro ? "bg-[#1F2226]" : "bg-white"} ${compacto ? "gap-1.5 px-2 pb-8 pt-2" : "gap-2.5 p-5"}`} data-quadro-bloqueado={motivo || ""} role="note">
+    <div className={`absolute inset-0 z-[2] flex flex-col items-center justify-center text-center ${escuro ? "bg-[#1F2226]" : "bg-white"} ${compacto ? "gap-1.5 px-2 pb-8 pt-2" : "gap-2.5 p-5"}`} data-quadro-bloqueado={motivo || ""} role="note">
       {compacto ? null : <ShieldAlert className="h-6 w-6 text-[#3D4247]" aria-hidden="true" />}
       <p className={`${compacto ? "text-[12px]" : "text-[14px]"} font-semibold leading-snug ${escuro ? "text-[#C9CED4]" : "text-[#111]"}`}>{host} não abre aqui dentro</p>
-      {compacto ? null : <p className="max-w-[360px] text-[13px] leading-snug text-[#4A5057]">{motivoDoBloqueio(motivo)}</p>}
+      {compacto ? null : <p className={`max-w-[360px] text-[13px] leading-snug ${escuro ? "text-[#B7BDC4]" : "text-[#4A5057]"}`}>{motivoDoBloqueio(motivo)}</p>}
       <AbrirEmNovaAba url={url} className={compacto ? `inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold ${escuro ? "border border-white/[0.12] bg-[#2A2E34] text-[#E8EAED]" : "bg-[#111] text-white"}` : undefined} />
       {extra}
     </div>
@@ -78,10 +78,10 @@ export default function PaginaAoVivo({ url, largura, altura, tela = "computador"
         />
       ) : null}
       {mostra && !carregou ? (
-        <div className={`pointer-events-none absolute inset-0 flex items-center justify-center gap-2 ${escuro ? "bg-[#1F2226] text-[#A9AFB6]" : "bg-[#F7F8F9] text-[#4A5057]"} text-[12px]`}><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Abrindo a página…</div>
+        <div className={`pointer-events-none absolute inset-0 z-[2] flex items-center justify-center gap-2 ${escuro ? "bg-[#1F2226] text-[#B7BDC4]" : "bg-[#F7F8F9] text-[#4A5057]"} text-[12px]`}><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Abrindo a página…</div>
       ) : null}
       {resposta.estado === "verificando" && ativo ? (
-        <div className={`absolute inset-0 flex items-center justify-center gap-2 ${escuro ? "bg-[#1F2226] text-[#A9AFB6]" : "bg-[#F7F8F9] text-[#4A5057]"}`} data-quadro-verificando=""><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Conferindo o site…</div>
+        <div className={`absolute inset-0 z-[2] flex items-center justify-center gap-2 ${escuro ? "bg-[#1F2226] text-[#B7BDC4]" : "bg-[#F7F8F9] text-[#4A5057]"}`} data-quadro-verificando=""><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Conferindo o site…</div>
       ) : null}
       {bloqueado ? <AvisoDeBloqueio url={url} motivo={venceu ? "prazo" : resposta.motivo} compacto={compacto} extra={extraNoAviso} escuro={escuro} /> : null}
     </div>

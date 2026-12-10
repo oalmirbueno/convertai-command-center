@@ -354,7 +354,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
             ) : null}
             {(nivel.chips || []).map((c) => (
               <span key={c.rotulo} title={`fonte: ${c.fonte}`}>
-                <span className="text-[#8F969D]">{c.rotulo}:</span> <b className={c.valor ? "text-[#E8EAED]" : "font-normal italic text-[#9AA0A6]"}>{c.valor ?? "sem dado"}</b>
+                <span className="text-[#8F969D]">{c.rotulo}:</span> <b className={c.valor ? "text-[#E8EAED]" : "font-normal italic text-[#A9AFB6]"}>{c.valor ?? "sem dado"}</b>
                 {c.fonte === "exemplo" ? <span className="ml-1 text-[11px] font-medium text-[#5A9A5A]">ex.</span> : null}
               </span>
             ))}
@@ -423,12 +423,12 @@ function FaixaAoVivo({ v }: { v: AoVivo }) {
     <div className="order-last flex w-full items-center gap-x-4 gap-y-1 overflow-x-auto whitespace-nowrap pb-0.5 text-[13px] text-[#C9CED4]" data-ao-vivo="">
       <span className="flex shrink-0 items-center gap-1.5 font-semibold text-[#81C784]">
         <span className={`h-2 w-2 rounded-full bg-[#00A500] ${v.buscando ? "animate-ping" : "animate-pulse"}`} aria-hidden="true" />
-        Ao vivo{hora ? <span className="font-normal text-[#A9AFB6]">· {hora}</span> : null}
+        Ao vivo{hora ? <span className="font-normal text-[#B7BDC4]">· {hora}</span> : null}
       </span>
-      {v.carregando ? <span className="text-[#A9AFB6]">lendo as fontes…</span> : chips.map((c) => (
+      {v.carregando ? <span className="text-[#B7BDC4]">lendo as fontes…</span> : chips.map((c) => (
         c.fonte === "conectar"
-          ? <a key={c.rotulo} href={c.conectar} className="shrink-0 rounded-full border border-dashed border-[#4A505A] px-2 py-0.5 text-[12.5px] text-[#C9CED4] hover:border-[#A9AFB6]" title="Sem fonte no painel ainda: abre a tela onde se conecta" data-conectar-fonte={c.rotulo}>{c.rotulo}: conectar</a>
-          : <span key={c.rotulo} className="shrink-0" title={`fonte: ${c.fonte}`} data-chip-vivo={c.rotulo}><span className="text-[#A9AFB6]">{c.rotulo}:</span> <b className={c.valor && c.valor !== "sem dado" ? "text-[#E8EAED]" : "font-normal italic text-[#8A9097]"}>{c.valor ?? "sem dado"}</b></span>
+          ? <a key={c.rotulo} href={c.conectar} className="shrink-0 rounded-full border border-dashed border-[#4A505A] px-2 py-0.5 text-[12.5px] text-[#C9CED4] hover:border-[#B7BDC4]" title="Sem fonte no painel ainda: abre a tela onde se conecta" data-conectar-fonte={c.rotulo}>{c.rotulo}: conectar</a>
+          : <span key={c.rotulo} className="shrink-0" title={`fonte: ${c.fonte}`} data-chip-vivo={c.rotulo}><span className="text-[#B7BDC4]">{c.rotulo}:</span> <b className={c.valor && c.valor !== "sem dado" ? "text-[#E8EAED]" : "font-normal italic text-[#A9AFB6]"}>{c.valor ?? "sem dado"}</b></span>
       ))}
     </div>
   );

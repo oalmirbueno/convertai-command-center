@@ -75,6 +75,7 @@ export default function QuadroDoMapa(p: Props) {
   const [visao, setVisao] = useState<Visao>({ s: 1, x: 0, y: 0 });
   const [arrasto, setArrasto] = useState<Arrasto | null>(null);
   const [marcadas, setMarcadas] = useState<string[]>([]);
+  const [focoVinculo, setFocoVinculo] = useState<string | null>(null);
   const [setaHover, setSetaHover] = useState<string | null>(null);
   const [setaAtiva, setSetaAtiva] = useState<string | null>(null);
   const [ligando, setLigando] = useState<Ligando | null>(null);
@@ -456,11 +457,11 @@ export default function QuadroDoMapa(p: Props) {
             <span className="absolute left-4 top-3.5 flex items-center gap-2 text-[14px] font-semibold text-[#E8EAED]">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: "#858D96" }} aria-hidden="true" />
               {c.secao.rotulo}
-              <span className="text-[12px] font-medium text-[#A9AFB6]">{c.total}</span>
+              <span className="text-[12px] font-medium text-[#B7BDC4]">{c.total}</span>
             </span>
           </div>
         ))}
-        {etiquetasDaColuna.map((e) => <span key={e.ids[0]} data-etiqueta-da-coluna="" className="pointer-events-none absolute whitespace-nowrap rounded-full border border-white/[0.08] bg-[#23262B] px-2 py-0.5 text-[11px] text-[#A9AFB6]" style={{ left: e.x, top: e.y, transform: "translateX(-50%)" }}>{e.texto}</span>)}
+        {etiquetasDaColuna.map((e) => <span key={e.ids[0]} data-etiqueta-da-coluna="" className="pointer-events-none absolute whitespace-nowrap rounded-full border border-white/[0.08] bg-[#23262B] px-2 py-0.5 text-[11px] text-[#B7BDC4]" style={{ left: e.x, top: e.y, transform: "translateX(-50%)" }}>{e.texto}</span>)}
         {grupos.map((g) => {
           const membros = g.ids.map((id) => porId[id]).filter(Boolean).map((e) => posicaoDa(deslocada(e)));
           if (!membros.length) return null;
@@ -509,7 +510,7 @@ export default function QuadroDoMapa(p: Props) {
             return <path d={`M${ligando.x0},${ligando.y0} L${fim.cx},${fim.cy}`} stroke="#00A500" strokeWidth={2.4} strokeDasharray="7 6" fill="none" markerEnd="url(#ponta-verde)" data-ligacao-em-curso="" />;
           })() : null}
         </svg>
-        {camada && funil ? <CamadaAoVivo camada={camada} dados={funil.dados} produtoNome={funil.produtoNome} slug={funil.slug} onAbrirLeads={setLeadsAberto} /> : null}
+        {camada && funil ? <CamadaAoVivo camada={camada} dados={funil.dados} produtoNome={funil.produtoNome} slug={funil.slug} onAbrirLeads={setLeadsAberto} foco={focoVinculo} onFoco={setFocoVinculo} selecionados={[...marcadas, ...(selecionada ? [selecionada] : []), ...(leadsAberto ? [`crm-${leadsAberto}`] : [])]} /> : null}
         {nivel.etapas.map((e0) => {
           const e = deslocada(e0);
           const pos = posicaoDa(e);
@@ -539,6 +540,10 @@ export default function QuadroDoMapa(p: Props) {
                 if (k.key === " ") { k.preventDefault(); onClicar(e.id); }
                 if (k.key === "ArrowRight" && temFilho && k.shiftKey) onAbrirCanvas(e.id);
               }}
+              onPointerEnter={() => setFocoVinculo(e.id)}
+              onPointerLeave={() => setFocoVinculo(null)}
+              onFocus={() => setFocoVinculo(e.id)}
+              onBlur={() => setFocoVinculo(null)}
               data-etapa={e.id}
               data-tipo={e.tipo}
               data-x={Math.round(pos.cx)}
@@ -583,7 +588,7 @@ export default function QuadroDoMapa(p: Props) {
                     aria-label={`Mudar o tamanho de ${e.titulo}`}
                     data-alca-de-tamanho={e.id}
                   >
-                    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-[#A9AFB6]" aria-hidden="true"><path d="M9 3 L3 9 M9 6.5 L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+                    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-[#B7BDC4]" aria-hidden="true"><path d="M9 3 L3 9 M9 6.5 L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
                   </span>
                 </>
               ) : null}
@@ -605,7 +610,7 @@ export default function QuadroDoMapa(p: Props) {
             return texto ? (
               <g key={s.id} transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta={s.id} visibility={visivel ? "visible" : "hidden"} onPointerEnter={() => setSetaHover(s.id)} onPointerLeave={() => setSetaHover(null)} style={{ pointerEvents: visivel ? "all" : "none", cursor: "pointer" }} onPointerDown={escolher}>
                 <rect width={largura} height={20} rx={10} fill="#23262B" stroke={ativa ? "#00A500" : tom === "neutro" ? "#41464D" : cor} strokeWidth={ativa ? 1.5 : 1} />
-                <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill="#A9AFB6" style={{ fontFamily: "inherit" }}>{texto}</text>
+                <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill="#B7BDC4" style={{ fontFamily: "inherit" }}>{texto}</text>
               </g>
             ) : null;
           })}
@@ -673,7 +678,7 @@ export default function QuadroDoMapa(p: Props) {
         <button type="button" className={`flex h-8 w-8 items-center justify-center rounded-full hover:bg-[#292D33] ${mostrarMini ? "text-[#81C784]" : "text-[#E8EAED]"}`} onClick={() => setMiniLigado(!mostrarMini)} aria-pressed={mostrarMini} aria-label={mostrarMini ? "Esconder o mini-mapa" : "Mostrar o mini-mapa"} title="Mini-mapa" data-alternar-minimapa="">
           <MapIcon className="h-4 w-4" />
         </button>
-        <span className="w-12 text-center text-[12px] tabular-nums text-[#A9AFB6]">{Math.round(visao.s * 100)}%</span>
+        <span className="w-12 text-center text-[12px] tabular-nums text-[#B7BDC4]">{Math.round(visao.s * 100)}%</span>
         <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-[#E8EAED] hover:bg-[#292D33]" onClick={() => zoomNoCentro(1.2)} aria-label="Aumentar zoom">
           <Plus className="h-4 w-4" />
         </button>

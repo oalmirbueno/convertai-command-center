@@ -19,14 +19,16 @@ import type { EtapaDoMapa } from "../tipos";
  * Sem nada para mostrar: espaço limpo com "Adicionar página" / "Escolher criativo".
  */
 
+export const temMaisAbaixo = (scrollTop: number, clientHeight: number, scrollHeight: number) => scrollHeight - clientHeight - Math.max(0, scrollTop) > 1;
+
 const VERDE = "#00A500";
 
 function Preco({ e }: { e: EtapaDoMapa }) {
   if (!e.preco) return null;
   return (
-    <span className="absolute -top-3.5 right-3 z-10 flex items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.08] bg-[#23262B] px-2.5 py-0.5 text-[11px] font-medium text-[#A9AFB6]" data-preco="" title={e.exemplo ? "Valor de exemplo do modelo" : undefined}>
+    <span className="absolute -top-3.5 right-3 z-10 flex items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.08] bg-[#23262B] px-2.5 py-0.5 text-[11px] font-medium text-[#B7BDC4]" data-preco="" title={e.exemplo ? "Valor de exemplo do modelo" : undefined}>
       {e.preco}
-      {e.exemplo ? <span className="text-[11px] font-medium text-[#A9AFB6]">ex.</span> : null}
+      {e.exemplo ? <span className="text-[11px] font-medium text-[#B7BDC4]">ex.</span> : null}
     </span>
   );
 }
@@ -105,10 +107,10 @@ function MiniConversa({ destino, texto }: { destino: string | null; texto: strin
 function SinalVivo({ e, curto }: { e: EtapaDoMapa; curto?: boolean }) {
   const m = metricaAoVivo(e, useNumerosAoVivo());
   if (!m || (m.fonte !== "conectar" && !m.valor)) return null;
-  if (m.fonte === "conectar") return <span className="rounded-full border border-dashed border-white/[0.08] bg-[#1F2226] px-1.5 text-[11.5px] text-[#A9AFB6]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>;
+  if (m.fonte === "conectar") return <span className="rounded-full border border-dashed border-white/[0.08] bg-[#1F2226] px-1.5 text-[11.5px] text-[#B7BDC4]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>;
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#23262B] px-1.5 text-[12px] text-[#A9AFB6]" title={`${m.rotulo} · fonte: ${m.fonte}`} data-numero-vivo="">
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" />{curto ? null : `${m.rotulo}: `}<b className={m.valor ? "text-[#E8EAED]" : "font-normal italic text-[#8A9097]"}>{m.valor ?? "sem dado"}</b>
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#23262B] px-1.5 text-[12px] text-[#B7BDC4]" title={`${m.rotulo} · fonte: ${m.fonte}`} data-numero-vivo="">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" />{curto ? null : `${m.rotulo}: `}<b className={m.valor ? "text-[#E8EAED]" : "font-normal italic text-[#A9AFB6]"}>{m.valor ?? "sem dado"}</b>
     </span>
   );
 }
@@ -120,19 +122,34 @@ function Sinais({ e, temFilho }: { e: EtapaDoMapa; temFilho: boolean }) {
   const m = m0 && (m0.fonte === "conectar" || m0.valor) ? m0 : null;
   return (
     <>
-      {m && m.fonte === "conectar" ? <span className="rounded-full border border-dashed border-white/[0.08] px-1.5 text-[11.5px] text-[#A9AFB6]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>
-        : m ? <span className="flex min-w-0 items-center gap-1 truncate text-[13px] text-[#A9AFB6]" title={`fonte: ${m.fonte}`} data-numero-vivo={vivo ? "" : undefined}>{vivo ? <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" /> : null}{m.rotulo}: <b className={m.valor ? "text-[#E8EAED]" : "font-normal italic text-[#8A9097]"}>{m.valor ?? "sem dado"}</b></span> : null}
+      {m && m.fonte === "conectar" ? <span className="rounded-full border border-dashed border-white/[0.08] px-1.5 text-[11.5px] text-[#B7BDC4]" title={`${m.rotulo}: sem fonte no painel ainda`} data-conectar="">conectar</span>
+        : m ? <span className="flex min-w-0 items-center gap-1 truncate text-[13px] text-[#B7BDC4]" title={`fonte: ${m.fonte}`} data-numero-vivo={vivo ? "" : undefined}>{vivo ? <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#00A500]" aria-hidden="true" /> : null}{m.rotulo}: <b className={m.valor ? "text-[#E8EAED]" : "font-normal italic text-[#A9AFB6]"}>{m.valor ?? "sem dado"}</b></span> : null}
       {!m && e.estado ? <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#81C784]"><span className="h-2 w-2 rounded-full bg-[#00A500]" />{e.estado}</span> : null}
       {!m && !e.estado && e.copy ? <span className="rounded-full bg-[#30303C] px-1.5 text-[11px] font-semibold text-[#B9B1D1]" title="Este nó tem copy aplicada">copy</span> : null}
-      {temFilho ? <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#9AA0A6]" aria-label="abre um canvas interno" /> : null}
+      {temFilho ? <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#A9AFB6]" aria-label="abre um canvas interno" /> : null}
     </>
   );
 }
 
 export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPreco }: { e: EtapaDoMapa; selecionada: boolean; temFilho: boolean; semPreco?: boolean }) {
+  const corpoNota = useRef<HTMLDivElement>(null);
+  const [maisAbaixo, setMaisAbaixo] = useState(false);
+  const medirNota = () => {
+    const el = corpoNota.current;
+    setMaisAbaixo(!!el && temMaisAbaixo(el.scrollTop, el.clientHeight, el.scrollHeight));
+  };
+  useEffect(() => {
+    medirNota();
+    const el = corpoNota.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medirNota);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [etapa.texto, etapa.titulo, etapa.tipo, etapa.variante, etapa.largura, etapa.altura, etapa.tamanho]);
   const e = semPreco ? { ...etapa, preco: null } : etapa;
   const v = visualDa(e);
-  const def = { ...ETAPAS[e.tipo], cor: e.cor ? `color-mix(in srgb, ${v.cor} 35%, #A9AFB6)` : e.tipo === "upsell" ? "#9AAEBF" : e.tipo === "downsell" ? "#C0AD87" : "#A9AFB6", fundo: "#23262B" };
+  const def = { ...ETAPAS[e.tipo], cor: e.cor ? `color-mix(in srgb, ${v.cor} 35%, #B7BDC4)` : e.tipo === "upsell" ? "#9AAEBF" : e.tipo === "downsell" ? "#C0AD87" : "#B7BDC4", fundo: "#23262B" };
   const Icone = v.icone;
   const t = tamanhoDa(e);
   const dados = useDadosDasMiniaturas();
@@ -163,20 +180,21 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     const n = lerNota(e);
     const escura = true;
     const fundo = "#1F2226";
-    const sub = escura ? "text-[#C9CED4]" : "text-[#A9AFB6]";
+    const sub = escura ? "text-[#C9CED4]" : "text-[#B7BDC4]";
     return (
       <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="nota" data-secao={sec.chave}>
         <div className="flex h-full w-full flex-col overflow-hidden rounded-[14px] border" style={{ background: fundo, borderColor: "rgba(255,255,255,0.08)", boxShadow: anel }}>
           <span className="h-1 w-full shrink-0" style={{ background: e.cor ? def.cor : "#67717D" }} aria-hidden="true" />
-          <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-2.5 [scrollbar-width:thin]" data-rola-dentro="" data-conteudo-da-nota="">
+          <div ref={corpoNota} onScroll={medirNota} className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-2 [scrollbar-width:thin]" data-rola-dentro="" data-conteudo-da-nota="">
+            <div>
             <p className={`text-[15px] font-bold leading-snug ${escura ? "text-white" : "text-[#E8EAED]"}`} data-titulo-da-nota="">{n.titulo}</p>
             {n.blocos.map((b, i) => (
-              <div key={i} className="mt-1.5">
-                {b.subtitulo ? <p className={`text-[13px] font-bold leading-snug ${escura ? "text-white" : "text-[#E8EAED]"}`}>{b.subtitulo}</p> : null}
+              <div key={i} className="mt-1">
+                {b.subtitulo ? <p className={`text-[12px] font-bold leading-[15px] ${escura ? "text-white" : "text-[#E8EAED]"}`}>{b.subtitulo}</p> : null}
                 {b.itens.length ? (
-                  <ul className="mt-0.5 space-y-0.5">
+                  <ul className="mt-0.5 space-y-0">
                     {b.itens.map((it, k) => (
-                      <li key={k} className={`flex gap-1.5 text-[13px] leading-snug ${escura ? "text-[#F1F3F5]" : "text-[#E8EAED]"}`}>
+                      <li key={k} className={`flex gap-1.5 text-[12px] leading-[15px] ${escura ? "text-[#F1F3F5]" : "text-[#E8EAED]"}`}>
                         <span className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${escura ? "bg-[#89939F]" : ""}`} style={escura ? undefined : { background: sec.cor }} aria-hidden="true" />
                         <span className="min-w-0">{it}</span>
                       </li>
@@ -185,8 +203,10 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
                 ) : null}
               </div>
             ))}
-            {!n.blocos.length && !e.texto ? <p className={`mt-1 text-[13px] ${sub}`}>Duplo clique para escrever.</p> : null}
+            {!n.blocos.length && !e.texto ? <p className={`mt-1 text-[12px] ${sub}`}>Duplo clique para escrever.</p> : null}
+            </div>
           </div>
+          {maisAbaixo ? <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 rounded-b-[14px] bg-gradient-to-t from-[#1F2226] to-transparent" data-dica-rolagem=""><span className="absolute bottom-0.5 right-3 rounded bg-[#1F2226] px-1 text-[12px] text-[#B7BDC4]">role ↓</span></div> : null}
         </div>
       </div>
     );
@@ -206,7 +226,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
         ) : null}
         <div className="absolute left-1/2 top-full mt-2.5 w-[200px] -translate-x-1/2 text-center">
           <p className="text-[18px] font-semibold leading-tight text-[#E8EAED]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
-          {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#A9AFB6]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#A9AFB6]">{e.legenda}</p> : null}
+          {temFilho ? <p className="mt-0.5 flex items-center justify-center gap-0.5 text-[13px] text-[#B7BDC4]">abrir <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></p> : e.legenda ? <p className="truncate text-[13px] text-[#B7BDC4]">{e.legenda}</p> : null}
           <div className="mt-0.5 flex justify-center"><SinalVivo e={e} /></div>
         </div>
       </div>
@@ -221,7 +241,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
           <div className={mini.tipo === "pagina" ? "h-[34%] min-h-[48px] shrink-0 overflow-hidden border-b border-white/[0.08]" : "min-h-[56px] flex-1 overflow-hidden border-b border-white/[0.08]"} data-area-da-miniatura={mini.tipo}>{areaDaMiniatura()}</div>
           <div className={`flex flex-col justify-center px-4 py-2 ${mini.tipo === "pagina" ? "min-h-0 flex-1" : "shrink-0"}`}>
             <p className="text-[18px] font-semibold leading-tight text-[#E8EAED]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
-            <p className="truncate text-[14px] text-[#A9AFB6]">{e.legenda || def.rotulo}</p>
+            <p className="truncate text-[14px] text-[#B7BDC4]">{e.legenda || def.rotulo}</p>
             <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
           </div>
         </div>
@@ -258,7 +278,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
         )}
         <div className="min-w-0 flex-1">
           <p className="text-[18px] font-semibold leading-tight text-[#E8EAED]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
-          <p className="truncate text-[14px] text-[#A9AFB6]">{e.legenda || e.ferramenta || def.rotulo}</p>
+          <p className="truncate text-[14px] text-[#B7BDC4]">{e.legenda || e.ferramenta || def.rotulo}</p>
           <div className="mt-0.5 flex min-h-[14px] items-center gap-2"><Sinais e={e} temFilho={temFilho} /></div>
         </div>
       </div>
