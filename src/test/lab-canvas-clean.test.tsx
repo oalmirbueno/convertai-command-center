@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import QuadroDoMapa from "@/features/lab-canvas/telas/QuadroDoMapa";
-import { rotaDaSeta, setasVisiveis } from "@/features/lab-canvas/layout";
+import { posicaoDa, rotasDasSetas, rotaDaSeta, segmentoColide, setasVisiveis } from "@/features/lab-canvas/layout";
 import type { EtapaDoMapa, NivelDoMapa, SetaDoMapa } from "@/features/lab-canvas/tipos";
 
 class RO { observe() {} disconnect() {} unobserve() {} }
@@ -63,27 +63,99 @@ describe("INF-34: apresentação limpa, dados intactos", () => {
     expect(Number(svg.style.zIndex)).toBeLessThan(Number(card.style.zIndex));
   });
 
-  it("leque usa uma saída/tronco comum e saltos longos passam pelo corredor externo", () => {
-    const ab = rotaDaSeta(etapas[0], etapas[1], etapas);
-    const ac = rotaDaSeta(etapas[0], etapas[2], etapas);
-    expect(ab.d.split(" L")[0]).toBe(ac.d.split(" L")[0]);
-    expect(ab.mx).toBe(ac.mx);
-    expect(ac.d).toContain(" Q");
-    expect(ac.d).not.toContain(" C");
-    const longe = etapa("d", 1120, 400);
-    const rota = rotaDaSeta(etapas[0], longe, [...etapas, longe]);
-    expect(rota.my).toBeLessThan(108); // acima da borda superior dos cards
+  const semColisao = (rota: ReturnType<typeof rotaDaSeta>, obstaculos: EtapaDoMapa[]) => {
+    expect(rota.bloqueada).toBe(false);
     expect(rota.d).not.toMatch(/NaN|Infinity/);
+    for (let i = 1; i < rota.pontos.length; i++) {
+      const a = rota.pontos[i - 1], b = rota.pontos[i];
+      expect(a.x === b.x || a.y === b.y).toBe(true);
+      for (const e of obstaculos) expect(segmentoColide(a, b, posicaoDa(e), 12)).toBe(false);
+    }
+  };
+
+  it("vizinhos ignoram outras linhas fora do trajeto, sem corredor", () => {
+    const outra = etapa("outra", 320, 700);
+    const rota = rotaDaSeta(etapas[0], etapas[1], [...etapas, outra]);
+    semColisao(rota, [etapas[2], outra]);
+    expect(rota.corredor).toBe(false);
+    expect(rota.pontos.every(p => p.y === 160)).toBe(true);
+    expect(rota.pontos[1].x).toBe(320);
+    expect(rota.my).toBe(160);
   });
 
-  it("mesma coluna usa a borda direita sem subir e voltar pelo mapa", () => {
+  it("obstáculo na linha reta desvia pelo vão interno mais curto", () => {
+    const a = etapa("a", 160, 300), b = etapa("b", 800, 300);
+    const meio = etapa("meio", 480, 300), abaixo = etapa("abaixo", 480, 520);
+    const acima = etapa("acima", 480, 0);
+    const rota = rotaDaSeta(a, b, [a, b, meio, abaixo, acima]);
+    semColisao(rota, [meio, abaixo, acima]);
+    expect(rota.corredor).toBe(false);
+    expect(Math.min(...rota.pontos.map(p => p.y))).toBeGreaterThan(52);
+    expect(Math.max(...rota.pontos.map(p => p.y))).toBeLessThan(468);
+    expect(rota.my).toBe(300);
+  });
+
+  it("leque de três destinos compartilha saída e menor tronco válido, sem mutar dados", () => {
+    const es = [etapa("a", 160, 160), etapa("b", 480, 160), etapa("c", 520, 400), etapa("d", 800, 640)];
+    const ss = es.slice(1).map(e => ({ id: e.id, de: "a", para: e.id }));
+    const antes = JSON.stringify([es, ss]);
+    const rotas = [...rotasDasSetas(es, ss).values()];
+    expect(rotas).toHaveLength(3);
+    for (const [i, r] of rotas.entries()) {
+      semColisao(r, es.filter(e => e.id !== "a" && e.id !== ss[i].para));
+      expect(r.pontos[0]).toEqual(rotas[0].pontos[0]);
+      expect(r.pontos[1]).toEqual(rotas[0].pontos[1]);
+    }
+    expect(rotas[0].pontos[1].x).toBe(320);
+    expect(JSON.stringify([es, ss])).toBe(antes);
+  });
+
+  it("várias origens compartilham x de entrada", () => {
+    const es = [etapa("a", 160, 160), etapa("b", 160, 400), etapa("c", 480, 280)];
+    const rotas = [...rotasDasSetas(es, [{ id: "ac", de: "a", para: "c" }, { id: "bc", de: "b", para: "c" }]).values()];
+    expect(rotas[0].pontos.at(-2)?.x).toBe(rotas[1].pontos.at(-2)?.x);
+    rotas.forEach((r, i) => semColisao(r, [es[1 - i]]));
+  });
+
+  it("convergência não retorna através do próprio card", () => {
+    const es = [etapa("a", 160, 160), etapa("c", -160, 400), etapa("b", 480, 160)];
+    const rotas = [...rotasDasSetas(es, [{ id: "ab", de: "a", para: "b" }, { id: "cb", de: "c", para: "b" }]).values()];
+    for (const r of rotas) {
+      expect(r.bloqueada).toBe(false);
+      for (let i = 1; i < r.pontos.length; i++) {
+        for (const e of es) expect(segmentoColide(r.pontos[i - 1], r.pontos[i], posicaoDa(e), 0)).toBe(false);
+      }
+    }
+  });
+
+  it("mesma coluna conecta pelas bordas verticais, nos dois sentidos", () => {
     const de = etapa("de", 1696, 448), para = etapa("para", 1728, 272);
-    const rota = rotaDaSeta(de, para, [de, para]);
-    expect(rota.my).toBe(360);
-    expect(rota.d).toMatch(/L1846,272$/);
-    const alinhada = rotaDaSeta(de, { ...para, x: de.x }, [de, { ...para, x: de.x }]);
-    expect(alinhada.my).toBe(360);
-    expect(alinhada.d).not.toContain(",144");
+    for (const [a, b] of [[de, para], [para, de]]) {
+      const rota = rotaDaSeta(a, b, [a, b]);
+      semColisao(rota, []);
+      expect(rota.corredor).toBe(false);
+      expect(rota.pontos[0].x).toBe(a.x);
+      expect(rota.pontos.at(-1)?.x).toBe(b.x);
+      expect(rota.pontos[1].y).toBe(360);
+    }
+  });
+
+  it("destino à esquerda usa o vão, sem corredor", () => {
+    const rota = rotaDaSeta(etapas[1], etapas[0], etapas);
+    semColisao(rota, [etapas[2]]);
+    expect(rota.corredor).toBe(false);
+    expect(rota.pontos[0].x).toBe(362);
+    expect(rota.pontos.at(-1)?.x).toBe(278);
+  });
+
+  it("corredor externo é último recurso e escolhe o lado mais próximo", () => {
+    const a = etapa("a", 160, 300), b = etapa("b", 800, 300);
+    const obstaculo = { ...etapa("o", 480, 200), altura: 400 };
+    const rota = rotaDaSeta(a, b, [a, b, obstaculo]);
+    semColisao(rota, [obstaculo]);
+    expect(rota.corredor).toBe(true);
+    expect(Math.max(...rota.pontos.map(p => p.y))).toBe(464);
+    expect(rota.my).toBe(300);
   });
 
   it("preço repetido na mesma coluna vira uma etiqueta, sem mudar os cards salvos", () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, rotaDaSeta, setasVisiveis, posicaoDa, posicaoDaVista } from "../layout";
+import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, rotasDasSetas, setasVisiveis, posicaoDa, posicaoDaVista } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
 import type { FunilAoVivo, PapelDoFunil } from "../funil-ao-vivo";
 import { montarCamada, unirCaixas, type Retangulo } from "../funil-camada";
@@ -414,11 +414,8 @@ export default function QuadroDoMapa(p: Props) {
   const tela = (x: number, y: number) => ({ x: visao.x + x * visao.s, y: visao.y + y * visao.s });
 
   // Geometria das setas (usada no SVG e para posicionar o editor).
-  const geometria = (s: SetaDoMapa) => {
-    const a = porId[s.de], b = porId[s.para];
-    if (!a || !b) return null;
-    return rotaDaSeta(deslocada(a), deslocada(b), nivel.etapas.map(deslocada));
-  };
+  const rotas = rotasDasSetas(nivel.etapas.map(deslocada), setas);
+  const geometria = (s: SetaDoMapa) => rotas.get(s.id) ?? null;
 
   const selecionadas = marcadas.map((id) => porId[id]).filter(Boolean) as EtapaDoMapa[];
   const grupos = nivel.grupos || [];

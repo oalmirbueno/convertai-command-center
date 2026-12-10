@@ -184,23 +184,111 @@ function caminhoArredondado(pontos: { x: number; y: number }[]) {
   return `${d} L${fim.x},${fim.y}`;
 }
 
-/** Saída e tronco comuns por origem. Saltos longos usam o corredor externo acima do mapa. */
-export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly EtapaDoMapa[]) {
-  const a = posicaoDa(de), b = posicaoDa(para);
-  const caixas = etapas.map(posicaoDa);
-  const inicio = { x: a.x + a.w + 6, y: a.cy };
-  const mesmaColuna = b.x < a.x + a.w && b.x + b.w > a.x;
-  const direita = !mesmaColuna && b.cx > a.cx;
-  const fim = { x: direita ? b.x - 6 : b.x + b.w + 6, y: b.cy };
-  // Mesmo x para todo o leque, mesmo quando os destinos estão em linhas diferentes.
-  const coluna = caixas.filter((p) => p.x < a.x + a.w && p.x + p.w > a.x);
-  const tronco = Math.max(...coluna.map((p) => p.x + p.w)) + 24;
-  const entrada = direita ? b.x - 24 : b.x + b.w + 24;
-  const intermediaria = caixas.some((p) => p.cx > a.cx && p.cx < b.cx && p.x < b.x - 24 && p.x + p.w > tronco);
-  const longa = !mesmaColuna && (!direita || intermediaria);
-  const corredor = Math.min(...caixas.map((p) => p.y)) - 64;
-  const pontos = longa
-    ? [inicio, { x: tronco, y: a.cy }, { x: tronco, y: corredor }, { x: entrada, y: corredor }, { x: entrada, y: b.cy }, fim]
-    : [inicio, { x: tronco, y: a.cy }, { x: tronco, y: b.cy }, fim];
-  return { d: caminhoArredondado(pontos), mx: longa ? (tronco + entrada) / 2 : tronco, my: longa ? corredor : (a.cy + b.cy) / 2 };
+type PontoDaRota = { x: number; y: number };
+type CaixaDaRota = { x: number; y: number; w: number; h: number };
+// 20 = distância mínima de 12px + raio de 8px dos cantos suavizados.
+const FOLGA_DA_ROTA = 20;
+
+/** Interseção ortogonal com o interior do retângulo inflado. */
+export function segmentoColide(a: PontoDaRota, b: PontoDaRota, caixa: CaixaDaRota, margem = 8) {
+  const x0 = caixa.x - margem, x1 = caixa.x + caixa.w + margem;
+  const y0 = caixa.y - margem, y1 = caixa.y + caixa.h + margem;
+  if (a.x === b.x) return a.x > x0 && a.x < x1 && Math.max(a.y, b.y) > y0 && Math.min(a.y, b.y) < y1;
+  return a.y > y0 && a.y < y1 && Math.max(a.x, b.x) > x0 && Math.min(a.x, b.x) < x1;
+}
+
+/** Centros e limites seguros dos vãos, a partir das caixas reais (inclusive redimensionadas). */
+function vaos(intervalos: [number, number][]) {
+  const unidos: [number, number][] = [];
+  for (const [a, b] of intervalos.sort((a, b) => a[0] - b[0])) {
+    const ultimo = unidos[unidos.length - 1];
+    if (ultimo && a <= ultimo[1]) ultimo[1] = Math.max(ultimo[1], b);
+    else unidos.push([a, b]);
+  }
+  return unidos.slice(1).flatMap(([a], i) => {
+    const b = unidos[i][1];
+    return a - b >= FOLGA_DA_ROTA * 2 ? [(a + b) / 2, b + FOLGA_DA_ROTA, a - FOLGA_DA_ROTA] : [];
+  });
+}
+
+const comprimentoDaRota = (p: PontoDaRota[]) => p.slice(1).reduce((n, b, i) => n + Math.abs(b.x - p[i].x) + Math.abs(b.y - p[i].y), 0);
+type Troncos = { saida?: number; entrada?: number };
+
+/** Função pura: Z, outros vãos, U interno e, por último, exterior. */
+export function rotaDaSeta(de: EtapaDoMapa, para: EtapaDoMapa, etapas: readonly EtapaDoMapa[], troncos: Troncos = {}) {
+  const originalA = posicaoDa(de), originalB = posicaoDa(para);
+  const vertical = originalB.x < originalA.x + originalA.w && originalB.x + originalB.w > originalA.x;
+  // Transpor os eixos permite usar o mesmo algoritmo de baixo→cima e de cima→baixo.
+  const transformar = (p: ReturnType<typeof posicaoDa>) => vertical
+    ? { x: p.y, y: p.x, w: p.h, h: p.w, cx: p.cy, cy: p.cx } : p;
+  const a = transformar(originalA), b = transformar(originalB);
+  const caixas = etapas.filter(e => e.id !== de.id && e.id !== para.id).map(e => transformar(posicaoDa(e)));
+  const todas = [a, b, ...caixas];
+  const sinal = b.cx >= a.cx ? 1 : -1;
+  const bordaA = sinal > 0 ? a.x + a.w : a.x;
+  const bordaB = sinal > 0 ? b.x : b.x + b.w;
+  const inicio = { x: bordaA + sinal * 6, y: a.cy };
+  const fim = { x: bordaB - sinal * 6, y: b.cy };
+  const saida = troncos.saida ?? bordaA + sinal * FOLGA_DA_ROTA;
+  const entrada = troncos.entrada ?? bordaB - sinal * FOLGA_DA_ROTA;
+  const livre = (p: PontoDaRota[]) => p.slice(1).every((q, i) => caixas.every(c => !segmentoColide(p[i], q, c, FOLGA_DA_ROTA)) && [a, b].every(c => !segmentoColide(p[i], q, c, 0)));
+  const melhor = (candidatos: PontoDaRota[][]) => candidatos.filter(livre).sort((a, b) => comprimentoDaRota(a) - comprimentoDaRota(b))[0];
+  const z = (x: number): PontoDaRota[] => [inicio, { x, y: a.cy }, { x, y: b.cy }, fim];
+  const compativel = (x: number) => (troncos.saida === undefined || x === troncos.saida) && (troncos.entrada === undefined || x === troncos.entrada);
+  const meio = (bordaA + bordaB) / 2;
+  const xs = vaos(todas.filter(c => c.y <= Math.max(a.cy, b.cy) && c.y + c.h >= Math.min(a.cy, b.cy)).map(c => [c.x, c.x + c.w]));
+  const dentro = (x: number) => x >= Math.min(inicio.x, fim.x) && x <= Math.max(inicio.x, fim.x);
+  const preferido = troncos.saida ?? troncos.entrada ?? meio;
+  let pontos = compativel(preferido) && dentro(preferido) ? melhor([z(preferido)]) : undefined;
+  if (!pontos) pontos = melhor(xs.filter(x => dentro(x) && compativel(x)).map(z));
+  const u = (x: number, y: number, ex: number): PontoDaRota[] => [inicio, { x, y: a.cy }, { x, y }, { x: ex, y }, { x: ex, y: b.cy }, fim];
+  // Só as caixas no intervalo horizontal delimitam os vãos entre linhas deste trajeto.
+  const locais = todas.filter(c => c.x <= Math.max(saida, entrada) && c.x + c.w >= Math.min(saida, entrada));
+  const ys = vaos(locais.map(c => [c.y, c.y + c.h]));
+  const saidas = troncos.saida === undefined ? [saida, ...xs.filter(dentro)] : [saida];
+  const entradas = troncos.entrada === undefined ? [entrada, ...xs.filter(dentro)] : [entrada];
+  const candidatosU = (linhas: number[]) => linhas.flatMap(y => saidas.flatMap(x => entradas.map(ex => u(x, y, ex))));
+  if (!pontos) pontos = melhor(candidatosU(ys));
+  let corredor = false;
+  if (!pontos) {
+    pontos = melhor(candidatosU([Math.min(...todas.map(c => c.y)) - 64, Math.max(...todas.map(c => c.y + c.h)) + 64]));
+    corredor = !!pontos;
+  }
+  // Caixas sobrepostas podem fechar a saída: não desenhar uma linha que atravesse outro card.
+  const bloqueada = !pontos;
+  const mundo = (p: PontoDaRota) => vertical ? { x: p.y, y: p.x } : p;
+  const pts = (pontos ?? []).map(mundo);
+  const ultimo = pontos?.[pontos.length - 2];
+  const rotulo = mundo(ultimo ? { x: (ultimo.x + fim.x) / 2, y: fim.y } : fim);
+  return { d: pts.length ? caminhoArredondado(pts) : "", mx: rotulo.x, my: rotulo.y, pontos: pts, corredor, bloqueada, vertical };
+}
+
+/** Planeja o leque e a convergência usando apenas as conexões apresentadas. */
+export function rotasDasSetas(etapas: readonly EtapaDoMapa[], setas: readonly SetaDoMapa[]) {
+  const porId = new Map(etapas.map(e => [e.id, e]));
+  const pares = setasVisiveis(setas).flatMap(s => {
+    const a = porId.get(s.de), b = porId.get(s.para);
+    return a && b ? [{ s, a, b, troncos: {} as Troncos, rota: rotaDaSeta(a, b, etapas) }] : [];
+  });
+  for (const lado of ["saida", "entrada"] as const) {
+    const grupos = new Map<string, typeof pares>();
+    for (const p of pares) {
+      if (p.rota.vertical || p.rota.bloqueada) continue;
+      const chave = `${lado === "saida" ? p.a.id : p.b.id}:${Math.sign(centroDa(p.b).cx - centroDa(p.a).cx)}`;
+      grupos.set(chave, [...(grupos.get(chave) ?? []), p]);
+    }
+    for (const grupo of grupos.values()) {
+      if (grupo.length < 2) continue;
+      const candidatos = [...new Set(grupo.map(p => p.rota.pontos[lado === "saida" ? 1 : p.rota.pontos.length - 2].x))].sort((a, b) => a - b);
+      const caixas = etapas.map(posicaoDa);
+      const outrosVaos = vaos(caixas.map(c => [c.x, c.x + c.w])).sort((a, b) => a - b);
+      for (const x of [...new Set([...candidatos, ...outrosVaos])]) {
+        const rotas = grupo.map(p => rotaDaSeta(p.a, p.b, etapas, { ...p.troncos, [lado]: x }));
+        if (rotas.some((r, i) => r.bloqueada || (r.corredor && !grupo[i].rota.corredor))) continue;
+        grupo.forEach((p, i) => { p.troncos[lado] = x; p.rota = rotas[i]; });
+        break;
+      }
+    }
+  }
+  return new Map(pares.map(p => [p.s.id, p.rota]));
 }
