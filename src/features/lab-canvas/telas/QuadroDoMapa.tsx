@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { COR_DA_SETA, ETAPAS } from "../catalogo";
-import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, rotasDasSetas, setasVisiveis, posicaoDa, posicaoDaVista } from "../layout";
+import { caixaDoNivel, centroDa, distribuir, encaixar, escalaParaCaber, medidaDaAlca, pontaDaSeta, posicaoDa, posicaoDaVista, setasVisiveis } from "../layout";
 import { alinharEtapas, caixasDasSecoes, type ModoDeAlinhar } from "../notas";
 import type { FunilAoVivo, PapelDoFunil } from "../funil-ao-vivo";
 import { montarCamada, unirCaixas, type Retangulo } from "../funil-camada";
@@ -13,7 +13,7 @@ import JanelaDeLeads from "./JanelaDeLeads";
 import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
 
 /**
- * Canvas grafite, com grade sutil de pontos e uma coluna discreta por seção (Status, Canal, Esteira,
+ * Canvas cinza com pontos discretos e títulos livres por seção (Status, Canal, Esteira,
  * Dor/Promessa/Copy, ICPs, Landing, Criativos, KPIs, Travas, Depende do Almir, Próximo passo).
  * - Alça no canto de baixo à direita: muda largura e altura do cartão ou da nota (salvo no canvas).
  * - "Organizar" arruma tudo em colunas alinhadas; a barra da seleção alinha e distribui.
@@ -24,6 +24,10 @@ import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
  * - Arrastar cartão move em tempo real e encaixa na grade de 16 px; arrastar o fundo move o canvas.
  * - Duplo clique entra no canvas de dentro; numa nota/texto, edita o texto.
  */
+
+export const FUNDO_DO_CANVAS = "#D5D8DC";
+export const COR_DA_CONTAGEM = "#3D4247";
+const TEXTO_DA_SETA = { neutro: "#4A5057", verde: "#007A00", vermelho: "#B03A36", tracejado: "#4A5057" } as const;
 
 interface Props {
   nivel: NivelDoMapa;
@@ -55,7 +59,7 @@ type Redimensionando = { id: string; x0: number; y0: number; w: number; h: numbe
 type Ligando = { de: string; x0: number; y0: number; x: number; y: number; alvo: string | null };
 const RESERVA_EMBAIXO = 16;
 /** Altura (px da tela) da faixa de legenda da trilha ao vivo, no alto do canvas. */
-const RESERVA_DA_LEGENDA = 40;
+const RESERVA_DA_LEGENDA = 56;
 const LADOS = [
   { lado: "cima", cls: "left-1/2 top-0 -translate-x-1/2 -translate-y-1/2" },
   { lado: "direita", cls: "right-0 top-1/2 translate-x-1/2 -translate-y-1/2" },
@@ -75,8 +79,6 @@ export default function QuadroDoMapa(p: Props) {
   const [visao, setVisao] = useState<Visao>({ s: 1, x: 0, y: 0 });
   const [arrasto, setArrasto] = useState<Arrasto | null>(null);
   const [marcadas, setMarcadas] = useState<string[]>([]);
-  const [focoVinculo, setFocoVinculo] = useState<string | null>(null);
-  const [setaHover, setSetaHover] = useState<string | null>(null);
   const [setaAtiva, setSetaAtiva] = useState<string | null>(null);
   const [ligando, setLigando] = useState<Ligando | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
@@ -89,6 +91,8 @@ export default function QuadroDoMapa(p: Props) {
   // O funil distribuído na área útil: as etapas da grade esticam até ocupar a tela inteira.
   const util = useMemo(() => ({ w: tam.w, h: Math.max(120, tam.h - RESERVA_EMBAIXO) }), [tam.w, tam.h]);
   const nivel = useMemo(() => distribuir(nivelSalvo, util).nivel, [nivelSalvo, util]);
+
+  const setasExibidas = useMemo(() => setasVisiveis(nivel.setas), [nivel.setas]);
 
   const camadaCaixa = useRef<Retangulo | null>(null);
   const camadaLigada = useRef(false);
@@ -116,7 +120,7 @@ export default function QuadroDoMapa(p: Props) {
     const a = { w: el.clientWidth, h: Math.max(120, el.clientHeight - RESERVA_EMBAIXO - topo) };
     const c0 = caixaDoNivel(n);
     // Folga em cima para o nome das colunas de seção (INF-27). Com os nós ao vivo ligados, a caixa inclui a faixa deles.
-    const c = unirCaixas({ x: c0.x - 8, y: c0.y - 80, w: c0.w + 32, h: c0.h + 88 }, camadaLigada.current ? camadaCaixa.current : null);
+    const c = unirCaixas({ x: c0.x - 8, y: c0.y - 40, w: c0.w + 16, h: c0.h + 48 }, camadaLigada.current ? camadaCaixa.current : null);
     const s = escalaParaCaber(a, { w: c.w + 24, h: c.h });
     const v = posicaoDaVista(a, c, s);
     setVisao({ s, x: v.x, y: v.y + topo });
@@ -390,19 +394,7 @@ export default function QuadroDoMapa(p: Props) {
 
   useEffect(() => () => { if (espera.current) window.clearTimeout(espera.current); }, []);
 
-  const etiquetas = new Map<string, { texto: string; ids: string[]; x: number; y: number }>();
-  for (const e of nivel.etapas.map(deslocada)) {
-    if (!e.preco) continue;
-    const pos = posicaoDa(e);
-    const chave = JSON.stringify([Math.round(pos.cx / 16), e.preco]);
-    const anterior = etiquetas.get(chave);
-    if (anterior) { anterior.ids.push(e.id); anterior.y = Math.min(anterior.y, pos.y - 24); }
-    else etiquetas.set(chave, { texto: e.preco, ids: [e.id], x: pos.cx, y: pos.y - 24 });
-  }
-  const etiquetasDaColuna = [...etiquetas.values()].filter((e) => e.ids.length > 1);
-  const precosAgrupados = new Set(etiquetasDaColuna.flatMap((e) => e.ids));
-  const setas = setasVisiveis(nivel.setas);
-  const coresUsadas = Object.keys(COR_DA_SETA);
+  const coresUsadas = Object.entries(COR_DA_SETA);
   const emArrasto = !!(arrasto && arrasto.moveu);
   // INF-28: a camada ao vivo é calculada a cada render (nunca salva no mapa). Sem produto, só um aviso.
   const produtoOk = !!funil && funil.dados.produto.estado === "ok" && !!funil.dados.produto.dados;
@@ -415,8 +407,18 @@ export default function QuadroDoMapa(p: Props) {
   const tela = (x: number, y: number) => ({ x: visao.x + x * visao.s, y: visao.y + y * visao.s });
 
   // Geometria das setas (usada no SVG e para posicionar o editor).
-  const rotas = rotasDasSetas(nivel.etapas.map(deslocada), setas);
-  const geometria = (s: SetaDoMapa) => rotas.get(s.id) ?? null;
+  const geometria = (s: SetaDoMapa) => {
+    const a = porId[s.de], b = porId[s.para];
+    if (!a || !b) return null;
+    const pt = pontaDaSeta(deslocada(a), deslocada(b));
+    const k = 0.45;
+    const c1 = pt.de.lado === "h" ? { x: pt.de.x + (pt.para.x - pt.de.x) * k, y: pt.de.y } : { x: pt.de.x, y: pt.de.y + (pt.para.y - pt.de.y) * k };
+    const c2 = pt.para.lado === "h" ? { x: pt.para.x - (pt.para.x - pt.de.x) * k, y: pt.para.y } : { x: pt.para.x, y: pt.para.y - (pt.para.y - pt.de.y) * k };
+    const d = `M${pt.de.x},${pt.de.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${pt.para.x},${pt.para.y}`;
+    const mx = 0.125 * pt.de.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * pt.para.x;
+    const my = 0.125 * pt.de.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * pt.para.y;
+    return { d, mx, my };
+  };
 
   const selecionadas = marcadas.map((id) => porId[id]).filter(Boolean) as EtapaDoMapa[];
   const grupos = nivel.grupos || [];
@@ -443,34 +445,34 @@ export default function QuadroDoMapa(p: Props) {
   return (
     <div
       ref={area}
-      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none bg-[#15171A] text-[#E8EAED]"
-      style={{ backgroundColor: "#15171A", backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.05) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, colorScheme: "dark", cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : redim ? "nwse-resize" : undefined }}
+      className="relative h-full w-full touch-none select-none overflow-hidden overscroll-none"
+      style={{ backgroundColor: FUNDO_DO_CANVAS, backgroundImage: "radial-gradient(circle, rgba(17,17,17,0.14) 1px, transparent 1px)", backgroundSize: `${24 * visao.s}px ${24 * visao.s}px`, backgroundPosition: `${visao.x}px ${visao.y}px`, cursor: emArrasto ? "grabbing" : ligando ? "crosshair" : redim ? "nwse-resize" : undefined }}
       onPointerDown={comecarFundo}
       data-quadro-do-mapa=""
       data-escala={visao.s.toFixed(3)}
       aria-label={`Canvas: ${nivel.titulo}`}
     >
       <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${visao.x}px, ${visao.y}px) scale(${visao.s})`, width: 0, height: 0 }}>
-        {/* INF-27: uma coluna clara por seção, atrás dos cartões (segue as etapas quando elas mudam). */}
+        {/* INF-27: títulos de seção livres, atrás dos cartões (segue as etapas quando elas mudam). */}
         {caixasDasSecoes(nivel.etapas.map(deslocada)).map((c) => (
-          <div key={c.secao.chave} className="pointer-events-none absolute rounded-[24px] border border-white/[0.06] bg-[#191B1F]" style={{ left: c.x, top: c.y, width: c.w, height: c.h }} data-secao-do-canvas={c.secao.chave}>
-            <span className="absolute left-4 top-3.5 flex items-center gap-2 text-[14px] font-semibold text-[#E8EAED]">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: "#858D96" }} aria-hidden="true" />
+          <div key={c.secao.chave} className="pointer-events-none absolute" style={{ left: c.x, top: c.y, width: c.w, height: c.h }} data-secao-do-canvas={c.secao.chave}>
+            <span className="absolute left-4 top-3.5 flex items-center gap-2 text-[14px] font-semibold text-[#111]">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.secao.cor === "#8F969D" ? "#8F969D" : c.secao.cor }} aria-hidden="true" />
               {c.secao.rotulo}
-              <span className="text-[12px] font-medium text-[#B7BDC4]">{c.total}</span>
+              <span className="text-[12px] font-medium" style={{ color: COR_DA_CONTAGEM }}>{c.total}</span>
             </span>
           </div>
         ))}
-        {etiquetasDaColuna.map((e) => <span key={e.ids[0]} data-etiqueta-da-coluna="" className="pointer-events-none absolute whitespace-nowrap rounded-full border border-white/[0.08] bg-[#23262B] px-2 py-0.5 text-[11px] text-[#B7BDC4]" style={{ left: e.x, top: e.y, transform: "translateX(-50%)" }}>{e.texto}</span>)}
         {grupos.map((g) => {
           const membros = g.ids.map((id) => porId[id]).filter(Boolean).map((e) => posicaoDa(deslocada(e)));
           if (!membros.length) return null;
           const x0 = Math.min(...membros.map((q) => q.x)) - 24, y0 = Math.min(...membros.map((q) => q.y)) - 44;
           const x1 = Math.max(...membros.map((q) => q.x + q.w)) + 24, y1 = Math.max(...membros.map((q) => q.y + q.h)) + 40;
+          const cor = g.cor || "#8F969D";
           return (
-            <div key={g.id} className="absolute rounded-[28px] border border-dashed" style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0, borderColor: "rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.02)" }} data-grupo={g.id}>
+            <div key={g.id} className="absolute rounded-[28px] border-2 border-dashed" style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0, borderColor: `${cor}66`, background: `${cor}0D` }} data-grupo={g.id}>
               <input
-                className="absolute left-4 top-2 h-7 w-[60%] cursor-grab rounded-lg bg-transparent px-1.5 text-[14px] font-semibold text-[#E8EAED] outline-none focus:cursor-text focus:bg-[#1F2226]"
+                className="absolute left-4 top-2 h-7 w-[60%] cursor-grab rounded-lg bg-transparent px-1.5 text-[14px] font-semibold text-[#3D4247] outline-none focus:cursor-text focus:bg-white"
                 value={g.titulo}
                 onChange={(ev) => p.onMudarGrupo?.(g.id, { titulo: ev.target.value })}
                 onPointerDown={(ev) => { if (document.activeElement !== ev.currentTarget) { ev.preventDefault(); comecarArrasto(ev, g.ids[0], g.ids); } else ev.stopPropagation(); }}
@@ -481,26 +483,26 @@ export default function QuadroDoMapa(p: Props) {
             </div>
           );
         })}
-        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" style={{ zIndex: 0 }} width={1} height={1} aria-hidden="true">
+        <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} aria-hidden="true">
           <defs>
-            {coresUsadas.map((tom) => (
+            {coresUsadas.map(([tom, cor]) => (
               <marker key={tom} id={`ponta-${tom}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#8B939C" />
+                <path d="M0,0 L10,5 L0,10 z" fill={cor} />
               </marker>
             ))}
           </defs>
-          {setas.map((s) => {
+          {setasExibidas.map((s) => {
             const g = geometria(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
-            const cor = "#8B939C";
+            const cor = COR_DA_SETA[tom];
             const ativa = setaAtiva === s.id;
             const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
             return (
-              <g key={s.id} data-seta={s.id} data-seta-ativa={ativa ? "" : undefined} onPointerEnter={() => setSetaHover(s.id)} onPointerLeave={() => setSetaHover(null)}>
+              <g key={s.id} data-seta={s.id} data-seta-ativa={ativa ? "" : undefined}>
                 <path d={g.d} fill="none" stroke="transparent" strokeWidth={16} style={{ pointerEvents: "stroke", cursor: "pointer" }} onPointerDown={escolher} data-toque-da-seta="" />
                 {ativa ? <path d={g.d} fill="none" stroke="#00A500" strokeOpacity={0.22} strokeWidth={9} strokeLinecap="round" /> : null}
-                <path d={g.d} fill="none" stroke={cor} strokeWidth={1.75} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
+                <path d={g.d} fill="none" stroke={cor} strokeWidth={tom === "neutro" ? 1.9 : 2.3} strokeDasharray={tom === "tracejado" ? "6 6" : undefined} markerEnd={`url(#ponta-${tom})`} strokeLinecap="round" />
               </g>
             );
           })}
@@ -510,7 +512,7 @@ export default function QuadroDoMapa(p: Props) {
             return <path d={`M${ligando.x0},${ligando.y0} L${fim.cx},${fim.cy}`} stroke="#00A500" strokeWidth={2.4} strokeDasharray="7 6" fill="none" markerEnd="url(#ponta-verde)" data-ligacao-em-curso="" />;
           })() : null}
         </svg>
-        {camada && funil ? <CamadaAoVivo camada={camada} dados={funil.dados} produtoNome={funil.produtoNome} slug={funil.slug} onAbrirLeads={setLeadsAberto} foco={focoVinculo} onFoco={setFocoVinculo} selecionados={[...marcadas, ...(selecionada ? [selecionada] : []), ...(leadsAberto ? [`crm-${leadsAberto}`] : [])]} /> : null}
+        {camada && funil ? <CamadaAoVivo camada={camada} dados={funil.dados} produtoNome={funil.produtoNome} slug={funil.slug} onAbrirLeads={setLeadsAberto} /> : null}
         {nivel.etapas.map((e0) => {
           const e = deslocada(e0);
           const pos = posicaoDa(e);
@@ -540,16 +542,12 @@ export default function QuadroDoMapa(p: Props) {
                 if (k.key === " ") { k.preventDefault(); onClicar(e.id); }
                 if (k.key === "ArrowRight" && temFilho && k.shiftKey) onAbrirCanvas(e.id);
               }}
-              onPointerEnter={() => setFocoVinculo(e.id)}
-              onPointerLeave={() => setFocoVinculo(null)}
-              onFocus={() => setFocoVinculo(e.id)}
-              onBlur={() => setFocoVinculo(null)}
               data-etapa={e.id}
               data-tipo={e.tipo}
               data-x={Math.round(pos.cx)}
               data-y={Math.round(pos.cy)}
             >
-              <CartaoDaEtapa e={e} selecionada={destaque} temFilho={temFilho} semPreco={precosAgrupados.has(e.id) || precoJaNaSeta(e0, { ...nivel, setas: setas.filter((s) => setaHover === s.id || setaAtiva === s.id || selecionada === e.id || marcadas.includes(e.id)) })} />
+              <CartaoDaEtapa e={e} selecionada={destaque} temFilho={temFilho} semPreco={precoJaNaSeta(e0, nivel)} />
               {renomeando === e.id ? (
                 <CampoDeNome
                   valor={nota ? e.texto || e.titulo : e.titulo}
@@ -567,12 +565,12 @@ export default function QuadroDoMapa(p: Props) {
                       title="Arraste até outra etapa para conectar"
                       data-alca={l.lado}
                     >
-                      <span className="h-3.5 w-3.5 rounded-full border border-[#89939F] bg-[#23262B] shadow-[0_0_0_1px_rgba(0,122,0,.35)]" />
+                      <span className="h-3.5 w-3.5 rounded-full border-2 border-white bg-[#00A500] shadow-[0_0_0_1px_rgba(0,122,0,.35)]" />
                     </span>
                   ))}
                   <button
                     type="button"
-                    className="absolute -right-2.5 -top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.08] bg-[#1F2226] text-[#E8EAED] opacity-0 shadow-sm transition-opacity hover:bg-[#292D33] group-hover:opacity-100 focus:opacity-100"
+                    className="absolute -right-2.5 -top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#E4E7EA] bg-white text-[#3D4247] opacity-0 shadow-sm transition-opacity hover:bg-[#F1F3F5] group-hover:opacity-100 focus:opacity-100"
                     onPointerDown={(ev) => ev.stopPropagation()}
                     onClick={(ev) => { ev.stopPropagation(); setSetaAtiva(null); setMarcadas([e.id]); }}
                     aria-label={`Personalizar ${e.titulo}`}
@@ -582,35 +580,34 @@ export default function QuadroDoMapa(p: Props) {
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <span
-                    className={`absolute -bottom-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-md border border-white/[0.08] bg-[#1F2226] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 ${marcadas.includes(e.id) || redim?.id === e.id ? "opacity-100" : ""}`}
+                    className={`absolute -bottom-1.5 -right-1.5 z-10 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-md border border-[#C9CED4] bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 ${marcadas.includes(e.id) || redim?.id === e.id ? "opacity-100" : ""}`}
                     onPointerDown={(ev) => comecarTamanho(ev, e.id)}
                     title="Arraste para mudar largura e altura"
                     aria-label={`Mudar o tamanho de ${e.titulo}`}
                     data-alca-de-tamanho={e.id}
                   >
-                    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-[#B7BDC4]" aria-hidden="true"><path d="M9 3 L3 9 M9 6.5 L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+                    <svg viewBox="0 0 10 10" className="h-2.5 w-2.5 text-[#4A5057]" aria-hidden="true"><path d="M9 3 L3 9 M9 6.5 L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
                   </span>
                 </>
               ) : null}
             </div>
           );
         })}
-        {/* Rótulos sob demanda por cima dos cartões, com área de toque só quando visíveis. */}
+        {/* Rótulos e valores das setas por cima dos cartões: nunca ficam escondidos atrás de um cartão. */}
         <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} style={{ zIndex: 5 }} aria-hidden="true">
-          {setas.map((s) => {
+          {setasExibidas.map((s) => {
             const g = geometria(s);
             if (!g) return null;
             const tom = s.tom || "neutro";
-            const cor = "#8B939C";
+            const cor = COR_DA_SETA[tom];
             const ativa = setaAtiva === s.id;
             const texto = [s.rotulo, s.valor].filter(Boolean).join(" · ");
             const largura = texto ? Math.max(40, texto.length * 6.4 + 18) : 0;
             const escolher = (ev: React.PointerEvent) => { ev.stopPropagation(); setMarcadas([]); setSetaAtiva(s.id); };
-            const visivel = ativa || setaHover === s.id || selecionada === s.de || selecionada === s.para || marcadas.includes(s.de) || marcadas.includes(s.para) || /^(sim|não|nao|aceitou|recusou)$/i.test(s.rotulo?.trim() || "");
             return texto ? (
-              <g key={s.id} transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta={s.id} visibility={visivel ? "visible" : "hidden"} onPointerEnter={() => setSetaHover(s.id)} onPointerLeave={() => setSetaHover(null)} style={{ pointerEvents: visivel ? "all" : "none", cursor: "pointer" }} onPointerDown={escolher}>
-                <rect width={largura} height={20} rx={10} fill="#23262B" stroke={ativa ? "#00A500" : tom === "neutro" ? "#41464D" : cor} strokeWidth={ativa ? 1.5 : 1} />
-                <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill="#B7BDC4" style={{ fontFamily: "inherit" }}>{texto}</text>
+              <g key={s.id} transform={`translate(${g.mx - largura / 2}, ${g.my - 10})`} data-rotulo-da-seta={s.id} style={{ pointerEvents: "all", cursor: "pointer" }} onPointerDown={escolher}>
+                <rect width={largura} height={20} rx={10} fill="#fff" stroke={ativa ? "#00A500" : tom === "neutro" ? "#DDE1E5" : cor} strokeWidth={ativa ? 1.5 : 1} />
+                <text x={largura / 2} y={14} textAnchor="middle" fontSize={11} fontWeight={600} fill={TEXTO_DA_SETA[tom]} style={{ fontFamily: "inherit" }}>{texto}</text>
               </g>
             ) : null;
           })}
@@ -658,28 +655,28 @@ export default function QuadroDoMapa(p: Props) {
 
       {mostrarMini ? <Minimapa nivel={nivel} visao={visao} tela={tam} onCentrar={(x, y) => { mexeu.current = true; setVisao((v) => ({ ...v, x: tam.w / 2 - x * v.s, y: tam.h / 2 - y * v.s })); }} /> : null}
 
-      <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#1F2226] p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
-        <button type="button" className="flex h-8 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
+      <div className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full border border-[#E4E7EA] bg-white p-1 shadow-[0_8px_30px_-12px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-barra-do-quadro="">
+        <button type="button" className="flex h-9 items-center gap-1.5 rounded-full bg-[#111] px-3.5 text-[13px] font-semibold text-white" onClick={() => { mexeu.current = false; ajustar(); }} title="Caber na tela">
           <Maximize className="h-4 w-4" aria-hidden="true" /> Caber na tela
         </button>
         {p.onOrganizar ? (
-          <button type="button" className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#E8EAED] hover:bg-[#292D33]" onClick={organizar} title="Organizar automaticamente em colunas por seção" data-organizar="">
+          <button type="button" className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-[#111] hover:bg-[#F1F3F5]" onClick={organizar} title="Organizar automaticamente em colunas por seção" data-organizar="">
             <LayoutGrid className="h-4 w-4 text-[#00A500]" aria-hidden="true" /> Organizar
           </button>
         ) : null}
         {funil ? (
-          <button type="button" className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold hover:bg-[#292D33] ${aoVivoLigado ? "text-[#81C784]" : "text-[#E8EAED]"}`} onClick={() => { setAoVivoLigado(!aoVivoLigado); setLeadsAberto(null); }} aria-pressed={aoVivoLigado} title="CRM, Rafael e n8n ao vivo (só leitura)" data-alternar-ao-vivo="">
+          <button type="button" className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold hover:bg-[#F1F3F5] ${aoVivoLigado ? "text-[#007A00]" : "text-[#111]"}`} onClick={() => { setAoVivoLigado(!aoVivoLigado); setLeadsAberto(null); }} aria-pressed={aoVivoLigado} title="CRM, Rafael e n8n ao vivo (só leitura)" data-alternar-ao-vivo="">
             <Activity className="h-4 w-4" aria-hidden="true" /> Ao vivo
           </button>
         ) : null}
-        <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-[#E8EAED] hover:bg-[#292D33]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
+        <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1 / 1.2)} aria-label="Diminuir zoom">
           <Minus className="h-4 w-4" />
         </button>
-        <button type="button" className={`flex h-8 w-8 items-center justify-center rounded-full hover:bg-[#292D33] ${mostrarMini ? "text-[#81C784]" : "text-[#E8EAED]"}`} onClick={() => setMiniLigado(!mostrarMini)} aria-pressed={mostrarMini} aria-label={mostrarMini ? "Esconder o mini-mapa" : "Mostrar o mini-mapa"} title="Mini-mapa" data-alternar-minimapa="">
+        <button type="button" className={`flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#F1F3F5] ${mostrarMini ? "text-[#007A00]" : "text-[#111]"}`} onClick={() => setMiniLigado(!mostrarMini)} aria-pressed={mostrarMini} aria-label={mostrarMini ? "Esconder o mini-mapa" : "Mostrar o mini-mapa"} title="Mini-mapa" data-alternar-minimapa="">
           <MapIcon className="h-4 w-4" />
         </button>
-        <span className="w-12 text-center text-[12px] tabular-nums text-[#B7BDC4]">{Math.round(visao.s * 100)}%</span>
-        <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-[#E8EAED] hover:bg-[#292D33]" onClick={() => zoomNoCentro(1.2)} aria-label="Aumentar zoom">
+        <span className="w-12 text-center text-[12px] tabular-nums text-[#4A5057]">{Math.round(visao.s * 100)}%</span>
+        <button type="button" className="flex h-9 w-9 items-center justify-center rounded-full text-[#111] hover:bg-[#F1F3F5]" onClick={() => zoomNoCentro(1.2)} aria-label="Aumentar zoom">
           <Plus className="h-4 w-4" />
         </button>
       </div>
@@ -706,8 +703,8 @@ function CampoDeNome({ valor, multilinha, onPronto }: { valor: string; multilinh
     "aria-label": multilinha ? "Texto da nota" : "Nome da etapa",
   };
   return multilinha
-    ? <textarea {...props} className="absolute inset-0 z-20 resize-none rounded-[14px] border-2 border-[#00A500] bg-[#1F2226] p-3 text-[14px] text-[#E8EAED] outline-none" />
-    : <input {...props} maxLength={120} className="absolute left-1/2 top-1/2 z-20 h-10 w-[min(260px,100%)] min-w-[200px] -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#00A500] bg-[#1F2226] px-3 text-[15px] font-semibold text-[#E8EAED] shadow-lg outline-none" />;
+    ? <textarea {...props} className="absolute inset-0 z-20 resize-none rounded-[14px] border-2 border-[#00A500] bg-white p-3 text-[14px] text-[#111] outline-none" />
+    : <input {...props} maxLength={120} className="absolute left-1/2 top-1/2 z-20 h-10 w-[min(260px,100%)] min-w-[200px] -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 border-[#00A500] bg-white px-3 text-[15px] font-semibold text-[#111] shadow-lg outline-none" />;
 }
 
 const soValor = (t: string) => t.replace(/^\s*\+/, "").trim().toLowerCase();

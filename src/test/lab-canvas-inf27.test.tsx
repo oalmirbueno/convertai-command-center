@@ -173,12 +173,11 @@ describe("3. seções, cores e organizar automaticamente", () => {
     expect(caixasDasSecoes(o.etapas).map((c) => c.secao.chave)).toEqual(["status", "canal", "esteira", "dor", "icps", "landing", "kpis", "travas", "almir", "proximo"]);
   });
 
-  it("no canvas: grade sutil, colunas de seção e o botão Organizar chama o editor", () => {
+  it("no canvas: grade discreta, títulos de seção e o botão Organizar chama o editor", () => {
     const onOrganizar = vi.fn();
     const { container } = render(<QuadroDoMapa nivel={RAIZ} selecionada={null} onClicar={() => {}} onAbrirCanvas={() => {}} onFundo={() => {}} onMover={() => {}} onOrganizar={onOrganizar} chaveDoAjuste="raiz" />);
     const quadro = container.querySelector("[data-quadro-do-mapa]") as HTMLElement;
-    expect(quadro.style.backgroundSize).toBe("24px 24px");
-    expect(quadro.className).toContain("bg-[#15171A]");
+    expect(quadro.style.backgroundColor).toBe("rgb(213, 216, 220)");
     expect(container.querySelectorAll("[data-secao-do-canvas]").length).toBe(10);
     fireEvent.click(container.querySelector("[data-organizar]")!);
     expect(onOrganizar).toHaveBeenCalledTimes(1);
@@ -194,7 +193,7 @@ describe("5. nomes inteiros nos cartões", () => {
     expect(t.className).not.toContain("truncate");
     expect(t.className).not.toContain("line-clamp");
     expect(t.className).toContain("text-[18px]");
-    expect(t.className).toContain("text-[#E8EAED]");
+    expect(t.className).toContain("text-[#111]");
   });
 });
 

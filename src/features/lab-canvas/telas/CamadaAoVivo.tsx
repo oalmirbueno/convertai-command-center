@@ -9,8 +9,8 @@ import { SISTEMAS, type NoDaCamada, type SaidaDaCamada, type Sistema } from "../
  * leads (CRM) ou o /automacoes (n8n). Nada daqui entra no mapa salvo.
  */
 
-const CARTAO = "absolute overflow-hidden rounded-[18px] bg-[#1F2226] text-left text-[#E8EAED] shadow-[0_10px_30px_-18px_rgba(17,17,17,.45)]";
-const CINZA = "text-[#B7BDC4]";
+const CARTAO = "absolute overflow-hidden rounded-[18px] bg-white text-left text-[#111] shadow-[0_10px_30px_-18px_rgba(17,17,17,.45)]";
+const CINZA = "text-[#4A5057]";
 
 function Cabecalho({ cor, titulo, sub }: { cor: string; titulo: string; sub?: string }) {
   return (
@@ -26,7 +26,7 @@ function Cabecalho({ cor, titulo, sub }: { cor: string; titulo: string; sub?: st
 
 function Estado({ leitura, vazio }: { leitura: LeituraDoFunil<unknown> | null; vazio?: string }) {
   if (!leitura || leitura.estado === "carregando") return <span className={`mt-3 block text-[13px] ${CINZA}`}>Lendo agora…</span>;
-  if (leitura.estado === "negado") return <span className="mt-3 block text-[13px] font-semibold text-[#D7A7A0]" data-estado="negado">Sem permissão para ler o CRM. Só admin e manager veem estes números.</span>;
+  if (leitura.estado === "negado") return <span className="mt-3 block text-[13px] font-semibold text-[#8A1C1C]" data-estado="negado">Sem permissão para ler o CRM. Só admin e manager veem estes números.</span>;
   if (leitura.estado === "erro") return <span className={`mt-3 block text-[13px] ${CINZA}`} data-estado="erro">Não consegui ler agora. Tento de novo em 60 s.</span>;
   return vazio ? <span className={`mt-3 block text-[13px] ${CINZA}`}>{vazio}</span> : null;
 }
@@ -52,8 +52,8 @@ function CartaoDoCrm({ no, papel, m, leitura, produto, slug, onAbrir }: { no: No
       ) : papel === "resultado" ? (
         <span className="mt-3 block">
           <span className="flex items-baseline gap-4">
-            <span><span className="block text-[24px] font-bold leading-[28px] tabular-nums" data-numero="ganho">{m.porPapel.ganho}</span><span className={`block text-[11px] ${CINZA}`}>ganho</span></span>
-            <span><span className="block text-[24px] font-bold leading-[28px] tabular-nums" data-numero="perdido">{m.porPapel.perdido}</span><span className={`block text-[11px] ${CINZA}`}>perdido</span></span>
+            <span><span className="block text-[24px] font-bold leading-[28px] tabular-nums" data-numero="ganho">{m.porPapel.ganho}</span><span className={`block text-[12px] ${CINZA}`}>ganho</span></span>
+            <span><span className="block text-[24px] font-bold leading-[28px] tabular-nums" data-numero="perdido">{m.porPapel.perdido}</span><span className={`block text-[12px] ${CINZA}`}>perdido</span></span>
           </span>
           <span className={`mt-2 block text-[11px] leading-[15px] ${CINZA}`}>Fechamento do CRM (ganho vira cliente).</span>
         </span>
@@ -64,7 +64,7 @@ function CartaoDoCrm({ no, papel, m, leitura, produto, slug, onAbrir }: { no: No
             const c = conversaoDoPapel(m, papel);
             return (
               <>
-                <span className="mt-2 block text-[11px] leading-[14px] text-[#B7BDC4]">Conversão para a próxima etapa</span>
+                <span className="mt-2 block text-[11px] leading-[14px] text-[#4A5057]">Conversão para a próxima etapa</span>
                 <span className="block text-[18px] font-semibold leading-[22px] tabular-nums" data-numero="conversao">{c.saida ? pct(c.saida.taxa) : "sem base"}</span>
                 {c.saida ? <span className={`block text-[11px] leading-[14px] ${CINZA}`}>{c.saida.alcancaramPara} de {c.saida.alcancaramDe} · {nomeCurto(c.saida.de)} → {nomeCurto(c.saida.para)}</span> : null}
                 {c.dentro.length ? <span className={`block text-[11px] leading-[14px] ${CINZA}`}>{c.dentro.map((x) => linhaDaConversao(x, nomeCurto)).join(" · ")}</span> : null}
@@ -77,13 +77,13 @@ function CartaoDoCrm({ no, papel, m, leitura, produto, slug, onAbrir }: { no: No
       )}
     </>
   );
-  const estilo = { left: no.x, top: no.y, width: no.w, height: no.h, borderColor: "rgba(255,255,255,0.08)" };
-  const comum = `${CARTAO} p-3 border`;
+  const estilo = { left: no.x, top: no.y, width: no.w, height: no.h, borderColor: cor };
+  const comum = `${CARTAO} p-3.5 border-2`;
   if (clicavel) {
     return (
       <button type="button" className={`${comum} cursor-pointer hover:shadow-[0_14px_34px_-16px_rgba(17,17,17,.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00A500]`} style={estilo} onClick={() => onAbrir(papel)} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no={no.id} data-papel={papel} aria-label={`CRM ${ROTULO_DO_PAPEL[papel]}: ver os leads`} title="Ver os leads desta etapa">
         {miolo}
-        <span className="absolute bottom-2.5 left-3.5 text-[11px] font-semibold text-[#81C784]">Ver os leads →</span>
+        <span className="absolute bottom-2.5 left-3.5 text-[11px] font-semibold text-[#007A00]">Ver os leads →</span>
       </button>
     );
   }
@@ -94,7 +94,7 @@ function CartaoDoRafael({ no, m, leituraM, rafael, produto }: { no: NoDaCamada; 
   const r = rafael && rafael.estado === "ok" ? rafael.dados : null;
   const vazio = !!m && m.leadsTotal === 0;
   return (
-    <div className={`${CARTAO} border p-3`} style={{ left: no.x, top: no.y, width: no.w, height: no.h, borderColor: "rgba(255,255,255,0.08)" }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no="rafael">
+    <div className={`${CARTAO} border-2 p-3.5`} style={{ left: no.x, top: no.y, width: no.w, height: no.h, borderColor: SISTEMAS.rafael.cor }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no="rafael">
       <Cabecalho cor={SISTEMAS.rafael.cor} titulo="Rafael" sub="atendimento comercial (operador mercurio)" />
       {!m ? <Estado leitura={leituraM} /> : vazio ? (
         <span className="mt-3 block" data-estado="vazio">
@@ -116,22 +116,19 @@ function CartaoDoRafael({ no, m, leituraM, rafael, produto }: { no: NoDaCamada; 
 function CartaoDoFluxo({ no, f }: { no: NoDaCamada; f: FluxoDoFunil | null }) {
   const cor = SISTEMAS.n8n.cor;
   return (
-    <a href="/automacoes" target="_blank" rel="noreferrer" className={`${CARTAO} flex flex-col justify-between border border-dashed p-3 hover:shadow-[0_14px_34px_-16px_rgba(17,17,17,.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00A500]`} style={{ left: no.x, top: no.y, width: no.w, height: no.h, borderColor: "rgba(255,255,255,0.08)" }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no={no.id} title="Abrir a Central de Automações">
+    <a href="/automacoes" target="_blank" rel="noreferrer" className={`${CARTAO} flex flex-col justify-between border-2 border-dashed p-3 hover:shadow-[0_14px_34px_-16px_rgba(17,17,17,.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00A500]`} style={{ left: no.x, top: no.y, width: no.w, height: no.h, borderColor: cor }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no={no.id} title="Abrir a Central de Automações">
       <span className="flex items-start justify-between gap-2">
         <span className="line-clamp-2 text-[13px] font-semibold leading-[16px]">{f ? f.nome : "Fluxo"}</span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${f && f.lido && f.ativo ? "bg-[#25372A] text-[#A4C6AB]" : "bg-[#292D33] text-[#B7BDC4]"}`} data-situacao="">{!f || !f.lido ? "sem leitura" : f.ativo ? "ativo" : "desligado"}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${f && f.lido && f.ativo ? "bg-[#E6F6E6] text-[#006100]" : "bg-[#F1F3F5] text-[#4A5057]"}`} data-situacao="">{!f || !f.lido ? "sem leitura" : f.ativo ? "ativo" : "desligado"}</span>
       </span>
       <span className={`block text-[11px] leading-[15px] ${CINZA}`}>
-        {f && f.lido ? <>Última execução: {haQuanto(f.ultimaExecucao)}<br /><span className={f.erros24h > 0 ? "font-semibold text-[#D7A7A0]" : ""}>Erros em 24 h: {f.erros24h}</span> · execuções: {f.total24h}</> : "O coletor do painel ainda não trouxe este fluxo."}
+        {f && f.lido ? <>Última execução: {haQuanto(f.ultimaExecucao)}<br /><span className={f.erros24h > 0 ? "font-semibold text-[#8A1C1C]" : ""}>Erros em 24 h: {f.erros24h}</span> · execuções: {f.total24h}</> : "O coletor do painel ainda não trouxe este fluxo."}
       </span>
     </a>
   );
 }
 
 interface Props {
-  foco?: string | null;
-  selecionados?: string[];
-  onFoco?: (id: string | null) => void;
   camada: SaidaDaCamada;
   dados: FunilAoVivo;
   produtoNome: string;
@@ -139,7 +136,7 @@ interface Props {
   onAbrirLeads: (papel: PapelDoFunil) => void;
 }
 
-export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrirLeads, foco, selecionados = [], onFoco }: Props) {
+export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrirLeads }: Props) {
   const m = dados.metricas && dados.metricas.estado === "ok" ? dados.metricas.dados : null;
   const fluxos = useMemo(() => {
     const mapa = new Map<string, FluxoDoFunil>();
@@ -153,16 +150,13 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
       <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} aria-hidden="true">
         <defs>
           {(Object.keys(SISTEMAS) as Sistema[]).filter((s) => usados.has(s)).map((s) => (
-            <marker key={s} id={`trilha-${s}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={SISTEMAS[s].cor} fillOpacity={0.75} /></marker>
+            <marker key={s} id={`trilha-${s}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={SISTEMAS[s].cor} /></marker>
           ))}
         </defs>
-        {camada.vinculos.map((v) => {
-          const realce = [v.etapaId, `crm-${v.papel}`].some(id => foco === id || selecionados.includes(id));
-          return <path key={v.id} d={v.d} fill="none" stroke="#AEB7C1" strokeOpacity={realce ? 0.9 : 0.28} strokeWidth={realce ? 1.5 : 1} strokeDasharray="3 4" strokeLinecap="round" data-vinculo={v.id} />;
-        })}
-        {camada.ligacoes.filter((l) => !(l.de.startsWith("etapa:") && l.para.startsWith("etapa:"))).map((l) => {
+        {camada.vinculos.map((v) => <path key={v.id} d={v.d} fill="none" stroke={SISTEMAS.crm.cor} strokeOpacity={0.4} strokeWidth={1.6} strokeDasharray="2 5" strokeLinecap="round" data-vinculo={v.id} />)}
+        {camada.ligacoes.map((l) => {
           const s = SISTEMAS[l.sistema];
-          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeOpacity={0.5} strokeWidth={1} strokeDasharray="4 6" strokeLinecap="round"  data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
+          return <path key={l.id} d={l.d} fill="none" stroke={s.cor} strokeWidth={s.largura} strokeDasharray={s.traco} strokeLinecap="round" markerEnd={`url(#trilha-${l.sistema})`} data-trilha={l.sistema} data-de={l.de} data-para={l.para} />;
         })}
       </svg>
       {camada.nos.map((no) => {
@@ -176,19 +170,19 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
                 : "Este mapa não está ligado a um produto, então não há número do CRM, do Rafael nem do n8n para mostrar.";
           const ligado = !!dados.produto && dados.produto.estado === "ok";
           return (
-            <div key={no.id} className={`${CARTAO} border border-dashed border-[#8F969D] p-4`} style={{ left: no.x, top: no.y, width: no.w, height: no.h }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no="aviso" data-estado={ligado ? "sem-produto" : dados.produto ? dados.produto.estado : "carregando"}>
+            <div key={no.id} className={`${CARTAO} border-2 border-dashed border-[#8F969D] p-4`} style={{ left: no.x, top: no.y, width: no.w, height: no.h }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no="aviso" data-estado={ligado ? "sem-produto" : dados.produto ? dados.produto.estado : "carregando"}>
               <span className="block text-[14px] font-semibold">CRM, Rafael e n8n ao vivo</span>
               <span className={`mt-1 block text-[13px] leading-[18px] ${CINZA}`}>{texto}{ligado ? " O vínculo é feito na semente do grupo (lab_grupo_sementes)." : ""}</span>
             </div>
           );
         }
-        if (no.tipo === "crm") return <div key={no.id} onPointerEnter={() => onFoco?.(no.id)} onPointerLeave={() => onFoco?.(null)} onFocus={() => onFoco?.(no.id)} onBlur={() => onFoco?.(null)}><CartaoDoCrm no={no} papel={no.papel} m={m} leitura={dados.metricas} produto={produtoNome} slug={slug || ""} onAbrir={onAbrirLeads} /></div>;
+        if (no.tipo === "crm") return <CartaoDoCrm key={no.id} no={no} papel={no.papel} m={m} leitura={dados.metricas} produto={produtoNome} slug={slug || ""} onAbrir={onAbrirLeads} />;
         if (no.tipo === "rafael") return <CartaoDoRafael key={no.id} no={no} m={m} leituraM={dados.metricas} rafael={dados.rafael} produto={produtoNome} />;
         if (no.tipo === "n8n-titulo") {
           return (
             <div key={no.id} className="absolute flex items-center justify-between gap-3" style={{ left: no.x, top: no.y, width: no.w, height: no.h }} onPointerDown={(e) => e.stopPropagation()} data-ao-vivo-no="n8n-titulo">
-              <span className="flex items-center gap-2 text-[14px] font-semibold"><Workflow className="h-4 w-4 text-[#B7BDC4]" aria-hidden="true" />Fluxos n8n ligados a {produtoNome}</span>
-              <a href="/automacoes" target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[13px] font-semibold text-[#81C784] hover:underline">Abrir Automações <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
+              <span className="flex items-center gap-2 text-[14px] font-semibold text-[#111]"><Workflow className="h-4 w-4 text-[#6B7178]" aria-hidden="true" />Fluxos n8n ligados a {produtoNome}</span>
+              <a href="/automacoes" target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[13px] font-semibold text-[#006100] hover:underline">Abrir Automações <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
             </div>
           );
         }
@@ -202,16 +196,16 @@ export default function CamadaAoVivo({ camada, dados, produtoNome, slug, onAbrir
 export function LegendaDaTrilha({ dados, comFluxos }: { dados: FunilAoVivo; comFluxos: boolean }) {
   const itens: Sistema[] = ["anuncio", "landing", "rafael", "crm", "fechamento"];
   return (
-    <div className="pointer-events-auto absolute left-1/2 top-2 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 overflow-x-auto whitespace-nowrap rounded-xl border border-white/[0.08] bg-[#1F2226] px-2.5 py-1 shadow-[0_8px_30px_-14px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-legenda-da-trilha="">
-      <span className="text-[11px] font-semibold text-[#E8EAED]">Trilha ao vivo</span>
+    <div className="pointer-events-auto absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-xl border border-[#E4E7EA] bg-white px-3.5 py-2 shadow-[0_8px_30px_-14px_rgba(17,17,17,.35)]" onPointerDown={(e) => e.stopPropagation()} data-legenda-da-trilha="">
+      <span className="text-[12px] font-semibold text-[#111]">Trilha ao vivo</span>
       {itens.map((s) => (
-        <span key={s} className="flex items-center gap-1 rounded-full bg-[#292D33] px-1.5 py-0.5 text-[11px] text-[#B7BDC4]" data-legenda={s}>
-          <span className="h-1.5 w-1.5 rounded-full opacity-60" style={{ background: SISTEMAS[s].cor }} aria-hidden="true" />
+        <span key={s} className="flex items-center gap-1.5 text-[12px] text-[#2B2F33]" data-legenda={s}>
+          <svg width="30" height="10" aria-hidden="true"><line x1="1" y1="5" x2="23" y2="5" stroke={SISTEMAS[s].cor} strokeWidth={SISTEMAS[s].largura} strokeDasharray={SISTEMAS[s].traco} strokeLinecap="round" /><path d="M22,1.5 L29,5 L22,8.5 z" fill={SISTEMAS[s].cor} /></svg>
           {SISTEMAS[s].rotulo}
         </span>
       ))}
-      {comFluxos ? <span className="flex items-center gap-1 rounded-full bg-[#292D33] px-1.5 py-0.5 text-[11px] text-[#B7BDC4]" data-legenda="n8n"><span className="h-3 w-5 rounded-[4px] border border-dashed" style={{ borderColor: SISTEMAS.n8n.cor }} aria-hidden="true" />Fluxo n8n</span> : null}
-      <span className="text-[11px] text-[#B7BDC4]" data-leitura-ao-vivo="">{dados.atualizadoEm ? `Lido às ${horaDaLeitura(dados.atualizadoEm)} · a cada 60 s` : "Lendo…"}</span>
+      {comFluxos ? <span className="flex items-center gap-1.5 text-[12px] text-[#2B2F33]" data-legenda="n8n"><span className="h-3 w-5 rounded-[4px] border-2 border-dashed" style={{ borderColor: SISTEMAS.n8n.cor }} aria-hidden="true" />Fluxo n8n</span> : null}
+      <span className="text-[11px] text-[#4A5057]" data-leitura-ao-vivo="">{dados.atualizadoEm ? `Lido às ${horaDaLeitura(dados.atualizadoEm)} · a cada 60 s` : "Lendo…"}</span>
     </div>
   );
 }
