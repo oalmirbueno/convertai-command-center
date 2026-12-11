@@ -215,7 +215,22 @@ export function posicaoDoRotulo(
       if (livre(p)) return p;
     }
   }
-  return meio;
+  // Nenhum trecho da seta está livre (ela passa inteira por trás de um cartão): põe o rótulo fora de todos os
+  // cartões, o mais perto possível da ponta, deslocando-o na vertical. Nunca muda a seta nem os cartões.
+  const ponta = candidato(1);
+  const ts = [...Array.from({ length: 19 }, (_, i) => (i + 1) / 20), 0.93, 0.96, 0.98];
+  let melhor: { x: number; y: number; t: number } | null = null, custo = Infinity;
+  for (const t of ts) {
+    const base = candidato(t);
+    for (let dy = 0; dy <= 200; dy += 4) {
+      for (const sinal of dy === 0 ? [1] : [-1, 1]) {
+        const p = { x: base.x, y: base.y + sinal * dy, t };
+        const c = dy + 0.35 * Math.hypot(p.x - ponta.x, p.y - ponta.y);
+        if (c < custo && livre(p)) { melhor = p; custo = c; }
+      }
+    }
+  }
+  return melhor || meio;
 }
 
 /** Só apresentação: nunca reescreve setas, coordenadas ou tamanhos salvos. */
