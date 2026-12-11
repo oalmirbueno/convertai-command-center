@@ -113,7 +113,26 @@ describe("INF-35 Ligar página R13", () => {
     fireEvent.wheel(el("[data-popover-ligar]"), { deltaY: 100 });
     expect(quadro.style.backgroundPosition).toBe(antes); expect(r.onClicar).not.toHaveBeenCalled();
     fireEvent.keyDown(el("[data-pop-colar]"), { key: "Escape" }); expect(el("[data-popover-ligar]")).toBeNull();
-    r.abrir(); fireEvent.mouseDown(document.body); expect(el("[data-popover-ligar]")).toBeNull();
+    r.abrir(); pointer(document.body, "pointerdown"); expect(el("[data-popover-ligar]")).toBeNull();
+  });
+  it("arrastar começando no chip move o cartão (não abre popover nem etapa)", () => {
+    const r = montar();
+    const chip = el('[data-ligar-pagina="pagina"]');
+    const ev = (tipo: string, x: number, y: number, alvo: EventTarget) => act(() => {
+      const e = new MouseEvent(tipo, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+      Object.defineProperty(e, "pointerType", { value: "mouse" });
+      alvo.dispatchEvent(e);
+    });
+    ev("pointerdown", 100, 100, chip); ev("pointermove", 130, 160, window); ev("pointerup", 130, 160, window);
+    expect(r.onMover).toHaveBeenCalled();
+    expect(r.onClicar).not.toHaveBeenCalled();
+    expect(el("[data-popover-ligar]")).toBeNull();
+  });
+  it("clique (pointerdown) em outro cartão fecha o popover", () => {
+    const r = montar(); r.abrir();
+    pointer(el('[data-etapa="outra"]'), "pointerdown"); pointer(window, "pointerup");
+    expect(el("[data-popover-ligar]")).toBeNull();
+    expect(r.onMudarEtapas).not.toHaveBeenCalled();
   });
   it("cadastro da base abre em nova aba", () => {
     render(<SeletorDeLink etapa={etapa} {...contexto} onMudar={vi.fn()} />);

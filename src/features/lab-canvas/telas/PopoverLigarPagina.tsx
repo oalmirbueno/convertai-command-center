@@ -47,18 +47,18 @@ export default function PopoverLigarPagina({ e, ancora, contexto, onLigar, fecha
       frame = requestAnimationFrame(posicionar);
     };
     posicionar();
-    const fora = (ev: MouseEvent) => { if (!caixa.current?.contains(ev.target as Node) && !ancora.contains(ev.target as Node)) fechar(); };
-    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); fechar(); } };
-    document.addEventListener("mousedown", fora);
+    const fora = (ev: PointerEvent) => { if (!caixa.current?.contains(ev.target as Node) && !ancora.contains(ev.target as Node)) fechar(); };
+    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); fechar(); if (ancora.isConnected) ancora.focus({ preventScroll: true }); } };
+    document.addEventListener("pointerdown", fora, true);
     document.addEventListener("keydown", esc, true);
-    return () => { cancelAnimationFrame(frame); document.removeEventListener("mousedown", fora); document.removeEventListener("keydown", esc, true); };
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("pointerdown", fora, true); document.removeEventListener("keydown", esc, true); };
   }, [ancora, fechar]);
   const salvar = (patch: Partial<EtapaDoMapa>) => { onLigar(patch); fechar(); };
   const colar = () => { if (link) salvar({ ...patchDoLink(e, { link, origem: "colado" }), imagem: null }); };
   return createPortal(<div ref={caixa} role="dialog" aria-label="Ligar página" data-popover-ligar={e.id} data-sem-roda=""
-    onPointerDown={ev => ev.stopPropagation()} onClick={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onWheel={ev => ev.stopPropagation()} onKeyDown={ev => ev.stopPropagation()}
+    onPointerDown={ev => ev.stopPropagation()} onClick={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} onWheel={ev => ev.stopPropagation()} onContextMenu={ev => ev.stopPropagation()} onKeyDown={ev => ev.stopPropagation()}
     className="fixed z-[100] w-[300px] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] space-y-3 overflow-y-auto rounded-xl border border-[#E4E7EA] bg-white p-3 text-[13px] text-[#111] shadow-xl">
-    <div className="flex items-center justify-between"><span className="text-[14px] font-semibold">Ligar página</span><button type="button" aria-label="Fechar" onClick={fechar} className="rounded-lg p-1 text-[#4A5057] hover:bg-[#F3F5F6]" data-pop-fechar=""><X className="h-4 w-4" aria-hidden="true" /></button></div>
+    <div className="flex items-center justify-between"><span className="text-[14px] font-semibold">Ligar página</span><button type="button" aria-label="Fechar" onClick={() => { fechar(); if (ancora.isConnected) ancora.focus({ preventScroll: true }); }} className="rounded-lg p-1 text-[#4A5057] hover:bg-[#F3F5F6]" data-pop-fechar=""><X className="h-4 w-4" aria-hidden="true" /></button></div>
     {atual || e.imagem ? <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate" title={atual || e.imagem || ""}>{atual || "Imagem ligada"}</span><button type="button" data-pop-remover="" onClick={() => salvar(removerLink(e))} className="rounded-full border border-[#F3C7C7] px-2 py-0.5 text-[12px] font-semibold text-[#B42318] hover:bg-[#FFF5F5]">Remover</button></div> : null}
     <section><label className="font-semibold" htmlFor={`colar-${e.id}`}>Colar link</label>
       <div className="mt-1 flex gap-1.5"><input autoFocus id={`colar-${e.id}`} data-pop-colar="" value={colado} onChange={ev => setColado(ev.target.value)} onKeyDown={ev => { if (ev.key === "Enter") { ev.preventDefault(); colar(); } }} placeholder="https://…" inputMode="url" className="h-10 min-w-0 flex-1 rounded-lg border border-[#D9DDE1] px-2 focus:outline-none focus:ring-2 focus:ring-[#00A500]/50" />

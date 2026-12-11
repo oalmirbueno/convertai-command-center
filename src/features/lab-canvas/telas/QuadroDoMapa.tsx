@@ -310,6 +310,8 @@ export default function QuadroDoMapa(p: Props) {
     }
     const ids = idsDoGrupo || (m.includes(id) ? m : [id]);
     if (!idsDoGrupo && !m.includes(id)) setMarcadas([]);
+    // INF-35: no chip "Ligar página"/"Trocar" o cartão ainda arrasta; sem mover, o clique é do botão (abre o popover), não da etapa.
+    const noGatilhoDoLink = !!(ev.target as Element | null)?.closest?.("[data-ligar-pagina],[data-trocar-pagina]");
     const x0 = ev.clientX, y0 = ev.clientY;
     let moveu = false;
     const mover = (e: PointerEvent) => {
@@ -327,7 +329,7 @@ export default function QuadroDoMapa(p: Props) {
         const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
         const moveis = deslocamentoDoGrupo(refs.current.nivel.etapas, ids, id, dx, dy);
         onMover(congelar(moveis));
-      } else if (!moveu && !idsDoGrupo) {
+      } else if (!moveu && !idsDoGrupo && !noGatilhoDoLink) {
         const et = refs.current.nivel.etapas.find((q) => q.id === id);
         if (et && et.tipo === "nota") { setMarcadas([id]); }
         else {

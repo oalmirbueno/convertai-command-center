@@ -136,7 +136,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   const [ancora, setAncora] = useState<HTMLElement | null>(null);
   const abrirLink = (ev: React.MouseEvent<HTMLButtonElement>) => { ev.stopPropagation(); setAncora(ev.currentTarget); };
   const popover = ancora ? <PopoverLigarPagina e={etapa} ancora={ancora} contexto={contexto} onLigar={onLigar || (() => {})} fechar={() => setAncora(null)} /> : null;
-  const trocar = campoDaEtapa(etapa.tipo) && (linkProprioDaPagina(etapa) || etapa.imagem) ? <button type="button" data-trocar-pagina={etapa.id} onPointerDown={ev => ev.stopPropagation()} onClick={abrirLink} onKeyDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} className="absolute left-2 top-2 z-[3] rounded-full border border-[#E4E7EA] bg-white px-2 py-0.5 text-[12px] font-semibold text-[#111] opacity-0 shadow-sm group-hover:opacity-100 focus:opacity-100">Trocar</button> : null;
+  const trocar = campoDaEtapa(etapa.tipo) && (linkProprioDaPagina(etapa) || etapa.imagem) ? <button type="button" data-trocar-pagina={etapa.id} onClick={abrirLink} onKeyDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} className="absolute left-2 top-2 z-[3] rounded-full border border-[#E4E7EA] bg-white px-2 py-0.5 text-[12px] font-semibold text-[#111] opacity-0 shadow-sm group-hover:opacity-100 focus:opacity-100">Trocar</button> : null;
   const e = semPreco ? { ...etapa, preco: null } : etapa;
   const v = visualDa(e);
   const def = { ...ETAPAS[e.tipo], cor: v.cor, fundo: v.fundo };
@@ -156,7 +156,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     if (mini.acao === "Sem página ligada") return <div className="flex h-full w-full flex-col items-center justify-center gap-1.5" style={{ background: def.fundo }} data-miniatura="sem-pagina">
       <Icone className="h-7 w-7" style={{ color: def.cor, opacity: 0.8 }} aria-hidden="true" />
       <span className="text-[13px] font-medium text-[#3D4247]">Sem página ligada</span>
-      <button type="button" data-ligar-pagina={etapa.id} onPointerDown={ev => ev.stopPropagation()} onClick={abrirLink} onKeyDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#B8BFC6] bg-white/80 px-2.5 py-0.5 text-[12.5px] font-medium text-[#3D4247]"><Plus className="h-3.5 w-3.5" aria-hidden="true" /> Ligar página</button>
+      <button type="button" data-ligar-pagina={etapa.id} onClick={abrirLink} onKeyDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#B8BFC6] bg-white/80 px-2.5 py-0.5 text-[12.5px] font-medium text-[#3D4247]"><Plus className="h-3.5 w-3.5" aria-hidden="true" /> Ligar página</button>
     </div>;
     return <Vazia acao={mini.acao} cor={def.cor} fundo={def.fundo} Icone={Icone} />;
   };
