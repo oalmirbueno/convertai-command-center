@@ -28,7 +28,7 @@ import { BarraDeSelecao, EditorDeSeta, Minimapa } from "./FerramentasDoQuadro";
 
 export const FUNDO_DO_CANVAS = "#C2C6CB";
 export const COR_DA_CONTAGEM = "#3D4247";
-const DICA_DO_QUADRO = "Arraste no fundo para selecionar vários · Espaço+arrastar, botão do meio ou direito para mover o canvas";
+const DICA_DO_QUADRO = "Arraste o fundo para mover o canvas · Shift+arrastar seleciona vários · Espaço+arrastar também move";
 const TEXTO_DA_SETA = { neutro: "#4A5057", verde: "#007A00", vermelho: "#B03A36", tracejado: "#4A5057" } as const;
 
 interface Props {
@@ -293,6 +293,7 @@ export default function QuadroDoMapa(p: Props) {
 
   const comecarArrasto = (ev: React.PointerEvent, id: string, idsDoGrupo?: string[]) => {
     if (ev.button !== 0) return;
+    if (ev.pointerType === "mouse" && !digitando(ev.target)) ev.preventDefault();
     ev.stopPropagation();
     setSetaAtiva(null);
     const multi = ev.shiftKey || ev.ctrlKey || ev.metaKey;
@@ -429,10 +430,10 @@ export default function QuadroDoMapa(p: Props) {
     direitoArrastado.current = false;
     // O foco vem para o canvas: Espaço passa a valer como pan e não reativa o último botão/cartão focado.
     area.current?.focus({ preventScroll: true });
-    const pan = ev.button !== 0 || espacoRef.current || ev.pointerType === "touch";
+    const pan = ev.button !== 0 || espacoRef.current || ev.pointerType === "touch" || !(ev.shiftKey || ev.ctrlKey || ev.metaKey);
     if (ev.button !== 2) ev.preventDefault();
     const x0 = ev.clientX, y0 = ev.clientY, v0 = refs.current.visao;
-    const base = ev.shiftKey || ev.ctrlKey || ev.metaKey ? [...refs.current.marcadas] : [];
+    const base = [...refs.current.marcadas];
     const origem = mundo(x0, y0);
     const rect = area.current!.getBoundingClientRect();
     let moveu = false;
@@ -556,6 +557,7 @@ export default function QuadroDoMapa(p: Props) {
       title={DICA_DO_QUADRO}
       tabIndex={-1}
       onContextMenu={ev => { if (direitoArrastado.current) { ev.preventDefault(); direitoArrastado.current = false; } }}
+      onDragStart={ev => ev.preventDefault()}
       data-quadro-do-mapa=""
       data-escala={visao.s.toFixed(3)}
       aria-label={`Canvas: ${nivel.titulo}`}

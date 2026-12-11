@@ -22,7 +22,7 @@ const montar = () => {
   const quadro = r.container.querySelector<HTMLElement>("[data-quadro-do-mapa]")!;
   vi.spyOn(quadro, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, x: 0, y: 0, width: 1000, height: 800, right: 1000, bottom: 800, toJSON() {} });
   const marcadas = () => [...r.container.querySelectorAll("[data-etapa][data-marcada]")].map(e => e.getAttribute("data-etapa"));
-  const caixa = (x0: number, y0: number, x1: number, y1: number, extra = {}) => { pointer(quadro, "pointerdown", x0, y0, extra); pointer(window, "pointermove", x1, y1, extra); pointer(window, "pointerup", x1, y1, extra); };
+  const caixa = (x0: number, y0: number, x1: number, y1: number, extra: MouseEventInit = { shiftKey: true }) => { pointer(quadro, "pointerdown", x0, y0, extra); pointer(window, "pointermove", x1, y1, extra); pointer(window, "pointerup", x1, y1, extra); };
   return { ...r, quadro, marcadas, caixa, onMover, onFundo, onDuplicar, onApagar };
 };
 
@@ -51,9 +51,9 @@ describe("INF-34 seleção pura", () => {
 });
 
 describe("INF-34 caixa e pan", () => {
-  it("seleciona ao vivo no fundo sem mudar escala nem pan; shift soma", () => {
+  it("Cmd seleciona ao vivo sem mudar escala nem pan; Shift soma", () => {
     const r = montar(); const escala = r.quadro.dataset.escala, pan = r.quadro.style.backgroundPosition;
-    pointer(r.quadro, "pointerdown", 40, 40); pointer(window, "pointermove", 360, 150);
+    pointer(r.quadro, "pointerdown", 40, 40, { metaKey: true }); pointer(window, "pointermove", 360, 150);
     expect(r.marcadas()).toEqual(["a", "b"]); expect(r.container.querySelector("[data-caixa-de-selecao]")).not.toBeNull();
     pointer(window, "pointerup", 360, 150);
     expect(r.quadro.dataset.escala).toBe(escala); expect(r.quadro.style.backgroundPosition).toBe(pan); expect(r.onMover).not.toHaveBeenCalled();
@@ -62,9 +62,9 @@ describe("INF-34 caixa e pan", () => {
     fireEvent.keyDown(window, { key: "Delete" }); expect(r.onApagar).toHaveBeenCalledWith(["a", "b", "c"]);
   });
   it("clique parado limpa e Esc cancela caixa sem ressuscitar seleção", () => {
-    const r = montar(); r.caixa(40, 40, 360, 150); r.caixa(500, 300, 502, 300);
+    const r = montar(); r.caixa(40, 40, 360, 150); r.caixa(500, 300, 502, 300, {});
     expect(r.marcadas()).toEqual([]); expect(r.onFundo).toHaveBeenCalledTimes(1);
-    pointer(r.quadro, "pointerdown", 40, 40); pointer(window, "pointermove", 360, 150);
+    pointer(r.quadro, "pointerdown", 40, 40, { metaKey: true }); pointer(window, "pointermove", 360, 150);
     fireEvent.keyDown(window, { key: "Escape" }); pointer(window, "pointermove", 760, 550); pointer(window, "pointerup", 760, 550);
     expect(r.marcadas()).toEqual([]); expect(r.container.querySelector("[data-caixa-de-selecao]")).toBeNull();
   });
@@ -77,7 +77,7 @@ describe("INF-34 caixa e pan", () => {
     }
     pointer(r.quadro, "pointerdown", 20, 20, { button: 2 }); pointer(window, "pointerup", 20, 20, { button: 2 }); expect(fireEvent.contextMenu(r.quadro)).toBe(true);
     fireEvent.keyDown(window, { key: " ", code: "Space" }); expect(r.quadro.style.cursor).toBe("grab");
-    r.caixa(20, 20, 50, 50); expect(r.marcadas()).toEqual([]); fireEvent.keyUp(window, { key: " ", code: "Space" });
+    r.caixa(20, 20, 50, 50, {}); expect(r.marcadas()).toEqual([]); fireEvent.keyUp(window, { key: " ", code: "Space" });
     const antes = r.quadro.style.backgroundPosition; pointer(r.quadro, "pointerdown", 20, 20, {}, true); pointer(window, "pointermove", 60, 60, {}, true); pointer(window, "pointerup", 60, 60, {}, true);
     expect(r.quadro.style.backgroundPosition).not.toBe(antes); expect(r.marcadas()).toEqual([]);
   });
