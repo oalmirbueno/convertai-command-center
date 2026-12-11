@@ -1,3 +1,6 @@
+import PopoverLigarPagina from "./PopoverLigarPagina";
+import { campoDaEtapa } from "../campos-de-link";
+import type { ContextoDoLink } from "../ligar-pagina";
 import { useEffect, useRef, useState } from "react";
 import { larguraDaMidia, rotuloDaProporcao } from "../proporcao";
 import { ChevronRight, MousePointerClick, Plus } from "lucide-react";
@@ -129,7 +132,13 @@ function Sinais({ e, temFilho, semReserva }: { e: EtapaDoMapa; temFilho: boolean
   );
 }
 
-export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPreco }: { e: EtapaDoMapa; selecionada: boolean; temFilho: boolean; semPreco?: boolean }) {
+export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPreco, contexto, onLigar }: { contexto?: ContextoDoLink; onLigar?: (patch: Partial<EtapaDoMapa>) => void; e: EtapaDoMapa; selecionada: boolean; temFilho: boolean; semPreco?: boolean }) {
+  const [ancora, setAncora] = useState<HTMLElement | null>(null);
+  const abrirLink = (ev: React.MouseEvent<HTMLButtonElement>) => { ev.stopPropagation(); setAncora(ev.currentTarget); };
+  const popover = ancora ? <PopoverLigarPagina e={etapa} ancora={ancora} contexto={contexto} onLigar={onLigar || (() => {})} fechar={() => setAncora(null)} /> : null;
+  const temTroca = !!campoDaEtapa(etapa.tipo) && !!(linkProprioDaPagina(etapa) || etapa.imagem);
+  // INF-35 R2: "Trocar" mora DENTRO do cartão (canto de baixo da miniatura; no círculo, ao centro) e nunca sai da borda.
+  const trocarEm = (posicao: string) => temTroca ? <button type="button" data-trocar-pagina={etapa.id} onClick={abrirLink} onKeyDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} className={`absolute z-[3] rounded-full border border-[#E4E7EA] bg-white px-2 py-0.5 text-[12px] font-semibold text-[#111] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100 ${posicao}`}>Trocar</button> : null;
   const e = semPreco ? { ...etapa, preco: null } : etapa;
   const v = visualDa(e);
   const def = { ...ETAPAS[e.tipo], cor: v.cor, fundo: v.fundo };
@@ -149,7 +158,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     if (mini.acao === "Sem página ligada") return <div className="flex h-full w-full flex-col items-center justify-center gap-1.5" style={{ background: def.fundo }} data-miniatura="sem-pagina">
       <Icone className="h-7 w-7" style={{ color: def.cor, opacity: 0.8 }} aria-hidden="true" />
       <span className="text-[13px] font-medium text-[#3D4247]">Sem página ligada</span>
-      <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#B8BFC6] bg-white/80 px-2.5 py-0.5 text-[12.5px] font-medium text-[#3D4247]"><Plus className="h-3.5 w-3.5" aria-hidden="true" /> Ligar página</span>
+      <button type="button" data-ligar-pagina={etapa.id} onClick={abrirLink} onKeyDown={ev => ev.stopPropagation()} onDoubleClick={ev => ev.stopPropagation()} className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#B8BFC6] bg-white/80 px-2.5 py-0.5 text-[12.5px] font-medium text-[#3D4247]"><Plus className="h-3.5 w-3.5" aria-hidden="true" /> Ligar página</button>
     </div>;
     return <Vazia acao={mini.acao} cor={def.cor} fundo={def.fundo} Icone={Icone} />;
   };
@@ -158,7 +167,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     const ehTexto = e.variante === "texto";
     if (ehTexto) {
       return (
-        <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="texto">
+        <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="texto">{trocarEm("bottom-2 right-2")}{popover}
           <div className="h-full w-full overflow-y-auto rounded-[14px] border border-dashed border-transparent px-3.5 py-3 hover:border-[#C9CED4]" style={{ boxShadow: selecionada ? `0 0 0 2px ${VERDE}` : undefined }} data-rola-dentro="">
             <p className="whitespace-pre-wrap text-[18px] font-semibold leading-snug text-[#111]">{e.texto || e.titulo}</p>
           </div>
@@ -172,7 +181,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     const fundo = e.cor ? v.fundo : sec.fundo;
     const sub = escura ? "text-[#C9CED4]" : "text-[#4A5057]";
     return (
-      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="nota" data-secao={sec.chave}>
+      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="nota" data-variante="nota" data-secao={sec.chave}>{trocarEm("bottom-2 right-2")}{popover}
         <div className="flex h-full w-full flex-col overflow-hidden rounded-[14px] border" style={{ background: fundo, borderColor: e.cor ? v.cor : sec.borda, boxShadow: anel }}>
           <span className="h-1 w-full shrink-0" style={{ background: e.cor ? v.cor : sec.cor === "#111111" && escura ? VERDE : sec.cor }} aria-hidden="true" />
           <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-2.5 [scrollbar-width:thin]" data-rola-dentro="" data-conteudo-da-nota="">
@@ -202,7 +211,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   if (def.forma === "canal") {
     const temImagem = mini.tipo === "criativo";
     return (
-      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="canal">
+      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="canal">{trocarEm("left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2")}{popover}
         <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-[3px] border-white" style={{ background: def.fundo, boxShadow: anel }}>
           {mini.tipo === "pagina" ? <span className="block h-full w-full overflow-hidden rounded-full"><PaginaNoCartao url={mini.url} sugerida={mini.sugerida} /></span> : temImagem ? <ImagemNitida src={(mini as { imagem: string }).imagem} lado={t.w} fundo={def.fundo} fallback={<Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />} redonda dados={{ "data-miniatura": "criativo" }} /> : <Icone className="h-11 w-11" style={{ color: def.cor }} aria-hidden="true" />}
         </div>
@@ -224,14 +233,15 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
     const padrao = tamanhoDa({ ...e, altura: undefined, alturaDeExibicao: undefined }).h;
     const alturaFixa = typeof e.altura === "number";
     return (
-      <div className="relative" style={{ width: t.w, ...(alturaFixa ? { height: t.h } : { minHeight: padrao }) }} data-forma="pagina">
+      <div className="relative" style={{ width: t.w, ...(alturaFixa ? { height: t.h } : { minHeight: padrao }) }} data-forma="pagina">{popover}
         <Preco e={e} />
         <div className="overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel, ...(alturaFixa ? { height: t.h } : { minHeight: padrao }) }}>
           <div className={alturaFixa ? "flex h-full flex-col" : undefined} data-medida-do-cartao={e.id}>
             <div className="relative w-full overflow-hidden" style={{ height: Math.round((t.w - 2) * 10 / 16), ...(alturaFixa ? { flexShrink: 1, minHeight: 0 } : {}) }} data-area-da-pagina="" data-proporcao="16:10">
               {areaDaMiniatura()}
+              {trocarEm("bottom-2 right-2")}
               {linkEhDoPerfil(e) ? <span className={`pointer-events-none absolute top-2 left-2 z-[2] rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#3D4247] shadow-sm${t.w < 200 ? " transition-opacity group-hover:opacity-0" : ""}`} data-selo-link-do-perfil="" title="Este endereço é o link do perfil (link da bio), não uma página própria desta etapa">Link do perfil</span> : null}
-              {mini.tipo === "criativo" && !linkProprioDaPagina(e) ? <span className="pointer-events-none absolute bottom-2 left-2 z-[2] rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#111] shadow-sm" data-selo-sem-pagina="">Sem página ligada</span> : null}
+              {mini.tipo === "criativo" && !linkProprioDaPagina(e) && !e.escolhas?.imagem_subida ? <span className="pointer-events-none absolute bottom-2 left-2 z-[2] rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-medium text-[#111] shadow-sm" data-selo-sem-pagina="">Sem página ligada</span> : null}
             </div>
             <div className={`flex flex-col justify-center px-4 py-1.5${alturaFixa ? " shrink-0" : ""}`}>
               <p className="text-[18px] font-semibold leading-tight text-[#111]" data-titulo-do-cartao="">{linhaLegivel(e.titulo)}</p>
@@ -247,7 +257,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   // Bloco com miniatura (WhatsApp): faixa de conversa em cima, nome embaixo.
   if (mini.tipo === "whatsapp") {
     return (
-      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="bloco">
+      <div className="relative" style={{ width: t.w, height: t.h }} data-forma="bloco">{trocarEm("bottom-2 right-2")}{popover}
         <div className="flex h-full flex-col overflow-hidden rounded-[20px] border border-[#E7EAEE] bg-white" style={{ boxShadow: anel }}>
           <div className="min-h-0 flex-1 overflow-hidden">{areaDaMiniatura()}</div>
           <div className="flex items-center gap-2 px-3 py-1.5">
@@ -261,7 +271,7 @@ export default function CartaoDaEtapa({ e: etapa, selecionada, temFilho, semPrec
   }
 
   return (
-    <div className="relative" style={{ width: t.w, minHeight: t.h }} data-forma="bloco">
+    <div className="relative" style={{ width: t.w, minHeight: t.h }} data-forma="bloco">{trocarEm("bottom-2 right-2")}{popover}
       <Preco e={e} />
       <div className={`flex items-center gap-3.5 rounded-[20px] border border-[#E7EAEE] bg-white px-4 ${imagem ? "py-2" : "py-3"}`} style={{ boxShadow: anel, minHeight: t.h }}>
         {imagem ? (

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ExternalLink, Loader2, ShieldAlert } from "lucide-react";
+import { ExternalLink, Globe, Loader2, ShieldAlert } from "lucide-react";
 import { useCaptura } from "../ganchos-de-captura";
 import { caixaContida } from "../proporcao";
 import { motivoDoBloqueio, PRAZO_DO_QUADRO_MS, useQuadroPermitido, mesmaOrigem } from "../quadro";
@@ -42,6 +42,35 @@ export function AvisoDeBloqueio({ url, motivo, compacto, extra }: { url: string;
   );
 }
 
+/** INF-35 R2: foto da captura quase lisa (página fora do ar, tela em branco/preta) não vale como prévia: o cartão mostra domínio + ícone. */
+export function fotoQuaseLisa(img: HTMLImageElement): boolean {
+  try {
+    if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return false;
+    const c = document.createElement("canvas"); c.width = 48; c.height = 30;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return false;
+    g.drawImage(img, 0, 0, 48, 30);
+    const d = g.getImageData(0, 0, 48, 30).data;
+    let r = 0, gr = 0, b = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+    r /= n; gr /= n; b /= n;
+    let longe = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.max(Math.abs(d[i] - r), Math.abs(d[i + 1] - gr), Math.abs(d[i + 2] - b)) > 36) longe++;
+    return longe / n < 0.03;
+  } catch { return false; }
+}
+
+export function SemPrevia({ url }: { url: string }) {
+  const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#F7F8F9] px-3 text-center" data-sem-previa="">
+      <Globe className="h-7 w-7 text-[#6B7178]" aria-hidden="true" />
+      <p className="max-w-full truncate text-[14px] font-semibold text-[#111]">{host}</p>
+      <p className="text-[12px] text-[#4A5057]">Página ligada · sem prévia</p>
+    </div>
+  );
+}
+
 const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
 
 /**
@@ -56,11 +85,12 @@ export default function PaginaAoVivo({ url, largura, altura, tela = "computador"
   const [carregou, setCarregou] = useState(false);
   const [venceu, setVenceu] = useState(false);
   const [fotoFalhou, setFotoFalhou] = useState(false);
+  const [fotoLisa, setFotoLisa] = useState(false);
   const [pedirFoto, setPedirFoto] = useState(false);
   // A foto (/api/lab/captura) só é pedida quando o quadro não vai abrir: em aceleriq.online o iframe abre e nada é baixado à toa.
   const captura = useCaptura(previaDoCartao && pedirFoto ? url : null, ativo && previaDoCartao && pedirFoto, "computador");
   useEffect(() => { setPedirFoto(false); }, [url]);
-  useEffect(() => { setCarregou(false); setVenceu(false); setFotoFalhou(false); }, [url, tela]);
+  useEffect(() => { setCarregou(false); setVenceu(false); setFotoFalhou(false); setFotoLisa(false); }, [url, tela]);
   // Sem resposta da borda: prazo + evento load.
   useEffect(() => {
     if (!ativo || carregou || (!previaDoCartao && resposta.estado !== "sem_saber")) return;
@@ -73,7 +103,7 @@ export default function PaginaAoVivo({ url, largura, altura, tela = "computador"
   const alternativa = previaDoCartao && !vivo;
   useEffect(() => { if (alternativa && bloqueado) setPedirFoto(true); }, [alternativa, bloqueado]);
   const falhou = pedirFoto && (captura.estado === "falhou" || fotoFalhou);
-  const estadoPrevia = vivo ? "vivo" : falhou ? "aviso" : captura.src && captura.estado === "ok" ? "foto" : "carregando";
+  const estadoPrevia = vivo ? "vivo" : falhou ? "aviso" : fotoLisa ? "sem-previa" : captura.src && captura.estado === "ok" ? "foto" : "carregando";
   return (
     <div data-previa-da-pagina={previaDoCartao ? estadoPrevia : undefined} data-proporcao={previaDoCartao ? "16:10" : undefined} className="relative h-full w-full overflow-hidden bg-white" style={{ width: largura, height: altura, background: previaDoCartao ? "#EEF0F2" : undefined }} data-pagina-ao-vivo={resposta.estado} data-carregou={carregou ? "" : undefined}>
       {mostra ? (
@@ -98,7 +128,8 @@ export default function PaginaAoVivo({ url, largura, altura, tela = "computador"
       ) : null}
       {!previaDoCartao && bloqueado ? <AvisoDeBloqueio url={url} motivo={venceu ? "prazo" : resposta.motivo} compacto={compacto} extra={extraNoAviso} /> : null}
       {alternativa ? falhou ? <AvisoDeBloqueio url={url} motivo={venceu ? "prazo" : resposta.motivo} compacto extra={extraNoAviso} />
-        : captura.src && captura.estado === "ok" ? <img src={captura.src} alt="Prévia da página" draggable={false} className="absolute inset-0 h-full w-full object-contain" style={{ objectFit: "contain", objectPosition: "top center", background: "#EEF0F2" }} onError={() => setFotoFalhou(true)} />
+        : captura.src && captura.estado === "ok" && fotoLisa ? <SemPrevia url={url} />
+        : captura.src && captura.estado === "ok" ? <img src={captura.src} alt="Prévia da página" draggable={false} className="absolute inset-0 h-full w-full object-contain" style={{ objectFit: "contain", objectPosition: "top center", background: "#EEF0F2" }} onLoad={(ev) => { if (fotoQuaseLisa(ev.currentTarget)) setFotoLisa(true); }} onError={() => setFotoFalhou(true)} />
         : <div className="absolute inset-0 flex items-center justify-center bg-[#F7F8F9]"><Loader2 className="h-4 w-4 animate-spin text-[#4A5057]" aria-label="Carregando prévia" /></div>
         : null}
     </div>

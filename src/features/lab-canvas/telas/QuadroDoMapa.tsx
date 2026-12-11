@@ -1,3 +1,4 @@
+import type { ContextoDoLink } from "../ligar-pagina";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, LayoutGrid, Map as MapIcon, Maximize, Minus, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ const DICA_DO_QUADRO = "Arraste o fundo para mover o canvas · Shift+arrastar se
 const TEXTO_DA_SETA = { neutro: "#4A5057", verde: "#007A00", vermelho: "#B03A36", tracejado: "#4A5057" } as const;
 
 interface Props {
+  contextoDoLink?: ContextoDoLink;
   nivel: NivelDoMapa;
   selecionada: string | null;
   onClicar: (id: string) => void;
@@ -308,6 +310,8 @@ export default function QuadroDoMapa(p: Props) {
     }
     const ids = idsDoGrupo || (m.includes(id) ? m : [id]);
     if (!idsDoGrupo && !m.includes(id)) setMarcadas([]);
+    // INF-35: no chip "Ligar página"/"Trocar" o cartão ainda arrasta; sem mover, o clique é do botão (abre o popover), não da etapa.
+    const noGatilhoDoLink = !!(ev.target as Element | null)?.closest?.("[data-ligar-pagina],[data-trocar-pagina]");
     const x0 = ev.clientX, y0 = ev.clientY;
     let moveu = false;
     const mover = (e: PointerEvent) => {
@@ -325,7 +329,7 @@ export default function QuadroDoMapa(p: Props) {
         const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
         const moveis = deslocamentoDoGrupo(refs.current.nivel.etapas, ids, id, dx, dy);
         onMover(congelar(moveis));
-      } else if (!moveu && !idsDoGrupo) {
+      } else if (!moveu && !idsDoGrupo && !noGatilhoDoLink) {
         const et = refs.current.nivel.etapas.find((q) => q.id === id);
         if (et && et.tipo === "nota") { setMarcadas([id]); }
         else {
@@ -671,7 +675,7 @@ export default function QuadroDoMapa(p: Props) {
               data-x={Math.round(pos.cx)}
               data-y={Math.round(pos.cy)}
             >
-              <CartaoDaEtapa e={e} selecionada={destaque} temFilho={temFilho} semPreco={precoJaNaSeta(e0, { ...nivel, setas: setasExibidas })} />
+              <CartaoDaEtapa contexto={p.contextoDoLink} onLigar={(patch) => p.onMudarEtapas?.([e.id], patch)} e={e} selecionada={destaque} temFilho={temFilho} semPreco={precoJaNaSeta(e0, { ...nivel, setas: setasExibidas })} />
               {renomeando === e.id ? (
                 <CampoDeNome
                   valor={nota ? e.texto || e.titulo : e.titulo}

@@ -82,9 +82,9 @@ describe("leva D: cobertura e lógicas dos links do Lab", () => {
   it("mesmo endereço em várias fontes: fica o produto (mais forte) e o Site da Aceleriq continua como opção", () => {
     const vazio = normalizarLinks(null);
     const r = opcoesDoCampo({ tipo: "pagina", rotulo: "Página" }, vazio, [], [
-      { link: "https://aceleriq.com", rotulo: "Site do perfil", origem: "perfil" },
-      { link: "https://aceleriq.com", rotulo: "Pulso", origem: "produto_aceleriq", par: { landing: "https://aceleriq.com", checkout: "https://pay.kiwify.com.br/x" } },
-      { link: "https://aceleriq.com", rotulo: "Site da Aceleriq", origem: "aceleriq" },
+      { link: "https://aceleriq.com/pulso", rotulo: "Site do perfil", origem: "perfil" },
+      { link: "https://aceleriq.com/pulso", rotulo: "Pulso", origem: "produto_aceleriq", par: { landing: "https://aceleriq.com/pulso", checkout: "https://pay.kiwify.com.br/x" } },
+      { link: "https://aceleriq.com/pulso", rotulo: "Site da Aceleriq", origem: "aceleriq" },
     ]);
     expect(r.detectadas.map((o) => o.origem).sort()).toEqual(["aceleriq", "produto_aceleriq"]);
   });
