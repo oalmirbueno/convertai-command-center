@@ -19,7 +19,7 @@ import {
   LayoutGrid, GraduationCap, BookOpen, Boxes, LayoutDashboard, FolderOpen, Columns3, Users, UsersRound, CheckSquare,
   BarChart3, GitBranch, DollarSign, FileArchive, Settings,
   Eye, ShoppingBag, FileText, UserCircle, ClipboardList, KeyRound, FileSignature, HardDrive, CalendarDays,
-  HeartPulse, Megaphone, Newspaper, MessagesSquare, Sunrise, Briefcase, Target, KanbanSquare, CalendarClock, Timer, FlaskConical, Palette, CircleDollarSign, CalendarRange, Library, MessageCircle, Workflow,
+  HeartPulse, Megaphone, Newspaper, MessagesSquare, Sunrise, Briefcase, Target, KanbanSquare, CalendarClock, Timer, FlaskConical, Palette, CircleDollarSign, CalendarRange, Library, MessageCircle, Workflow, Filter,
   Activity, Building2, Mail, Inbox, Tags, Wallet, Globe, MonitorSmartphone, MailOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -246,6 +246,14 @@ const adminMoreGroups: Array<{ label: string; items: NavItem[] }> = [
       { title: "Metas", url: "/comercial/metas", icon: Target, soGestao: true },
       { title: "Campanhas", url: "/comercial/campanhas", icon: Megaphone, soGestao: true },
       { title: "Marketing", url: "/comercial/marketing", icon: Sparkles, soGestao: true },
+    ],
+  },
+  {
+    // Funis de venda: ofertas, ICPs e esteira da casa. Fora do CRM de vendas
+    // para não misturar com o funil de leads. Só o admin.
+    label: "Funis de venda",
+    items: [
+      { title: "Funis", url: "/funis", icon: Filter, soAdmin: true, fimExato: true },
     ],
   },
   {
