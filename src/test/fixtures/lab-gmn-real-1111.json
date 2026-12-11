@@ -1,0 +1,439 @@
+{
+ "id": "raiz",
+ "setas": [
+  {
+   "de": "oferta_1",
+   "id": "oferta_1__oferta_2",
+   "tom": "neutro",
+   "para": "oferta_2"
+  },
+  {
+   "de": "oferta_2",
+   "id": "oferta_2__upsell_1",
+   "tom": "verde",
+   "para": "upsell_1",
+   "rotulo": "aceitou"
+  },
+  {
+   "de": "oferta_2",
+   "id": "oferta_2__upsell_2",
+   "tom": "verde",
+   "para": "upsell_2",
+   "rotulo": "aceitou"
+  },
+  {
+   "de": "oferta_2",
+   "id": "oferta_2__upsell_3",
+   "tom": "verde",
+   "para": "upsell_3",
+   "rotulo": "aceitou"
+  },
+  {
+   "de": "oferta_2",
+   "id": "oferta_2__downsell_1",
+   "tom": "vermelho",
+   "para": "downsell_1",
+   "rotulo": "recusou"
+  },
+  {
+   "de": "landing_1",
+   "id": "landing_1__oferta_1",
+   "tom": "neutro",
+   "para": "oferta_1"
+  },
+  {
+   "de": "anuncio_1",
+   "id": "anuncio_1__landing_1",
+   "tom": "neutro",
+   "para": "landing_1"
+  },
+  {
+   "de": "anuncio_2",
+   "id": "anuncio_2__landing_1",
+   "tom": "neutro",
+   "para": "landing_1"
+  },
+  {
+   "de": "anuncio_3",
+   "id": "anuncio_3__landing_1",
+   "tom": "neutro",
+   "para": "landing_1"
+  }
+ ],
+ "etapas": [
+  {
+   "id": "oferta_1",
+   "cor": null,
+   "tipo": "pagina_vendas",
+   "icone": null,
+   "linha": 0,
+   "preco": "grátis",
+   "coluna": 2,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Entrada: Raio-X da Fila em lote (checklist grátis)",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "oferta_2",
+   "cor": null,
+   "copy": {
+    "em": "2026-12-08T20:30:00.000Z",
+    "cta": "Quero o Raio-X da Fila",
+    "origem": "manual",
+    "bullets": [
+     "Informação igual em todo lugar",
+     "Fotos e posts no ritmo",
+     "Resposta às avaliações"
+    ],
+    "headline": "Quando procuram por você no Google, o perfil responde.",
+    "whatsapp": "Oi, [nome]. Achei uma divergência de [horário/telefone] da [empresa] entre o Google e [fonte]. Mando a análise de 1 página?"
+   },
+   "tipo": "pagina_vendas",
+   "icone": null,
+   "linha": 0,
+   "preco": "R$ 497 (implantação) + R$ 397/mês",
+   "coluna": 3,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Principal: Perfil Google cuidado",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "upsell_1",
+   "cor": null,
+   "tipo": "upsell",
+   "icone": null,
+   "linha": 0,
+   "preco": "R$ 997 avulso à vista",
+   "coluna": 4,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Site (SiteBolt)",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "upsell_2",
+   "cor": null,
+   "tipo": "upsell",
+   "icone": null,
+   "linha": 1,
+   "preco": "R$ 1.497/mês",
+   "coluna": 4,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Pulso",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "upsell_3",
+   "cor": null,
+   "tipo": "upsell",
+   "icone": null,
+   "linha": 2,
+   "preco": "R$ 197/mês (Solo)",
+   "coluna": 4,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Cliente de Volta",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "downsell_1",
+   "cor": null,
+   "tipo": "downsell",
+   "icone": null,
+   "linha": 0,
+   "preco": "grátis",
+   "coluna": 5,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Checklist do Raio-X (o próprio arquivo, grátis)",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "landing_1",
+   "cor": null,
+   "tipo": "landing",
+   "icone": null,
+   "linha": 0,
+   "preco": null,
+   "coluna": 1,
+   "estado": null,
+   "imagem": null,
+   "titulo": "Landing: falta",
+   "exemplo": false,
+   "escolhas": {
+    "link_do_arquivo": "sem dado"
+   },
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "anuncio_1",
+   "cor": null,
+   "tipo": "criativo",
+   "icone": null,
+   "linha": 0,
+   "preco": null,
+   "coluna": 0,
+   "estado": null,
+   "imagem": "https://jjjtkowvxemvituvywvf.supabase.co/storage/v1/object/public/avatars/lab-capas/gmn/71f04041/anuncio_1.jpg",
+   "titulo": "Reel t02 \"Sua empresa aparece no ChatGPT?\"",
+   "exemplo": false,
+   "legenda": "educativo, não vende GMN; nada publicado nem agendado",
+   "escolhas": {
+    "status": "educativo, não vende GMN; nada publicado nem agendado",
+    "arquivo": "/workspace/lume/reels-2027/formato-ia/lote-ritmo-01/t02-aparece-no-chatgpt/"
+   },
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "anuncio_2",
+   "cor": null,
+   "tipo": "criativo",
+   "icone": null,
+   "linha": 1,
+   "preco": null,
+   "coluna": 0,
+   "estado": null,
+   "imagem": "https://jjjtkowvxemvituvywvf.supabase.co/storage/v1/object/public/avatars/lab-capas/gmn/71f04041/anuncio_2.jpg",
+   "titulo": "Piloto t02 em tela real",
+   "exemplo": false,
+   "legenda": "piloto",
+   "escolhas": {
+    "status": "piloto",
+    "arquivo": "/workspace/lume/reels-2027/formato-ia/piloto-tela-real-t02/piloto-t02.mp4"
+   },
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "anuncio_3",
+   "cor": null,
+   "tipo": "criativo",
+   "icone": null,
+   "linha": 2,
+   "preco": null,
+   "coluna": 0,
+   "estado": null,
+   "imagem": "https://jjjtkowvxemvituvywvf.supabase.co/storage/v1/object/public/avatars/lab-capas/gmn/71f04041/anuncio_3.jpg",
+   "titulo": "Pauta \"O Google já sabe que é Natal\"",
+   "exemplo": false,
+   "legenda": "pauta de 26/11",
+   "escolhas": {
+    "status": "pauta de 26/11",
+    "arquivo": "/workspace/lume/v13/grade-nova.md"
+   },
+   "metricas": [
+    {
+     "fonte": "sem fonte",
+     "valor": null,
+     "rotulo": "Pessoas"
+    }
+   ]
+  },
+  {
+   "id": "nota_1",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 0,
+   "preco": null,
+   "texto": "STATUS DE VENDA: quase_pronto\nAprovado em 11/11 (R$ 497 + R$ 397/mês), saiu da landing em 01/12 e virou item de plano; preço reconfirmado pelo Almir em 08/12.",
+   "coluna": 6,
+   "estado": null,
+   "imagem": null,
+   "titulo": "STATUS DE VENDA",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_2",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 1,
+   "preco": null,
+   "texto": "DOR: Quando alguém procura \"perto de mim\", cai em perfil incompleto, com horário e telefone divergentes (hipóteses dos ICPs).\n\nPROMESSA: Quando procuram por você no Google, o perfil responde.\n\nÂNGULO DE COPY: Horário e telefone certos em todo lugar; o achado real do Raio-X abre a conversa.",
+   "coluna": 6,
+   "estado": null,
+   "imagem": null,
+   "titulo": "DOR",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_3",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 2,
+   "preco": null,
+   "texto": "ICPs:\n- Óticas e lojas de bairro: Horário divergente entre diretórios; WhatsApp errado. | Ângulo: Horário e telefone certos em todo lugar.\n- Dedetizadoras e controle de pragas: Cliente busca 'dedetização perto de mim' e cai em perfil incompleto. | Ângulo: Quando procuram por você no Google, o perfil responde.\n- Climatização e manutenção: Chamado de urgência vem do Google. | Ângulo: Chamado de urgência: o perfil certo no momento da busca.",
+   "coluna": 6,
+   "estado": null,
+   "imagem": null,
+   "titulo": "ICPs",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_4",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 0,
+   "preco": null,
+   "texto": "CANAL DE VENDA: raio_x_em_lote\n- Raio-X da Fila em lote (lista do Google, Curitiba; 20 por semana)\n- Add-on do Pulso e do Ritmo\n- WhatsApp",
+   "coluna": 7,
+   "estado": null,
+   "imagem": null,
+   "titulo": "CANAL DE VENDA",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_5",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 1,
+   "preco": null,
+   "texto": "KPIs:\n- Raio-X enviados por semana: meta 20 por semana; base real sem dado (passo 9 do plano comercial)\n- Resposta ao Raio-X por nicho: meta sem dado (um nicho por semana); base real sem dado ()\n- Raio-X → proposta: meta sem dado; base real sem dado ()",
+   "coluna": 7,
+   "estado": null,
+   "imagem": null,
+   "titulo": "KPIs",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_6",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 2,
+   "preco": null,
+   "texto": "PRÓXIMO PASSO: Almir decide se é avulso ou item de plano (preço R$ 497 + R$ 397/mês confirmado em 08/12); rodar o primeiro lote de 20 Raio-X em óticas.\nQuem toca: Mira\nApoio: Verbo (abertura do Direct), Vitrine (card)",
+   "coluna": 7,
+   "estado": null,
+   "imagem": null,
+   "titulo": "PRÓXIMO PASSO",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_7",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 0,
+   "preco": null,
+   "texto": "TRAVAS:\n- Vender avulso ou só como item dos planos (Decisão do Almir pendente).\n- \"Perfil no ChatGPT\" não vale para negócio local no Brasil (OpenAI só liberou e-commerce e serviço online, 19/11): não vender.\n- Nenhuma peça nem LP.",
+   "coluna": 8,
+   "estado": null,
+   "imagem": null,
+   "titulo": "TRAVAS",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  },
+  {
+   "id": "nota_8",
+   "cor": null,
+   "tipo": "nota",
+   "icone": null,
+   "linha": 1,
+   "preco": null,
+   "texto": "DEPENDE DO ALMIR (Decisão do Almir pendente):\n- Vender avulso ou só como item dos planos?",
+   "coluna": 8,
+   "estado": null,
+   "imagem": null,
+   "titulo": "DEPENDE DO ALMIR (Decisão do Almir pendente)",
+   "exemplo": false,
+   "escolhas": {},
+   "metricas": [],
+   "variante": "nota"
+  }
+ ],
+ "filhos": {},
+ "titulo": "Funil receptivo (WhatsApp)"
+}
