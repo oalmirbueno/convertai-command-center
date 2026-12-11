@@ -222,7 +222,7 @@ export function posicaoDoRotulo(
   let melhor: { x: number; y: number; t: number } | null = null, custo = Infinity;
   for (const t of ts) {
     const base = candidato(t);
-    for (let dy = 0; dy <= 200; dy += 4) {
+    for (let dy = 0; dy <= 480; dy += 4) {
       for (const sinal of dy === 0 ? [1] : [-1, 1]) {
         const p = { x: base.x, y: base.y + sinal * dy, t };
         const c = dy + 0.35 * Math.hypot(p.x - ponta.x, p.y - ponta.y);

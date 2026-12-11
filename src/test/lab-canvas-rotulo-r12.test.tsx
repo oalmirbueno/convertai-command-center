@@ -20,6 +20,13 @@ describe("r12: rótulo da seta nunca fica sobre um cartão", () => {
     expect(cruza({ x: p.x - 34, y: p.y - 14, w: 68, h: 28 }, caixas[0])).toBe(false);
     expect(p.x).toBeGreaterThan(500);
   });
+  it("cartão alto: continua achando lugar fora dele, perto da ponta", () => {
+    const curva = curvaDaSeta({ x: 0, y: 0, lado: "h" }, { x: 1000, y: 0, lado: "h" });
+    const caixas = [{ x: 20, y: -200, w: 960, h: 400 }];
+    const p = posicaoDoRotulo(curva, caixas, 60, []);
+    expect(cruza({ x: p.x - 34, y: p.y - 14, w: 68, h: 28 }, caixas[0])).toBe(false);
+    expect(Math.hypot(p.x - 1000, p.y)).toBeLessThan(400);
+  });
   it("sem nenhum lugar livre devolve o meio (comportamento antigo)", () => {
     const curva = curvaDaSeta({ x: 0, y: 0, lado: "h" }, { x: 1000, y: 0, lado: "h" });
     expect(posicaoDoRotulo(curva, [], 60, [{ x: -5000, y: -5000, w: 20000, h: 20000 }]).t).toBe(0.5);
