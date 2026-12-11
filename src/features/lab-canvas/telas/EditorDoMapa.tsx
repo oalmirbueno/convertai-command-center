@@ -380,6 +380,7 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         <ContextoAoVivo.Provider value={mapa.dono.tipo === "livre" ? null : aoVivo}>
         <ProvedorDeMiniaturas value={miniaturas}>
         <QuadroDoMapa
+          contextoDoLink={{ clienteId: clienteDaIA, alvo, ehAceleriq: mapa.dono.tipo === "aceleriq", projetoId }}
           nivel={nivelVisto || nivel}
           funil={mapa.tipo !== "projeto" && mapa.dono.tipo !== "livre" && caminho.length === 0 ? { dados: funilAoVivo, produtoNome: nomeDoProduto, slug: slugDoFunil } : undefined}
           selecionada={selecionada}

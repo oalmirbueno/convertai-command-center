@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, AtSign, Check, ChevronDown, Copy, Globe, Link2, Loader2, MessageCircle, Search, ShoppingCart, Users } from "lucide-react";
 import { toast } from "sonner";
-import { useLinksDoCliente, useSalvarLinks } from "@/lib/linksDoCliente";
+import { useSalvarLinks } from "@/lib/linksDoCliente";
 import { urlValida } from "../../../../supabase/functions/mcp-server/modulos/links-do-cliente";
 import { campoDaEtapa } from "../campos-de-link";
 import { escolhaDaEtapa, escolhasComAtivo, linkDaEscolha, type ProdutoParaPreencher } from "../ativos";
-import { useFontesDeLinks } from "../fontes-de-links";
-import { categoriaDoLink, chaveDoLink, opcoesDoCampo, promoverParaBase, ROTULO_DA_ORIGEM, type CategoriaDoLink, type OpcaoDeLink, type OrigemDoLink } from "../opcoes-de-link";
+import { useOpcoesDeLink, patchDoLink } from "../ligar-pagina";
+import { categoriaDoLink, chaveDoLink, promoverParaBase, ROTULO_DA_ORIGEM, type CategoriaDoLink, type OpcaoDeLink, type OrigemDoLink } from "../opcoes-de-link";
 import { useCaptura } from "../ganchos-de-captura";
 import type { AlvoDasFontes } from "../fontes";
 import type { EtapaDoMapa } from "../tipos";
@@ -51,14 +51,13 @@ function Origem({ origem }: { origem: OrigemDoLink }) {
 
 export default function SeletorDeLink({ etapa: e, clienteId, alvo, ehAceleriq, onMudar, onProduto }: Props) {
   const campo = campoDaEtapa(e.tipo);
-  const { links, redes, carregando } = useLinksDoCliente(clienteId);
   const salvar = useSalvarLinks(clienteId);
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
   const [colado, setColado] = useState("");
   const [salvando, setSalvando] = useState<string | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
-  const { detectados, carregando: lendo } = useFontesDeLinks(clienteId, alvo, ehAceleriq, !!campo);
+  const { links, redes, carregando, lendo, grupos } = useOpcoesDeLink(e, { clienteId, alvo, ehAceleriq }, busca);
 
   useEffect(() => {
     if (!aberto) return;
@@ -69,7 +68,6 @@ export default function SeletorDeLink({ etapa: e, clienteId, alvo, ehAceleriq, o
     return () => { document.removeEventListener("mousedown", fora); document.removeEventListener("keydown", esc, true); };
   }, [aberto]);
 
-  const grupos = useMemo(() => (campo ? opcoesDoCampo(campo, links, redes, detectados, busca) : { daBase: [], detectadas: [], total: 0 }), [campo, links, redes, detectados, busca]);
   if (!campo) return null;
 
   const escolha = escolhaDaEtapa(e);
@@ -82,13 +80,7 @@ export default function SeletorDeLink({ etapa: e, clienteId, alvo, ehAceleriq, o
   const atualNaBase = !!atual && (atual.origem === "base" || atual.origem === "conexao");
 
   const usar = (op: Pick<OpcaoDeLink, "link" | "origem" | "escolha" | "par">) => {
-    if (op.escolha) {
-      const esc = escolhasComAtivo(e, op.escolha);
-      delete esc.link_origem;
-      onMudar({ url: op.link, escolhas: esc });
-    } else {
-      onMudar({ url: op.link, escolhas: { ...escolhasComAtivo(e, null), link_origem: op.origem } });
-    }
+    onMudar(patchDoLink(e, op));
     if (onProduto && (campo.tipo === "pagina" || campo.tipo === "checkout")) {
       if (op.escolha && op.escolha.tipo === "produto") { const p = links.produtos.find((x) => x.id === op.escolha!.id); if (p) onProduto({ id: p.id, landing: p.landing, checkout: p.checkout }); }
       else if (op.par) onProduto({ landing: op.par.landing, checkout: op.par.checkout });
@@ -144,7 +136,7 @@ export default function SeletorDeLink({ etapa: e, clienteId, alvo, ehAceleriq, o
     <div ref={caixa} className="relative rounded-xl bg-[#F6F7F8] p-3" data-seletor-de-link={campo.tipo}>
       <div className="mb-2 flex items-center justify-between">
         <span className="flex items-center text-[13px] font-semibold text-[#2B2F33]"><Link2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />{campo.rotulo}</span>
-        <a href={cadastro} className="text-[12px] font-semibold text-[#007A00] hover:underline" data-cadastrar-na-base="">{links.produtos.length || links.grupos.length || links.redes.length ? "Editar na base" : "Cadastrar na base"}</a>
+        <a href={cadastro} target="_blank" rel="noopener noreferrer" className="text-[12px] font-semibold text-[#007A00] hover:underline" data-cadastrar-na-base="">{links.produtos.length || links.grupos.length || links.redes.length ? "Editar na base" : "Cadastrar na base"}</a>
       </div>
 
       <button type="button" onClick={() => setAberto((v) => !v)} className="flex h-14 w-full items-center rounded-xl border border-[#E4E7EA] bg-white px-2.5 text-left hover:border-[#9AA1A9] focus:outline-none focus:ring-2 focus:ring-[#00A500]/50" aria-expanded={aberto} aria-haspopup="listbox" data-abrir-seletor-de-link="">
