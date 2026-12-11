@@ -95,18 +95,22 @@ export const CATEGORIAS_DO_CAMPO: Record<TipoDeCampo, CategoriaDoLink[]> = {
  * "Pulso → aceleriq.com/" engana. Site do perfil, da casa, domínio, base e "Site da Aceleriq" podem ser a home.
  * Só filtra na lista; nada é apagado do banco.
  */
-const PLACEHOLDER = /(^|[.\/_-])(demo|exemplo|example|placeholder|lorem|seu-?link|seu-?site|xxx|localhost)([.\/_-]|$)/i;
+const PLACEHOLDER = /(^|[.\/_-])(exemplo|example|placeholder|lorem|seu-?link|seu-?site|xxx|localhost)([.\/_-]|$)/i;
+// "-demo" no fim do endereço só conta como lixo em checkout (pay.kiwify.com.br/pulso-demo); página real pode se chamar /agendar-demo.
+const DEMO_NO_CAMINHO = /(^|[/_-])demo(\/|$)/i;
 const HOST_DE_EXEMPLO = /(^|\.)(example\.(com|org|net)|localhost)$|\.(test|example|invalid|localhost)$|^127\.0\.0\.1$/i;
-const ROTULO_DEMO = /\[demo\]|\(demo\)|\bdemo\b/i;
-const ORIGENS_SEM_HOME: OrigemDoLink[] = ["produto_aceleriq", "lab", "anuncio"];
+const ROTULO_DEMO = /\[demo\]|\(demo\)/i;
+const ORIGENS_SEM_HOME: OrigemDoLink[] = ["produto_aceleriq", "lab"];
+const RASTREIO = /^(utm_[a-z_]+|fbclid|gclid|ref|src)$/i;
 
 export function linkReal(origem: OrigemDoLink, url: string, rotulo = ""): boolean {
   let u: URL;
   try { u = new URL(url); } catch { return false; }
   const h = u.hostname.toLowerCase();
   if (HOST_DE_EXEMPLO.test(h) || PLACEHOLDER.test(h) || PLACEHOLDER.test(u.pathname)) return false;
+  if (DEMO_NO_CAMINHO.test(u.pathname) && categoriaDoLink(url) === "checkout") return false;
   if (ROTULO_DEMO.test(rotulo)) return false;
-  if (ORIGENS_SEM_HOME.includes(origem) && (u.pathname === "/" || u.pathname === "") && !u.search) return false;
+  if (ORIGENS_SEM_HOME.includes(origem) && (u.pathname === "/" || u.pathname === "") && (u.hash === "" || u.hash === "#") && [...u.searchParams.keys()].every((k) => RASTREIO.test(k))) return false;
   return true;
 }
 
@@ -136,7 +140,7 @@ function opcoesDaBase(campo: CampoDeLink, links: LinksDoCliente, redes: RedeDoCl
   }
   // Página: a home e o site cadastrados como "rede site" também servem.
   if (campo.tipo === "pagina") {
-    for (const r of redes.filter((x) => x.rede === "site")) saida.push({ chave: `base:${r.id}`, link: r.link, rotulo: `Site · ${dominio(r.link)}`, origem: r.origem === "conexao" ? "conexao" : "base", categoria: "pagina", escolha: { tipo: "rede", id: r.id } });
+    for (const r of redes.filter((x) => x.rede === "site" && linkReal("base", r.link))) saida.push({ chave: `base:${r.id}`, link: r.link, rotulo: `Site · ${dominio(r.link)}`, origem: r.origem === "conexao" ? "conexao" : "base", categoria: "pagina", escolha: { tipo: "rede", id: r.id } });
   }
   return saida;
 }

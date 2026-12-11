@@ -25,6 +25,10 @@ describe("INF-35 R2: só link real na lista", () => {
     expect(linkReal("produto_aceleriq", "https://aceleriq.com/")).toBe(false);
     expect(linkReal("lab", "https://aceleriq.com")).toBe(false);
     expect(linkReal("anuncio", "https://example.com/x")).toBe(false);
+    expect(linkReal("produto_aceleriq", "https://aceleriq.com/?utm_source=demo")).toBe(false);
+    expect(linkReal("lab", "https://aceleriq.com/#/oferta")).toBe(true);
+    expect(linkReal("anuncio", "https://aceleriq.com/")).toBe(true);
+    expect(linkReal("produto_aceleriq", "https://aceleriq.com/agendar-demo", "Agendar demo")).toBe(true);
     expect(linkReal("base", "https://loja.test/x")).toBe(false);
     expect(linkReal("base", "https://aceleriq.com/agencia", "Produto (demo)")).toBe(false);
     expect(linkReal("aceleriq", "https://aceleriq.com/")).toBe(true);
