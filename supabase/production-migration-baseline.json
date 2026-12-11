@@ -3545,6 +3545,14 @@
       "remote_name": "funil_conexoes",
       "remote_statements_sha256": "8d911ec91b24941d717166688774b4e633032d7dcdc12d49689f5650bb1ea6f6",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261210135028",
+      "path": "supabase/migrations/20261210135028_operator_transfer_task.sql",
+      "local_sha256": "362a28e13ac11ffc6ca572f55af42ffed65e2a460bcdff4a4a89aac0fdad7fe1",
+      "remote_name": "operator_transfer_task",
+      "remote_statements_sha256": "de9851a8b612d57aebd10b027c9dd96507b336a82f4267c932ef9836a47b9632",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [

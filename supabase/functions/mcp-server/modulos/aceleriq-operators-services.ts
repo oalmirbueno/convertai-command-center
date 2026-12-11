@@ -590,6 +590,8 @@ export async function operatorBoard(opts: { operator?: string; status?: string; 
       limites: 'Voce RELATA execucao. Atribuir tarefa a humano, publicar, agendar, enviar mensagem, '
         + 'gastar, contratar e alterar financeiro NAO estao neste catalogo, por construcao.',
       escolher_tarefa: 'Pegue um kanban_task_id de `tarefas_disponiveis`. Nunca invente id.',
+      transferir: 'Vinculo vivo que deve ir para outro agente: aceleriq_operator_transfer com { operator (dono atual), '
+        + 'link_id, to_operator }. Volta para queued no destino; o card do Kanban nao muda.',
     },
     resumo: {
       em_andamento: vinculos.filter((l) => l.status === 'in_progress').length,
