@@ -89,6 +89,27 @@ export const CATEGORIAS_DO_CAMPO: Record<TipoDeCampo, CategoriaDoLink[]> = {
   rede: ["rede"],
 };
 
+/**
+ * INF-35 R2: só entra na lista link real. Fora: endereço de exemplo/placeholder (demo, exemplo, example, localhost...)
+ * e rótulo marcado como demo. Produto, outro mapa e anúncio que apontam só para a home (sem caminho) também saem:
+ * "Pulso → aceleriq.com/" engana. Site do perfil, da casa, domínio, base e "Site da Aceleriq" podem ser a home.
+ * Só filtra na lista; nada é apagado do banco.
+ */
+const PLACEHOLDER = /(^|[.\/_-])(demo|exemplo|example|placeholder|lorem|seu-?link|seu-?site|xxx|localhost)([.\/_-]|$)/i;
+const HOST_DE_EXEMPLO = /(^|\.)(example\.(com|org|net)|localhost)$|\.(test|example|invalid|localhost)$|^127\.0\.0\.1$/i;
+const ROTULO_DEMO = /\[demo\]|\(demo\)|\bdemo\b/i;
+const ORIGENS_SEM_HOME: OrigemDoLink[] = ["produto_aceleriq", "lab", "anuncio"];
+
+export function linkReal(origem: OrigemDoLink, url: string, rotulo = ""): boolean {
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  const h = u.hostname.toLowerCase();
+  if (HOST_DE_EXEMPLO.test(h) || PLACEHOLDER.test(h) || PLACEHOLDER.test(u.pathname)) return false;
+  if (ROTULO_DEMO.test(rotulo)) return false;
+  if (ORIGENS_SEM_HOME.includes(origem) && (u.pathname === "/" || u.pathname === "") && !u.search) return false;
+  return true;
+}
+
 export const chaveDoLink = (l: string) => l.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#]+$/, "");
 
 const dominio = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
@@ -100,7 +121,7 @@ function opcoesDaBase(campo: CampoDeLink, links: LinksDoCliente, redes: RedeDoCl
   if (campo.tipo === "pagina" || campo.tipo === "checkout") {
     for (const p of links.produtos) {
       const link = campo.tipo === "checkout" ? p.checkout || p.landing : p.landing || p.checkout;
-      if (!link) continue;
+      if (!link || !linkReal("base", link, p.nome)) continue;
       const usaOutro = campo.tipo === "checkout" ? !p.checkout : !p.landing;
       saida.push({ chave: `base:${p.id}`, link, rotulo: `${p.nome}${usaOutro ? (campo.tipo === "checkout" ? " (sem checkout: página)" : " (só checkout)") : ""}`, origem: "base", categoria: categoriaDoLink(link), escolha: { tipo: "produto", id: p.id, campo: campo.tipo === "checkout" ? "checkout" : "landing" }, par: { landing: p.landing, checkout: p.checkout } });
     }
@@ -134,7 +155,7 @@ export function opcoesDoCampo(campo: CampoDeLink, links: LinksDoCliente, redes: 
   for (const d of ordenados) {
     const link = campo.tipo === "checkout" && d.par ? d.par.checkout || d.link : campo.tipo === "pagina" && d.par ? d.par.landing || d.link : d.link;
     const url = urlValida(link);
-    if (!url) continue;
+    if (!url || !linkReal(d.origem, url, d.rotulo)) continue;
     const cat = categoriaDoLink(url);
     if (servem.indexOf(cat) < 0 && !(d.par && (campo.tipo === "pagina" || campo.tipo === "checkout"))) continue;
     const k = chaveDoLink(url);

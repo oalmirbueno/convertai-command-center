@@ -6,7 +6,7 @@ import { subirCapa } from "@/features/lab-canvas/subir-capa";
 import type { EtapaDoMapa } from "@/features/lab-canvas/tipos";
 
 vi.mock("@/lib/linksDoCliente", () => ({
-  useLinksDoCliente: () => ({ links: { produtos: [{ id: "produto", nome: "Curso", landing: "https://curso.test", checkout: "https://pay.kiwify.com.br/curso" }], grupos: [], redes: [] }, redes: [], carregando: false }),
+  useLinksDoCliente: () => ({ links: { produtos: [{ id: "produto", nome: "Curso", landing: "https://curso.com.br", checkout: "https://pay.kiwify.com.br/curso" }], grupos: [], redes: [] }, redes: [], carregando: false }),
   useSalvarLinks: () => vi.fn(),
 }));
 vi.mock("@/features/lab-canvas/fontes-de-links", () => ({
@@ -58,7 +58,7 @@ describe("INF-35 Ligar página R13", () => {
     const r = montar(); r.abrir();
     const op = Array.from(document.querySelectorAll<HTMLElement>("[data-pop-opcao]")).find(x => x.textContent?.includes("Curso"))!;
     expect(op).toBeTruthy(); fireEvent.click(op);
-    expect(r.onMudarEtapas).toHaveBeenCalledExactlyOnceWith(["pagina"], expect.objectContaining({ url: "https://curso.test", escolhas: { ativo_tipo: "produto", ativo_id: "produto", ativo_campo: "landing" } }));
+    expect(r.onMudarEtapas).toHaveBeenCalledExactlyOnceWith(["pagina"], expect.objectContaining({ url: "https://curso.com.br", escolhas: { ativo_tipo: "produto", ativo_id: "produto", ativo_campo: "landing" } }));
   });
   it("opção detectada usa as mesmas fontes do painel", () => {
     const r = montar(); r.abrir();
@@ -71,7 +71,7 @@ describe("INF-35 Ligar página R13", () => {
     const r = montar(); r.abrir();
     const file = new File(["imagem"], "capa.png", { type: "image/png" });
     fireEvent.change(el("[data-pop-imagem]"), { target: { files: [file] } });
-    await waitFor(() => expect(r.onMudarEtapas).toHaveBeenCalledExactlyOnceWith(["pagina"], { imagem: "https://storage.test/capa.png" }));
+    await waitFor(() => expect(r.onMudarEtapas).toHaveBeenCalledExactlyOnceWith(["pagina"], { imagem: "https://storage.test/capa.png", escolhas: { imagem_subida: "1" } }));
     expect(subirCapa).toHaveBeenCalledWith({}, file, "projeto", "pagina");
     expect(el("[data-popover-ligar]")).toBeNull();
   });
@@ -90,7 +90,7 @@ describe("INF-35 Ligar página R13", () => {
     expect(r.onMudarEtapas).toHaveBeenCalledExactlyOnceWith(["pagina"], { url: "", imagem: null, escolhas: {} });
   });
   it("remover limpa link, imagem e vínculo do ativo preservando outras escolhas", () => {
-    const r = montar({ url: "https://curso.test", imagem: "https://storage.test/capa.png", escolhas: { ativo_tipo: "produto", ativo_id: "produto", ativo_campo: "landing", link_origem: "base", outra: "preservada" } }); r.abrir();
+    const r = montar({ url: "https://curso.com.br", imagem: "https://storage.test/capa.png", escolhas: { ativo_tipo: "produto", ativo_id: "produto", ativo_campo: "landing", link_origem: "base", outra: "preservada" } }); r.abrir();
     fireEvent.click(el("[data-pop-remover]"));
     expect(r.onMudarEtapas).toHaveBeenCalledExactlyOnceWith(["pagina"], { url: "", imagem: null, escolhas: { outra: "preservada" } });
   });

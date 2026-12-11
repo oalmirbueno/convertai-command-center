@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { ImagePlus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { urlValida } from "../../../../supabase/functions/mcp-server/modulos/links-do-cliente";
-import { patchDoLink, removerLink, useOpcoesDeLink, type ContextoDoLink } from "../ligar-pagina";
+import { patchDaImagem, patchDoLink, removerLink, useOpcoesDeLink, type ContextoDoLink } from "../ligar-pagina";
 import { linkProprioDaPagina } from "../miniaturas";
 import { subirCapa } from "../subir-capa";
 import type { EtapaDoMapa } from "../tipos";
@@ -74,7 +74,7 @@ export default function PopoverLigarPagina({ e, ancora, contexto, onLigar, fecha
         ev.target.value = "";
         if (!arquivo) return;
         setEnviando(true);
-        try { const imagem = await subirCapa(supabase, arquivo, contexto?.projetoId ?? null, e.id); if (montado.current) salvar({ imagem }); }
+        try { const imagem = await subirCapa(supabase, arquivo, contexto?.projetoId ?? null, e.id); if (montado.current) salvar(patchDaImagem(e, imagem)); }
         catch (erro) { toast.error(erro instanceof Error ? erro.message : "Não deu para subir a imagem."); }
         finally { if (montado.current) setEnviando(false); }
       }} />
