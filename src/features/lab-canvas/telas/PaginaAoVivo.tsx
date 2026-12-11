@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ExternalLink, Loader2, ShieldAlert } from "lucide-react";
+import { useCaptura } from "../ganchos-de-captura";
+import { caixaContida } from "../proporcao";
 import { motivoDoBloqueio, PRAZO_DO_QUADRO_MS, useQuadroPermitido, mesmaOrigem } from "../quadro";
 
 /**
@@ -27,14 +29,14 @@ export function AbrirEmNovaAba({ url, className, rotulo = "Abrir em nova aba" }:
   );
 }
 
-export function AvisoDeBloqueio({ url, motivo, compacto, extra, escuro }: { url: string; motivo?: string; compacto?: boolean; extra?: ReactNode; escuro?: boolean }) {
+export function AvisoDeBloqueio({ url, motivo, compacto, extra }: { url: string; motivo?: string; compacto?: boolean; extra?: ReactNode }) {
   const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } })();
   return (
-    <div className={`absolute inset-0 z-[2] flex flex-col items-center justify-center text-center ${escuro ? "bg-[#1F2226]" : "bg-white"} ${compacto ? "gap-1.5 px-2 pb-8 pt-2" : "gap-2.5 p-5"}`} data-quadro-bloqueado={motivo || ""} role="note">
+    <div className={`absolute inset-0 flex flex-col items-center justify-center bg-white text-center ${compacto ? "gap-1.5 px-2 pb-8 pt-2" : "gap-2.5 p-5"}`} data-quadro-bloqueado={motivo || ""} role="note">
       {compacto ? null : <ShieldAlert className="h-6 w-6 text-[#3D4247]" aria-hidden="true" />}
-      <p className={`${compacto ? "text-[12px]" : "text-[14px]"} font-semibold leading-snug ${escuro ? "text-[#C9CED4]" : "text-[#111]"}`}>{host} não abre aqui dentro</p>
-      {compacto ? null : <p className={`max-w-[360px] text-[13px] leading-snug ${escuro ? "text-[#B7BDC4]" : "text-[#4A5057]"}`}>{motivoDoBloqueio(motivo)}</p>}
-      <AbrirEmNovaAba url={url} className={compacto ? `inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold ${escuro ? "border border-white/[0.12] bg-[#2A2E34] text-[#E8EAED]" : "bg-[#111] text-white"}` : undefined} />
+      <p className={`${compacto ? "text-[12px]" : "text-[14px]"} font-semibold leading-snug text-[#111]`}>{host} não abre aqui dentro</p>
+      {compacto ? null : <p className="max-w-[360px] text-[13px] leading-snug text-[#4A5057]">{motivoDoBloqueio(motivo)}</p>}
+      <AbrirEmNovaAba url={url} className={compacto ? "inline-flex items-center gap-1 rounded-full bg-[#111] px-2.5 py-1 text-[12px] font-semibold text-white" : undefined} />
       {extra}
     </div>
   );
@@ -46,30 +48,41 @@ const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-
  * O quadro em si. `largura` e `altura` são o espaço na tela; a página roda no viewport de verdade e é
  * reduzida por escala. `interativo` falso põe uma película por cima (no canvas, para arrastar o cartão).
  */
-export default function PaginaAoVivo({ url, largura, altura, tela = "computador", ativo = true, interativo = true, compacto, extraNoAviso, escuro }: { url: string; largura: number; altura: number; tela?: TelaAoVivo; ativo?: boolean; interativo?: boolean; compacto?: boolean; extraNoAviso?: ReactNode; escuro?: boolean }) {
+export default function PaginaAoVivo({ url, largura, altura, tela = "computador", ativo = true, interativo = true, compacto, extraNoAviso, previaDoCartao = false }: { url: string; largura: number; altura: number; tela?: TelaAoVivo; ativo?: boolean; interativo?: boolean; compacto?: boolean; extraNoAviso?: ReactNode; previaDoCartao?: boolean }) {
   const v = VIEWPORTS[tela];
-  const escala = Math.max(0.05, Math.min(1, largura / v.w));
+  const contida = caixaContida(v, { w: largura, h: altura });
+  const escala = previaDoCartao ? contida.w / v.w : Math.max(0.05, Math.min(1, largura / v.w));
   const resposta = useQuadroPermitido(url, ativo);
   const [carregou, setCarregou] = useState(false);
   const [venceu, setVenceu] = useState(false);
-  useEffect(() => { setCarregou(false); setVenceu(false); }, [url, tela]);
+  const [fotoFalhou, setFotoFalhou] = useState(false);
+  const [pedirFoto, setPedirFoto] = useState(false);
+  // A foto (/api/lab/captura) só é pedida quando o quadro não vai abrir: em aceleriq.online o iframe abre e nada é baixado à toa.
+  const captura = useCaptura(previaDoCartao && pedirFoto ? url : null, ativo && previaDoCartao && pedirFoto, "computador");
+  useEffect(() => { setPedirFoto(false); }, [url]);
+  useEffect(() => { setCarregou(false); setVenceu(false); setFotoFalhou(false); }, [url, tela]);
   // Sem resposta da borda: prazo + evento load.
   useEffect(() => {
-    if (resposta.estado !== "sem_saber" || carregou) return;
+    if (!ativo || carregou || (!previaDoCartao && resposta.estado !== "sem_saber")) return;
     const t = window.setTimeout(() => setVenceu(true), PRAZO_DO_QUADRO_MS);
     return () => window.clearTimeout(t);
-  }, [resposta.estado, carregou]);
-  const bloqueado = resposta.estado === "bloqueado" || (resposta.estado === "sem_saber" && venceu && !carregou);
+  }, [resposta.estado, carregou, ativo, previaDoCartao, url]);
+  const bloqueado = resposta.estado === "bloqueado" || ((previaDoCartao || resposta.estado === "sem_saber") && venceu && !carregou);
   const mostra = ativo && (resposta.estado === "permite" || resposta.estado === "sem_saber") && !bloqueado;
+  const vivo = mostra && (resposta.estado === "permite" || carregou);
+  const alternativa = previaDoCartao && !vivo;
+  useEffect(() => { if (alternativa && bloqueado) setPedirFoto(true); }, [alternativa, bloqueado]);
+  const falhou = pedirFoto && (captura.estado === "falhou" || fotoFalhou);
+  const estadoPrevia = vivo ? "vivo" : falhou ? "aviso" : captura.src && captura.estado === "ok" ? "foto" : "carregando";
   return (
-    <div className="relative h-full w-full overflow-hidden bg-white" style={{ width: largura, height: altura }} data-pagina-ao-vivo={resposta.estado} data-carregou={carregou ? "" : undefined}>
+    <div data-previa-da-pagina={previaDoCartao ? estadoPrevia : undefined} data-proporcao={previaDoCartao ? "16:10" : undefined} className="relative h-full w-full overflow-hidden bg-white" style={{ width: largura, height: altura, background: previaDoCartao ? "#EEF0F2" : undefined }} data-pagina-ao-vivo={resposta.estado} data-carregou={carregou ? "" : undefined}>
       {mostra ? (
         <iframe
           key={`${url}|${tela}`}
           src={url}
           title={`Página ao vivo: ${url}`}
           className="absolute left-0 top-0 origin-top-left border-0 bg-white"
-          style={{ width: v.w, height: Math.ceil(altura / escala), transform: `scale(${escala})`, pointerEvents: interativo ? "auto" : "none" }}
+          style={{ width: v.w, height: previaDoCartao ? v.h : Math.ceil(altura / escala), left: previaDoCartao ? contida.x : 0, transform: `scale(${escala})`, pointerEvents: interativo ? "auto" : "none" }}
           {...(mesmaOrigem(url) ? {} : { sandbox: SANDBOX })}
           referrerPolicy="strict-origin-when-cross-origin"
           loading="lazy"
@@ -77,13 +90,17 @@ export default function PaginaAoVivo({ url, largura, altura, tela = "computador"
           data-iframe-ao-vivo=""
         />
       ) : null}
-      {mostra && !carregou ? (
-        <div className={`pointer-events-none absolute inset-0 z-[2] flex items-center justify-center gap-2 ${escuro ? "bg-[#1F2226] text-[#B7BDC4]" : "bg-[#F7F8F9] text-[#4A5057]"} text-[12px]`}><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Abrindo a página…</div>
+      {mostra && !carregou && !alternativa ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 bg-[#F7F8F9] text-[12px] text-[#4A5057]"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Abrindo a página…</div>
       ) : null}
-      {resposta.estado === "verificando" && ativo ? (
-        <div className={`absolute inset-0 z-[2] flex items-center justify-center gap-2 ${escuro ? "bg-[#1F2226] text-[#B7BDC4]" : "bg-[#F7F8F9] text-[#4A5057]"}`} data-quadro-verificando=""><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Conferindo o site…</div>
+      {!previaDoCartao && resposta.estado === "verificando" && ativo ? (
+        <div className="absolute inset-0 flex items-center justify-center gap-2 bg-[#F7F8F9] text-[12px] text-[#4A5057]" data-quadro-verificando=""><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Conferindo o site…</div>
       ) : null}
-      {bloqueado ? <AvisoDeBloqueio url={url} motivo={venceu ? "prazo" : resposta.motivo} compacto={compacto} extra={extraNoAviso} escuro={escuro} /> : null}
+      {!previaDoCartao && bloqueado ? <AvisoDeBloqueio url={url} motivo={venceu ? "prazo" : resposta.motivo} compacto={compacto} extra={extraNoAviso} /> : null}
+      {alternativa ? falhou ? <AvisoDeBloqueio url={url} motivo={venceu ? "prazo" : resposta.motivo} compacto extra={extraNoAviso} />
+        : captura.src && captura.estado === "ok" ? <img src={captura.src} alt="Prévia da página" draggable={false} className="absolute inset-0 h-full w-full object-contain" style={{ objectFit: "contain", objectPosition: "top center", background: "#EEF0F2" }} onError={() => setFotoFalhou(true)} />
+        : <div className="absolute inset-0 flex items-center justify-center bg-[#F7F8F9]"><Loader2 className="h-4 w-4 animate-spin text-[#4A5057]" aria-label="Carregando prévia" /></div>
+        : null}
     </div>
   );
 }

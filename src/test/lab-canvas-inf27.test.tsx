@@ -173,12 +173,11 @@ describe("3. seções, cores e organizar automaticamente", () => {
     expect(caixasDasSecoes(o.etapas).map((c) => c.secao.chave)).toEqual(["status", "canal", "esteira", "dor", "icps", "landing", "kpis", "travas", "almir", "proximo"]);
   });
 
-  it("no canvas: grade sutil, colunas de seção e o botão Organizar chama o editor", () => {
+  it("no canvas: grade discreta, títulos de seção e o botão Organizar chama o editor", () => {
     const onOrganizar = vi.fn();
     const { container } = render(<QuadroDoMapa nivel={RAIZ} selecionada={null} onClicar={() => {}} onAbrirCanvas={() => {}} onFundo={() => {}} onMover={() => {}} onOrganizar={onOrganizar} chaveDoAjuste="raiz" />);
     const quadro = container.querySelector("[data-quadro-do-mapa]") as HTMLElement;
-    expect(quadro.style.backgroundSize).toBe("24px 24px");
-    expect(quadro.className).toContain("bg-[#15171A]");
+    expect(quadro.style.backgroundColor).toBe("rgb(194, 198, 203)");
     expect(container.querySelectorAll("[data-secao-do-canvas]").length).toBe(10);
     fireEvent.click(container.querySelector("[data-organizar]")!);
     expect(onOrganizar).toHaveBeenCalledTimes(1);
@@ -194,7 +193,7 @@ describe("5. nomes inteiros nos cartões", () => {
     expect(t.className).not.toContain("truncate");
     expect(t.className).not.toContain("line-clamp");
     expect(t.className).toContain("text-[18px]");
-    expect(t.className).toContain("text-[#E8EAED]");
+    expect(t.className).toContain("text-[#111]");
   });
 });
 
@@ -225,9 +224,10 @@ describe("6. prévias ao vivo e aviso de bloqueio", () => {
     expect((await r2.json()).permite).toBe(false);
   });
 
-  it("cartão de página: iframe ao vivo quando o site deixa; aviso + 'Abrir em nova aba' quando bloqueia", async () => {
+  it("cartão de página: iframe ao vivo quando o site deixa; aviso + 'Abrir em nova aba' só quando quadro e captura falham", async () => {
     const respostas: Record<string, unknown> = { "https://aceleriq.com/sistemas": { permite: false, motivo: "csp_frame_ancestors" }, "https://site-livre.test/": { permite: true, motivo: "sem_bloqueio" } };
     vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      if (String(u).includes("/api/lab/captura")) return new Response("Sem captura", { status: 503 });
       const alvo = decodeURIComponent(String(u).split("url=")[1]);
       return new Response(JSON.stringify(respostas[alvo]), { headers: { "content-type": "application/json" } });
     }));

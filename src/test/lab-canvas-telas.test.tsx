@@ -10,6 +10,19 @@ class RO { observe() {} disconnect() {} unobserve() {} }
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver || RO;
 
 describe("lab-canvas: telas", () => {
+  it("a galeria do sistema usa tokens e mantém filtros e indicação do modelo sugerido", () => {
+    const { container } = render(<GaleriaDeModelos superficie="sistema" destaque="tripwire" onEscolher={() => {}} />);
+    const todos = screen.getByRole("button", { name: "Todos" });
+    expect(todos).toHaveClass("bg-primary", "text-primary-foreground");
+    const filtro = screen.getByRole("button", { name: "Valor agregado" });
+    expect(filtro).toHaveClass("bg-card", "border-border", "text-foreground");
+    expect(container.querySelector('[data-modelo="tripwire"]')).toHaveClass("bg-card", "border-border", "ring-primary/40");
+    expect(screen.getByText("sugerido")).toHaveClass("bg-primary", "text-primary-foreground");
+    fireEvent.click(filtro);
+    expect(filtro).toHaveClass("bg-primary", "text-primary-foreground");
+    expect(todos).toHaveClass("bg-card", "border-border");
+  });
+
   it("o canvas mostra todas as etapas, os valores nas setas, preço marcado como exemplo e abre Anúncios no duplo clique", () => {
     const n = modeloPorId("tripwire")!.montar(null);
     const onAbrir = vi.fn();

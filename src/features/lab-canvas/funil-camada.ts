@@ -1,5 +1,5 @@
 import { ETAPAS } from "./catalogo";
-import { posicaoDa, rotaDaSeta } from "./layout";
+import { posicaoDa } from "./layout";
 import { TIPOS_DE_LANDING } from "./notas";
 import type { EtapaDoMapa } from "./tipos";
 import type { PapelDoFunil } from "./funil-ao-vivo";
@@ -14,10 +14,10 @@ export type Sistema = "anuncio" | "landing" | "rafael" | "crm" | "fechamento" | 
 
 /** Cores de identidade Aceleriq (verde, preto, cinzas). Os sistemas se distinguem também pelo traço. */
 export const SISTEMAS: Record<Sistema, { rotulo: string; cor: string; traco?: string; largura: number }> = {
-  anuncio: { rotulo: "Anúncio → landing", cor: "#8D969F", largura: 2.4 },
-  landing: { rotulo: "Landing → Rafael", cor: "#9AAEBF", largura: 2.4 },
+  anuncio: { rotulo: "Anúncio → landing", cor: "#6B7178", largura: 2.4 },
+  landing: { rotulo: "Landing → Rafael", cor: "#111111", largura: 2.4 },
   rafael: { rotulo: "Rafael → CRM", cor: "#00A500", traco: "9 6", largura: 2.6 },
-  crm: { rotulo: "Dentro do CRM", cor: "#89A3A6", largura: 2.8 },
+  crm: { rotulo: "Dentro do CRM", cor: "#007A00", largura: 2.8 },
   fechamento: { rotulo: "Fechamento", cor: "#00A500", largura: 4.2 },
   n8n: { rotulo: "Fluxo n8n", cor: "#8F969D", traco: "2 5", largura: 2.4 },
 };
@@ -32,7 +32,7 @@ export type NoDaCamada =
   | (Retangulo & { id: string; tipo: "aviso" });
 
 export interface LigacaoDaCamada { id: string; de: string; para: string; sistema: Sistema; d: string; mx: number; my: number }
-export interface VinculoDaCamada { id: string; d: string; papel: PapelDoFunil; etapaId: string }
+export interface VinculoDaCamada { id: string; d: string; papel: PapelDoFunil }
 
 export interface EntradaDaCamada {
   /** Etapas do nível (já com o arrasto aplicado). */
@@ -218,10 +218,8 @@ export function montarCamada(entrada: EntradaDaCamada): SaidaDaCamada {
     const no = caixas[`crm-${papel}`];
     if (!no) continue;
     for (const e of cls.papeis[papel]) {
-      const origem: EtapaDoMapa = { id: `crm-${papel}`, tipo: "espera", titulo: "", coluna: 0, linha: 0,
-        x: no.x + no.w / 2, y: no.y + no.h / 2, largura: no.w, altura: no.h };
-      const c = rotaDaSeta(origem, e, [origem, ...etapas], {}, true);
-      vinculos.push({ id: `${papel}:${e.id}`, d: c.d, papel, etapaId: e.id });
+      const c = caminhoEntre(no, caixas[idDaEtapa(e.id)]);
+      vinculos.push({ id: `${papel}:${e.id}`, d: c.d, papel });
     }
   }
 

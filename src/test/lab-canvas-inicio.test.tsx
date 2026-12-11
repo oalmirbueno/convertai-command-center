@@ -56,6 +56,15 @@ describe("Laboratório: Início novo e mapa", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText("O que vamos criar hoje?")).toBeInTheDocument();
+    const inicio = document.querySelector("[data-inicio-novo-do-lab]")!;
+    expect(inicio).not.toHaveClass("bg-white");
+    expect(inicio).toHaveClass("bg-[#DDE0E3]", "border-[#D2D6DA]");
+    for (const cartao of inicio.querySelectorAll("[data-modelo]")) {
+      expect(cartao).toHaveClass("bg-card", "border-border", "shadow-card", "p-2.5");
+      expect(cartao.firstElementChild).toHaveClass("bg-muted/60");
+    }
+    expect(screen.getByRole("button", { name: "Começar" })).toHaveClass("bg-primary", "text-primary-foreground");
+
     fireEvent.click(document.querySelector('[data-atalho-novo="tripwire"]') as HTMLElement);
     expect(await screen.findByText("De quem é o produto?")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Aceleriq"));
@@ -64,6 +73,12 @@ describe("Laboratório: Início novo e mapa", () => {
     expect(document.querySelector("[data-previa-da-oferta]")!.textContent).toContain("R$ 1.497/mês");
     fireEvent.click(document.querySelector("[data-seguir]") as HTMLElement);
     expect(await screen.findByText("Qual funil?")).toBeInTheDocument();
+    const galeriaDoIntake = document.querySelector("[data-intake] [data-galeria-de-modelos]")!;
+    const legado = galeriaDoIntake.querySelector('[data-modelo]:not([data-modelo="tripwire"])')!;
+    expect(legado).toHaveClass("bg-[#FAFAFB]", "border-[#E9ECEF]", "p-2");
+    expect(legado).not.toHaveClass("bg-card", "border-border");
+    expect(legado.firstElementChild).toHaveClass("bg-white");
+
     fireEvent.click(document.querySelector('[data-intake] [data-modelo="tripwire"]') as HTMLElement);
     expect(await screen.findByText("Por onde entra o tráfego?")).toBeInTheDocument();
     fireEvent.click(document.querySelector("[data-seguir]") as HTMLElement);
