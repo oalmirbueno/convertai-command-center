@@ -293,7 +293,11 @@ export default function QuadroDoMapa(p: Props) {
 
   const comecarArrasto = (ev: React.PointerEvent, id: string, idsDoGrupo?: string[]) => {
     if (ev.button !== 0) return;
-    if (ev.pointerType === "mouse" && !digitando(ev.target)) ev.preventDefault();
+    if (ev.pointerType === "mouse" && !digitando(ev.target)) {
+      ev.preventDefault();
+      // Sem o foco nativo (preventDefault), o foco vai ao próprio cartão: Delete/F2 atuam na seleção, não no último campo.
+      if (!idsDoGrupo) (ev.currentTarget as HTMLElement).focus({ preventScroll: true });
+    }
     ev.stopPropagation();
     setSetaAtiva(null);
     const multi = ev.shiftKey || ev.ctrlKey || ev.metaKey;

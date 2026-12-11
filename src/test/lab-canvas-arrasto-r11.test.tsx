@@ -79,4 +79,11 @@ describe("INF-34 regressão dos gestos R11", () => {
       fireEvent(alvo, e); expect(e.defaultPrevented).toBe(true);
     }
   });
+  it("pointerdown de mouse no cartão leva o foco ao cartão (Delete não fica no campo anterior)", () => {
+    const r = montar(); const campo = document.createElement("input"); document.body.appendChild(campo); campo.focus();
+    const a = r.container.querySelector<HTMLElement>('[data-etapa="a"]')!;
+    pointer(a, "pointerdown", 101, 103, { shiftKey: true }); pointer(window, "pointerup", 101, 103, { shiftKey: true });
+    expect(document.activeElement).toBe(a);
+    campo.remove();
+  });
 });
