@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { VINCULO_DA_CONTA_ATIVA, soContaAtiva } from "@/lib/adsContaAtiva";
 import { campanhaTerminou } from "@/lib/adsLanguage";
 import {
   AlertTriangle, ChevronDown, Flame, Lightbulb, MousePointerClick,
@@ -63,14 +64,15 @@ export default function CampanhasAtivas({
   const { data, error, isLoading, dataUpdatedAt, refetch } = useQuery({
     queryKey: ["campanhas-ativas", clientId ?? "todas"],
     queryFn: async () => {
-      let q = (supabase as any).from("ads_campaigns")
-        .select("campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, client_id, updated_at, stop_time");
+      // Só montada no AdminAds (rota de equipe): conta ainda ativa, mesmo com clientId.
+      let q = soContaAtiva((supabase as any).from("ads_campaigns")
+        .select(`campaign_id, name, effective_status, objective, daily_budget, lifetime_budget, client_id, updated_at, stop_time, ${VINCULO_DA_CONTA_ATIVA}`));
       if (clientId) q = q.eq("client_id", clientId);
       const { data: campanhas, error: erroCampanhas } = await q;
       if (erroCampanhas) throw new Error(erroCampanhas.message);
 
-      let qd = (supabase as any).from("ads_campaign_daily")
-        .select("campaign_id, day, spend, impressions, clicks, link_clicks, ctr, cpc, frequency")
+      let qd = soContaAtiva((supabase as any).from("ads_campaign_daily")
+        .select(`campaign_id, day, spend, impressions, clicks, link_clicks, ctr, cpc, frequency, ${VINCULO_DA_CONTA_ATIVA}`))
         .gte("day", new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
       if (clientId) qd = qd.eq("client_id", clientId);
       const { data: dias, error: erroDias } = await qd;

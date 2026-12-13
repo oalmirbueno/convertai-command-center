@@ -32,6 +32,16 @@ const numero = (valor: unknown): number => {
 export const CADENCIA_DA_COLETA = 'Números da conta e das campanhas a cada ~10 min; criativos a cada ~20 min.';
 const ATRASO_MAXIMO_MS = 40 * 60 * 1000;
 
+/**
+ * Relatório corrente só com a conta de anúncios ainda ativa (30/11/2026).
+ * O vínculo segue a FK external_account_id até a conta EXATA da linha, não o
+ * cliente, que pode ter outra conta ativa ao lado. O embed é vazio: !inner
+ * filtra antes do limite e não acrescenta chave na resposta.
+ */
+const VINCULO_DA_CONTA = 'external_accounts!external_account_id!inner()';
+const CONTA_PLATAFORMA = 'external_accounts.platform';
+const CONTA_SITUACAO = 'external_accounts.status';
+
 export async function coletaDasContas(clientId?: string) {
   let qa = db()
     .from('external_accounts')
@@ -163,8 +173,10 @@ export async function listAdsCampaigns(opts: { client_id?: string; only_active?:
   let qb = db()
     .from('ads_campaigns')
     .select(
-      'client_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at',
+      `client_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at, ${VINCULO_DA_CONTA}`,
     )
+    .eq(CONTA_PLATAFORMA, 'meta_ads')
+    .eq(CONTA_SITUACAO, 'active')
     .order('updated_at', { ascending: false })
     .limit(READ_LIMITS.maxPageSize);
 
@@ -197,13 +209,17 @@ export async function listAdsPerformance(opts: { client_id?: string; days?: numb
   let qb = db()
     .from('ads_campaign_daily')
     .select(
-      'client_id, campaign_id, campaign_name, objective, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions, cost_per_action, action_values',
+      `client_id, campaign_id, campaign_name, objective, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions, cost_per_action, action_values, ${VINCULO_DA_CONTA}`,
     )
+    .eq(CONTA_PLATAFORMA, 'meta_ads')
+    .eq(CONTA_SITUACAO, 'active')
     .gte('day', desde.toISOString().slice(0, 10))
     .order('day', { ascending: false })
     .limit(READ_LIMITS.maxPageSize);
 
   // Vendas registradas a mao no painel: o pixel nao ve WhatsApp nem balcao.
+  // Sem filtro de conta de proposito: a venda manual e do cliente, nao da
+  // conta de anuncio, e continua valendo mesmo se a conta for desligada.
   let qv = db()
     .from('ads_sales')
     .select('client_id, sold_at, platform, campaign_id, campaign_name, channel, quantity, value, source, note')
@@ -377,16 +393,20 @@ export async function listAdsCreatives(opts: {
   let fichas = db()
     .from('ads_creatives')
     .select(
-      'client_id, ad_id, ad_name, campaign_id, creative_id, thumbnail_url, image_url, video_id, titulo, corpo, status, effective_status, updated_at',
+      `client_id, ad_id, ad_name, campaign_id, creative_id, thumbnail_url, image_url, video_id, titulo, corpo, status, effective_status, updated_at, ${VINCULO_DA_CONTA}`,
     )
+    .eq(CONTA_PLATAFORMA, 'meta_ads')
+    .eq(CONTA_SITUACAO, 'active')
     .order('updated_at', { ascending: false })
     .limit(READ_LIMITS.maxPageSize);
 
   let numeros = db()
     .from('ads_creative_daily')
     .select(
-      'client_id, ad_id, ad_name, campaign_id, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions',
+      `client_id, ad_id, ad_name, campaign_id, day, spend, impressions, reach, clicks, link_clicks, ctr, cpc, cpm, frequency, actions, ${VINCULO_DA_CONTA}`,
     )
+    .eq(CONTA_PLATAFORMA, 'meta_ads')
+    .eq(CONTA_SITUACAO, 'active')
     .gte('day', desdeIso)
     .order('day', { ascending: false })
     .limit(READ_LIMITS.maxPageSize);

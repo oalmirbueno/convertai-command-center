@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import type { AdsDailyRow } from "@/lib/adsLanguage";
+import { VINCULO_DA_CONTA_ATIVA, soContaAtiva } from "@/lib/adsContaAtiva";
 
 /**
  * Campanhas REAIS do Meta Ads, colhidas pelo banco de hora em hora.
@@ -40,14 +41,15 @@ export function useAdsCampaigns(clientId?: string) {
   return useQuery({
     queryKey: ["ads-campaigns", user?.id, clientId ?? "all"],
     queryFn: async () => {
+      const colunas =
+        "id, client_id, external_account_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at";
+      // Com clientId (ClientLiveCampaigns, Portal) lê o histórico inteiro; sem ele
+      // (totais da equipe) só a conta ainda ativa, filtrada antes do limite.
       let query = (supabase as any)
         .from("ads_campaigns")
-        .select(
-          "id, client_id, external_account_id, campaign_id, name, status, effective_status, objective, daily_budget, lifetime_budget, start_time, stop_time, updated_at",
-        )
-        .order("updated_at", { ascending: false })
-        .limit(500);
-      if (clientId) query = query.eq("client_id", clientId);
+        .select(clientId ? colunas : `${colunas}, ${VINCULO_DA_CONTA_ATIVA}`);
+      query = clientId ? query.eq("client_id", clientId) : soContaAtiva(query);
+      query = query.order("updated_at", { ascending: false }).limit(500);
       const { data, error } = await query;
       if (error) throw error;
       return (data || []) as AdsCampaign[];
@@ -72,11 +74,9 @@ export function useAdsDaily(clientId?: string, dias = 30) {
 
       let query = (supabase as any)
         .from("ads_campaign_daily")
-        .select("*")
-        .gte("day", iso)
-        .order("day", { ascending: false })
-        .limit(5000);
-      if (clientId) query = query.eq("client_id", clientId);
+        .select(clientId ? "*" : `*, ${VINCULO_DA_CONTA_ATIVA}`);
+      query = clientId ? query.eq("client_id", clientId) : soContaAtiva(query);
+      query = query.gte("day", iso).order("day", { ascending: false }).limit(5000);
       const { data, error } = await query;
       if (error) throw error;
       return (data || []) as AdsDaily[];
