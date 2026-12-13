@@ -128,6 +128,7 @@ import {
   REDES_SOCIAIS,
   usernameDe,
 } from "./modulos/instagram-do-cliente.ts";
+import { semVersoesSubstituidas, type VinculoDeRevisao } from "./modulos/versoes-da-grade.ts";
 // Frente FS (29/09): leitura ou gravação que falha segue opcional, mas fica no log com o motivo.
 import { registrarFalha } from "../_shared/falha-registrada.ts";
 // Frente SPP (30/09): o método da casa (superpoderes) no agente das redes e, desde a revisão de 30/09, na bio, no nome e nos destaques.
@@ -672,13 +673,27 @@ async function gradePlanejada(clientId: string, marca: MarcaLeve | null = null, 
   const posts = projetosPermitidos ? todosOsPosts.filter((p) => !!p.project_id && projetosPermitidos.indexOf(p.project_id) >= 0) : todosOsPosts;
   if (!posts.length) return [];
   const ids = posts.map((p) => p.id);
-  const [pubs, trabs] = await Promise.all([
+  const [pubs, trabs, revisoes] = await Promise.all([
     servico().from("editorial_publications").select("id, post_id, status, platform, scheduled_at, published_at, permalink").in("post_id", ids).eq("platform", "instagram"),
     servico()
       .from("estudio_trabalhos")
       .select("id, task_id, status, file_ids, entrega_status, entrega_aviso, post_id, aprovado_em, publicar_em, publicar_em_confirmado_em, publicar_ao_aprovar, agenda_aviso, ajustes_do_cliente, cards, direcao, legenda, atualizado_em")
       .eq("client_id", clientId)
       .in("post_id", ids),
+    // 04/12: revisão explícita (substitui_post_id); só leitura. Falhou, a grade segue sem filtrar versões.
+    servico()
+      .from("editorial_post_internal")
+      .select("post_id, revision_of_post_id")
+      .eq("client_id", clientId)
+      .in("post_id", ids)
+      .not("revision_of_post_id", "is", null)
+      .then(
+        (r) => {
+          if (r.error) registrarFalha("mesa-instagram: vínculos de revisão da grade não lidos", r.error);
+          return r.error ? [] : ((r.data as VinculoDeRevisao[] | null) ?? []);
+        },
+        (e) => (registrarFalha("mesa-instagram: vínculos de revisão da grade não lidos", e), [] as VinculoDeRevisao[]),
+      ),
   ]);
   const pubPorPost: Record<string, Record<string, unknown>> = {};
   for (const p of ((pubs.data as Array<Record<string, unknown>> | null) ?? [])) {
@@ -734,7 +749,8 @@ async function gradePlanejada(clientId: string, marca: MarcaLeve | null = null, 
       legenda: limparTexto(String((t && t.legenda) || p.default_caption || ""), 2200),
     });
   }
-  return itens.slice(0, 60);
+  // Antecessor sai só quando a revisão dele também entrou como item visível (após todos os filtros).
+  return semVersoesSubstituidas(itens, revisoes).slice(0, 60);
 }
 
 // ------------------------------------------------------------------ plano, capas, redes (SQL IG-01)
