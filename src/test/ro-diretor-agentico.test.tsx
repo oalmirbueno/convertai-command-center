@@ -149,14 +149,14 @@ describe("1. Ordem clara de texto: feita direto, com Desfazer", () => {
 
   it("servidor: conversar faz o que não custa pelo contrato (executarDireto) e o Desfazer volta a lâmina de antes", () => {
     const c = trecho("async function conversar(", "/** Frente RO, fase 2: o esquema da conversa");
-    expect(c).toContain("const execucao = await executarOQueNaoCusta(ch, t, { mudancas, acaoProposta, entendimento, perguntar: !!pergunta });");
+    expect(c).toContain("const execucao = await executarOQueNaoCusta(ch, t, { mudancas, acaoProposta, entendimento, perguntar: !!pergunta, pedido: pedidoAtual });");
     const e = trecho("async function executarOQueNaoCusta(", "/** Linha curta com as mudanças propostas");
     expect(e).toContain("const direto = e.entendimento.claro && !estaEntregue(t);");
     expect(e).toContain("podeExecutarDireto(junta, regrasDoDiretor(t as unknown as TrabalhoParaAcoes), { pedidoClaro: true, maxItens: 12 })");
     expect(e).toContain("await executarDireto(junta, (item, acao) => executarItemDoDiretor(t.id, item, acao), { userId: ch.userId, lote: 1 })");
     const x = trecho("async function executarItemDoDiretor(", "/** Desfaz uma operação do diretor");
     expect(x).toContain('desfazer = { alvo: "lamina", ordem: m.ordem, card_antes: card };');
-    expect(x).toContain("return { direcao: aplicarNaDirecao<Direcao>(x.direcao, [m]).direcao };");
+    expect(x).toContain("const direcao = aplicarNaDirecao<Direcao>(x.direcao, [m]).direcao;");
     const d = trecho("async function desfazerItemDoDiretor(", "/** Frente RO, fase 2: tira os ids desfeitos");
     expect(d).toContain("x.direcao.cards.map((c) => (c.ordem === antes.ordem ? antes : c))");
     expect(servidor).toContain("await tirarDasAplicadas(guardada.mensagem.id, t.client_id, desfeitas)");

@@ -100,7 +100,7 @@ describe("1. o nome da arte vem do título escrito nela", () => {
   it("servidor: título sincronizado depois do diretor, na conversa e no ajuste de texto", () => {
     const fonte = ler("supabase/functions/estudio-arte/index.ts");
     expect(fonte).toContain("direcao = comTituloDaArte(direcao);");
-    expect(fonte).toContain("return { direcao: comTituloDaArte(r.direcao) };");
+    expect(fonte).toContain("return { direcao: comTituloDaArte(confirmarPedidoNaDirecao(r.direcao, pedido, alvo)) };");
     expect(fonte).toContain("direcao: comTituloDaArte({ ...x.direcao, duvida_do_ajuste: null");
   });
 });

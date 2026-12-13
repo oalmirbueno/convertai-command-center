@@ -98,8 +98,8 @@ describe("letra e rosto", () => {
 describe("ligação no gerador", () => {
   const index = readFileSync(resolve(process.cwd(), "supabase/functions/estudio-arte/index.ts"), "utf8");
   it("réplica: troca pelo tema, combinação, letra e mundo temático; anúncio fica de fora", () => {
-    expect(index).toContain('ads ? "" : blocoDaTrocaPeloTema({ tema: temaDoConteudo(t.direcao), cliente: marca.nomeCliente');
-    expect(index).toContain('ads ? "" : blocoDaCombinacao({ indices: refsNoPrompt.map((r) => r.indice) })');
+    expect(index).toContain('ads || soltaAComposicao(fidelidade) ? "" : blocoDaTrocaPeloTema({ tema: temaDoConteudo(t.direcao), cliente: marca.nomeCliente');
+    expect(index).toContain('ads || soltaAComposicao(fidelidade) ? "" : blocoDaCombinacao({ indices: refsNoPrompt.map((r) => r.indice) })');
     expect(index).toContain('ads ? "" : LINHA_DO_TRATAMENTO_DA_LETRA');
     expect(index).toContain('ads ? "" : linhaDoMundoTematico({ ordem, total, tema: temaDoConteudo(t.direcao) })');
   });

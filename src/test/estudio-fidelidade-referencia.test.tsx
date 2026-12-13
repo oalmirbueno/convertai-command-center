@@ -126,12 +126,14 @@ describe("1. Idêntica preserva o prompt aprovado, com direção de campanha adi
     expect(serieNaFidelidade({ fidelidade: "inspirada", ordem: 2, total: 4, capa: 3 })).toContain("imagem 3");
   });
 
-  it("o nível que vale: o da lâmina, senão o do trabalho, senão Idêntica (servidor e tela iguais)", () => {
+  it("o nível que vale: o da lâmina, senão o do trabalho, senão Estilo (04/12/2026; servidor e tela iguais)", () => {
     for (const f of [fidelidadeDaLamina, fidelidadeNaTela]) {
-      expect(f({}, {})).toBe("identica");
+      expect(f({}, {})).toBe("estilo");
       expect(f({}, { fidelidade_referencia: "criativa" })).toBe("criativa");
       expect(f({ fidelidade_referencia: "proxima" }, { fidelidade_referencia: "criativa" })).toBe("proxima");
-      expect(f({ fidelidade_referencia: "xyz" }, null)).toBe("identica");
+      expect(f({ fidelidade_referencia: "xyz" }, null)).toBe("estilo");
+      // Idêntica (Fazer igual) continua quando escolhida.
+      expect(f({}, { fidelidade_referencia: "identica" })).toBe("identica");
     }
     expect(fidelidadeDaReferencia("inspirada")).toBe("inspirada");
     expect(fidelidadeDaReferencia(3)).toBeNull();
@@ -449,21 +451,21 @@ function montar(filho: any) {
 describe("3. Tela: controle da fidelidade, selo da série e versão", () => {
   beforeEach(() => mock.invoke.mockReset());
 
-  it("controle de 4 passos: Idêntica marcada por padrão; escolher grava na lâmina", async () => {
+  it("controle de 5 passos: Estilo marcado por padrão (04/12/2026); escolher grava na lâmina", async () => {
     const onSalvar = vi.fn(() => Promise.resolve());
     montar(h(EstudioFidelidadeDaReferencia, { alvo: "lamina", ordem: 1, escolha: null, doTrabalho: null, onSalvar }));
     const radios = screen.getAllByRole("radio");
-    expect(radios.map((r) => r.textContent)).toEqual(["Idêntica", "Próxima", "Inspirada", "Criativa"]);
+    expect(radios.map((r) => r.textContent)).toEqual(["Estilo", "Idêntica", "Próxima", "Inspirada", "Criativa"]);
     expect(radios[0].getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/Segue o trabalho \(Idêntica\)/)).toBeTruthy();
-    fireEvent.click(radios[1]);
+    expect(screen.getByText(/Segue o trabalho \(Estilo\)/)).toBeTruthy();
+    fireEvent.click(radios[2]);
     await waitFor(() => expect(onSalvar).toHaveBeenCalledWith({ card: { ordem: 1, fidelidade_referencia: "proxima" } }));
   });
 
-  it("lâmina com escolha própria: marcada, com 'usar a do trabalho'; no trabalho, Idêntica volta para o padrão (null)", async () => {
+  it("lâmina com escolha própria: marcada, com 'usar a do trabalho'; no trabalho, Estilo volta para o padrão (null)", async () => {
     const onSalvar = vi.fn(() => Promise.resolve());
     const { unmount } = montar(h(EstudioFidelidadeDaReferencia, { alvo: "lamina", ordem: 2, escolha: "criativa", doTrabalho: "proxima", onSalvar }));
-    expect(screen.getAllByRole("radio")[3].getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByRole("radio")[4].getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByText("usar a do trabalho"));
     await waitFor(() => expect(onSalvar).toHaveBeenCalledWith({ card: { ordem: 2, fidelidade_referencia: null } }));
     unmount();

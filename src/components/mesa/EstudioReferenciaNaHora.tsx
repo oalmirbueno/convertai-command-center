@@ -79,7 +79,7 @@ export default function EstudioReferenciaNaHora({
     await atual.current.onGravar(ids);
     void queryClient.invalidateQueries({ queryKey: chaveDasReferenciasComDestaque(clientId) });
     toast.success(`Referência escolhida (${atual.current.alvoRotulo})`, {
-      description: saiu ? "Entrou no lugar da mais antiga (até 2): gere a lâmina de novo para usar." : "Gere a lâmina de novo para usar.",
+      description: saiu ? "Entrou no lugar da mais antiga (até 3): gere a lâmina de novo para usar." : "Gere a lâmina de novo para usar.",
     });
   };
 

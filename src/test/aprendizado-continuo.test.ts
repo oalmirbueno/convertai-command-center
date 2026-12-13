@@ -517,7 +517,7 @@ describe("cliente sem histórico: nada muda", () => {
   it("no código: os blocos entram só quando existem (Estúdio, diretor e agente do Mês)", () => {
     const estudio = ler("supabase/functions/estudio-arte/index.ts");
     expect(estudio).toContain("    preferencias,\n    // Frente AP: o que funcionou nas entregas deste cliente e, na capa, não repetir a composição das últimas capas entregues.\n    dasEntregas.bloco,\n    dasEntregas.variedade,");
-    expect(estudio).toContain('dasEntregas.bloco ? `Os padrões abaixo, das entregas deste cliente, valem desde que não mudem o layout da referência.\\n${dasEntregas.bloco}` : "",');
+    expect(estudio).toContain('dasEntregas.bloco ? (soltaAComposicao(fidelidade) ? dasEntregas.bloco : `Os padrões abaixo');
     expect(estudio).toContain("aprenderComAEntrega(gravado, ch.userId, nomeBase);");
     expect(estudio).toContain("aprenderComAEntrega({ ...gravado, file_ids: fileIds }, ch.userId, nomeBase);");
     const cal = ler("supabase/functions/agente-calendario/index.ts");

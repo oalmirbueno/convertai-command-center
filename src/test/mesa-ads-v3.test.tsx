@@ -301,9 +301,9 @@ describe("formatos irmãos e referências no criativo", () => {
     expect(instrucaoParaIrmao("mais agressivo", "Quadrado 1:1", false)).toMatch(/TOM AGRESSIVO DE VERDADE/);
   });
 
-  it("referência escolhida entra primeiro e o criativo guarda no máximo 4", () => {
-    expect(MAX_REFERENCIAS_DO_CRIATIVO).toBe(4);
-    expect(juntarReferencia(["a", "b", "c", "d"], "e")).toEqual(["e", "a", "b", "c"]);
+  it("referência escolhida entra primeiro e o criativo guarda no máximo 3 (04/12/2026)", () => {
+    expect(MAX_REFERENCIAS_DO_CRIATIVO).toBe(3);
+    expect(juntarReferencia(["a", "b", "c", "d"], "e")).toEqual(["e", "a", "b"]);
     expect(juntarReferencia(["a", "b"], "b")).toEqual(["b", "a"]);
   });
 });

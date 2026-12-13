@@ -157,6 +157,8 @@ export function precisaEnxugarNaGeracao(e: { card: LaminaDoTexto; total: number;
   const papel = papelNaGeracao(e.card.ordem, e.total, e.card.funcao);
   if (papel === "capa" && e.capaComVersao) return false;
   if (mantemOriginal(e.card)) return false;
+  // 04/12/2026: a copy literal da equipe não é enxugada.
+  if ((e.card as { texto_literal?: unknown }).texto_literal === true) return false;
   return passaNaGeracao(e.card, e.total);
 }
 

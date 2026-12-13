@@ -434,9 +434,9 @@ describe("seletor no Estúdio (25/09): Pinterest à vista, subir imagem e banco 
     expect(palavrasDaBusca("")).toEqual([]);
   });
 
-  it("o Estúdio escolhe até 2 e a lâmina é o alvo padrão", () => {
+  it("o Estúdio escolhe até 3 e a lâmina é o alvo padrão", () => {
     const refs = ler("src/components/mesa/ReferenciasDoEstudio.tsx");
-    expect(refs).toContain("export const MAX_NO_ESTUDIO = 2;");
+    expect(refs).toContain("export const MAX_NO_ESTUDIO = MAX_REFERENCIAS_DE_ESTILO;");
     expect(refs).toContain("max={MAX_NO_ESTUDIO}");
     expect(ler("src/components/mesa/AbaEstudio.tsx")).toContain('refs-alvo`, "lamina")');
   });

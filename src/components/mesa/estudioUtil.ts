@@ -148,7 +148,7 @@ export function corpoDoPreparar(
     if (e.modo === "diretor" && e.laminas !== null && Number.isInteger(n) && n >= 1 && n <= 10) corpo.laminas = n;
   }
   const pedido = (e.pedido || "").trim();
-  if (e.modo === "diretor" && pedido) corpo.instrucao = pedido.slice(0, 2000);
+  if (e.modo === "diretor" && pedido) corpo.instrucao = pedido;
   return corpo;
 }
 
@@ -495,8 +495,8 @@ export function comArteRapidaTrocada<T>(dados: T, trabalho: TrabalhoGravado): T 
 
 // ------------------------------------------------------------ referência na hora
 
-/** Máximo de referências por lâmina ou conjunto (espelho de MAX_NO_ESTUDIO em ReferenciasDoEstudio). */
-const MAX_REFERENCIAS_NA_HORA = 2;
+/** Máximo de referências por lâmina ou conjunto (espelho de MAX_NO_ESTUDIO em ReferenciasDoEstudio; 3 desde 04/12/2026). */
+const MAX_REFERENCIAS_NA_HORA = 3;
 
 /** O texto colado é um link só (https ou http), sem espaço: vira referência pelo servidor. */
 export function ehLinkColado(texto: string | null | undefined): boolean {
@@ -507,7 +507,7 @@ export function ehLinkColado(texto: string | null | undefined): boolean {
 
 /**
  * A referência que acabou de chegar (arrastada, escolhida, colada ou por link)
- * entra na hora na lista escolhida, por último; passou de 2, sai a mais antiga.
+ * entra na hora na lista escolhida, por último; passou de 3, sai a mais antiga (a tela avisa qual saiu).
  */
 export function juntarReferenciaNaHora(escolhidas: string[], id: string, max = MAX_REFERENCIAS_NA_HORA): { ids: string[]; saiu: string | null } {
   const sem = escolhidas.filter((x) => x !== id);

@@ -208,7 +208,8 @@ describe("estudio-arte: conferencia de ortografia e identidade", () => {
     expect(e).toContain('notas.find((x) => x.r.papel === "identidade")?.r ?? (livre ? null : await artePublicadaMaisRecente(t.client_id, marcaDoTrabalho))');
     // Escolha da equipe na tela vale antes do Jev.
     expect(e.indexOf("escolhidasNaTela")).toBeLessThan(e.indexOf("await jevPerguntar("));
-    expect(fonte).toContain("const MAX_REFERENCIAS = 2;");
+    // 04/12/2026: até 3 referências (tela, configurar e gerador alinhados).
+    expect(fonte).toContain("const MAX_REFERENCIAS = MAX_REFERENCIAS_DE_ESTILO;");
   });
 });
 

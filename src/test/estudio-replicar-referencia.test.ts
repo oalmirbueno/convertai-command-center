@@ -236,8 +236,8 @@ describe("tela: modo da próxima geração e aviso da foto recomposta", () => {
     expect(versaoRecompos({ modo: "foto_real" })).toBe(false);
   });
 
-  it("o seletor do Estúdio escolhe até 2 (o gerador usa 2) e diz o papel de cada uma", () => {
-    expect(MAX_NO_ESTUDIO).toBe(2);
+  it("o seletor do Estúdio escolhe até 3 (04/12/2026; o gerador usa 3) e diz o papel de cada uma", () => {
+    expect(MAX_NO_ESTUDIO).toBe(3);
     expect(papelDaEscolhida(0, 1)).toBe("layout a replicar");
     expect(papelDaEscolhida(0, 2)).toBe("1ª: estrutura e layout");
     expect(papelDaEscolhida(1, 2)).toBe("2ª: tratamento da imagem");
