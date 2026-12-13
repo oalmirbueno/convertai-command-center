@@ -772,6 +772,14 @@ import { autorizarChamadaInterna } from "../agente-calendario/modulos/refazer-in
 import { type EscolhaDaFotoReal, escolherFotoReal } from "../agente-calendario/modulos/midia-da-peca-regras.ts";
 import { lerSaldo } from "../_shared/ia-motor.ts";
 import { escolherCapa, ESQUEMA_CAPAS } from "./modulos/escolha-da-capa.ts";
+// 04/12/2026: orçamento do pedido inteiro da lâmina, conferido uma vez antes do primeiro passo pago de gerarCard.
+import { comOrcamentoDaLamina, type OrcamentoDaLamina, orcamentoDaLamina, PROMPT_DE_REFERENCIA_CARACTERES } from "./modulos/orcamento-da-lamina.ts";
+import { MAX_ANEXOS_DA_LAMINA } from "../_shared/direcao-arte.ts";
+import { INSTRUCOES_DO_INVENTARIO, INSTRUCOES_DO_PREENCHIMENTO } from "./modulos/inventario-da-referencia.ts";
+import { INSTRUCOES_TEXTO_NA_GERACAO } from "./texto-da-lamina.ts";
+import { TETO_DE_ANEXOS_COM_ESTILO } from "./estilo-na-geracao.ts";
+import { usarEstiloNoTrabalho } from "../_shared/estilo-do-cliente.ts";
+import { templateEscolhidoNoTrabalho } from "../_shared/templates-de-design.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6324,6 +6332,78 @@ const NOME_DO_ANEXO: Partial<Record<TipoDoAnexo, string>> = {
   selo: "O selo da campanha",
 };
 
+/**
+ * 04/12/2026: o pedido inteiro desta lâmina para o orçamento (modulos/orcamento-da-lamina.ts), só com o
+ * que já está lido antes do primeiro passo pago. Conservador onde o caminho só se decide depois (panorama,
+ * foto, leituras já guardadas): conta a etapa que PODE rodar. Os modelos de preparo saem do catálogo
+ * (modeloPadrao, sem custo); papel sem modelo não entra (a etapa dele não cobraria).
+ */
+async function orcamentoDoPedidoDaLamina(
+  t: Trabalho,
+  card: CardDirecao,
+  e: { ordem: number; total: number; ads: boolean; livre: boolean; semFontes: boolean; kit: Kit; modeloImagem: ModeloIa; quadro: ReturnType<typeof quadroDoCard>; enxugarDesligado: boolean },
+): Promise<OrcamentoDaLamina> {
+  const idsDaLamina = card.referencias_ids || [];
+  const idsDoConjunto = t.direcao.referencias_ids || [];
+  const idsDaCapa = !idsDaLamina.length && !idsDoConjunto.length && e.ordem > 1 && e.total > 1 && !e.ads
+    ? (t.direcao.cards.find((c) => c.ordem === 1)?.referencias_ids) || []
+    : [];
+  const ids = idsDaLamina.length ? idsDaLamina : idsDoConjunto.length ? idsDoConjunto : idsDaCapa;
+  const refs = Math.min(new Set(ids).size, MAX_REFERENCIAS);
+  const rosto = !!lerRostoDoTrabalho(t.direcao, t.client_id) || usoDoAcervo(card) === "rosto" || (card.fotos_livres ?? []).some((f) => usoDaFotoLivre(f) === "rosto");
+  const estiloOuTemplate = usarEstiloNoTrabalho(t.direcao) || !!templateEscolhidoNoTrabalho(t.direcao);
+  const rapida = arteRapidaDa(t.direcao);
+  const textoEnxuto = !e.enxugarDesligado &&
+    precisaEnxugarNaGeracao({ card: card as CardDaR5, total: e.total, capaComVersao: card.ordem === 1 && !!versaoAtual(t, 1), ads: e.ads });
+  // Logo: a principal ou, fora da escolha "principal", a alternativa (logosDoKit volta à principal se a pedida falhar).
+  const temPrincipal = !!(e.kit && (e.kit.logo_path || e.kit.logo_file_id));
+  const temAlternativa = !!(e.kit && (e.kit.logo_alt_path || e.kit.logo_alt_file_id));
+  const logo = levaLogo(t, e.ordem) && (temPrincipal || (temAlternativa && escolhaDaLamina(t, card) !== "principal"));
+  // Adaptação e inventário só quando podem ligar (fotos do cliente: 0, não se sabe ainda o que abre).
+  const replicaPossivel = refs > 0 && !e.ads;
+  const adaptacao = tentaAdaptar({ replicar: replicaPossivel, direcao: t.direcao, copy: copyDaLamina(card), fotosDoCliente: 0, temImagemDaReferencia: true });
+  const inventario = replicaPossivel && fidelidadeDaLamina(card, t.direcao) !== "criativa";
+  const preenchimentoDaArteRapida = !e.ads && !!(rapida && rapida.inventario_da_referencia && rapida.fidelidade !== "criativo");
+  // Base (foto, fotos livres, panorama) e recorte usam quadro.tamanho mesmo sem layout; 2:3 sem layout ou com reserva.
+  const tamanhos = new Set<string>();
+  if (card.layout || card.imagens_ids?.length || card.fotos_livres?.length || usaPanorama(t, card, e.modeloImagem)) tamanhos.add(e.quadro.tamanho);
+  if (!card.layout || !e.quadro.fixo) tamanhos.add(TAMANHO_2X3);
+  const pedido = {
+    ads: e.ads,
+    refs,
+    adaptacao,
+    inventario,
+    textoEnxuto,
+    logo,
+    preenchimentoDaArteRapida,
+    // Fontes do livre; escolha de referências (sem referência) ou série e termo (com); adaptação; rosto; separação da capa.
+    // Sem referência, a lâmina 2+ com capa gerada segue a capa (sem a escolha de referências do Jev).
+    jevs: (e.livre && e.semFontes ? 1 : 0) + (refs ? 2 : e.ordem > 1 && versaoAtual(t, 1) ? 0 : 1) +(adaptacao ? 1 : 0) + (rosto ? 1 : 0) + (e.ordem > 1 ? 1 : 0),
+    textoDaSerie: t.direcao.cards.reduce((s, c) => s + String(c.texto_exato || "").length, 0) + String(t.direcao.conceito || "").length,
+    qualidade: (QUALIDADES.includes(t.qualidade as Qualidade) ? t.qualidade : QUALIDADE_PADRAO) as Qualidade,
+    tamanhos: Array.from(tamanhos),
+    // Anexos da lâmina (base incluída) mais as fotos do rosto; com estilo ou template, o teto deles.
+    anexos: Math.max(MAX_ANEXOS_DA_LAMINA + (rosto ? MAX_FOTOS_ESCOLHIDAS : 0), estiloOuTemplate ? TETO_DE_ANEXOS_COM_ESTILO : 0),
+    promptCaracteres: PROMPT_DE_REFERENCIA_CARACTERES,
+    sistemas: {
+      texto_enxuto: INSTRUCOES_TEXTO_NA_GERACAO.length,
+      leitura_da_logo: SISTEMA_LOGO.length,
+      molde: SISTEMA_MOLDE.length,
+      leitura_do_conteudo: SISTEMA_LEITURA_DO_CONTEUDO.length,
+      cena: SISTEMA_DA_CENA.length,
+      inventario: INSTRUCOES_DO_INVENTARIO.length,
+      preenchimento: INSTRUCOES_DO_PREENCHIMENTO.length,
+    },
+  };
+  const precisaLeitor = pedido.logo || refs > 0;
+  const precisaDiretor = textoEnxuto || adaptacao || inventario || preenchimentoDaArteRapida;
+  const [leitura, diretor] = await Promise.all([
+    precisaLeitor ? modeloPadrao("leitura").catch(() => null) : Promise.resolve(null),
+    precisaDiretor ? modeloPadrao("diretor_arte").catch(() => null) : Promise.resolve(null),
+  ]);
+  return orcamentoDaLamina(pedido, { imagem: e.modeloImagem, leitura, diretor_arte: diretor });
+}
+
 async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
   // 23/10 (velocidade): tempo de cada etapa antes do gerador, no log "estudio-arte: tempos da lâmina".
   const tempos = cronometro();
@@ -6362,8 +6442,14 @@ async function gerarCard(ch: Chamador, corpo: Record<string, unknown>) {
     }),
   ]);
   const dasEntregas = livre ? { bloco: "", variedade: "" } : await dasEntregasP;
+  // O pedido inteiro desta lâmina (preparo, Jev e imagem) conferido UMA vez na carteira do trabalho antes da
+  // escolha de fontes, a primeira operação que pode cobrar; os passos pagos seguintes vêm depois dela.
+  // A conferência de cada chamada no motor continua; isto é estimativa, não reserva.
+  const orcamento = await orcamentoDoPedidoDaLamina(t, card, {
+    ordem, total, ads, livre, semFontes: !fontesLidas.length, kit, modeloImagem, quadro, enxugarDesligado: corpo.enxugar === false,
+  });
   // 20/10: arte livre sem fonte escolhe o par da biblioteca pelo pedido (não recusa com "defina a tipografia").
-  const fontes = !fontesLidas.length && livre ? await escolherFontesDoLivre(t, ch.userId) : fontesLidas;
+  const fontes = await comOrcamentoDaLamina(t.client_id, t.id, orcamento, () => (!fontesLidas.length && livre ? escolherFontesDoLivre(t, ch.userId) : fontesLidas));
   // Frente RO, fase 2: as regras que a equipe ensinou ao Estúdio (EVITAR primeiro). As EVITAR entram no prompt
   // com prioridade e a versão guarda quais seguiu (a tela mostra "Segui: ...", com o Esquecer da regra).
   const regrasDaGeracaoLidas = ads ? [] : await regrasDoEstudio(t);
