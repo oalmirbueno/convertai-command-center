@@ -1,6 +1,7 @@
 import { chave as chaveDoPainel } from '../_shared/chaves.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { sendResendEmail } from '../_shared/resend.ts'
+import { enviarComRevalidacao } from './modulos/revalidar-envio.ts'
 
 const MAX_RETRIES = 5
 const DEFAULT_BATCH_SIZE = 10
@@ -55,7 +56,7 @@ function parseJwtClaims(token: string): Record<string, unknown> | null {
 
 // Move a message to the dead letter queue and log the reason.
 async function moveToDlq(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any, "public">>,
   queue: string,
   msg: { msg_id: number; message: Record<string, unknown> },
   reason: string
@@ -270,17 +271,40 @@ Deno.serve(async (req) => {
           && /^[A-Za-z0-9._:-]{1,128}$/.test(payload.message_id.trim())
             ? payload.message_id.trim()
             : `email-queue:${queue}:${msg.msg_id}`
-        await sendResendEmail(
-          {
-            from: payload.from,
-            to: [payload.to],
-            subject: payload.subject,
-            html: payload.html,
-            text: payload.text,
-          },
-          { idempotencyKey: providerIdempotencyKey },
+        // billing-reminder: confere perfil, destinatário e o mesmo título/valor
+        // AGORA, a cada tentativa, logo antes do Resend. Os demais passam direto.
+        const envio = await enviarComRevalidacao(supabase, payload, () =>
+          sendResendEmail(
+            {
+              from: payload.from,
+              to: [payload.to],
+              subject: payload.subject,
+              html: payload.html,
+              text: payload.text,
+            },
+            { apiKey: resendApiKey, idempotencyKey: providerIdempotencyKey },
+          ),
         )
 
+        if (envio.resultado === 'dlq') {
+          // Inválido para sempre (pago, perdoado, trocado, pausado, sem vínculo): nunca "sent".
+          await moveToDlq(supabase, queue, msg, envio.motivo.slice(0, 1000))
+          continue
+        }
+        if (envio.resultado === 'tentar_depois') {
+          // Banco indisponível na conferência: conta como tentativa e volta quando o VT expirar.
+          await supabase.from('email_send_log').insert({
+            message_id: payload.message_id,
+            template_name: payload.label || queue,
+            recipient_email: payload.to,
+            status: 'failed',
+            error_message: envio.motivo.slice(0, 1000),
+          })
+          if (payload?.message_id && typeof payload.message_id === 'string') {
+            failedAttemptsByMessageId.set(payload.message_id, failedAttempts + 1)
+          }
+          continue
+        }
 
         // Log success
         await supabase.from('email_send_log').insert({

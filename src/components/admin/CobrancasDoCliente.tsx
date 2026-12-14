@@ -127,13 +127,16 @@ export default function CobrancasDoCliente({ clientId }: { clientId: string }) {
   };
 
   const pendentes = linhas.filter((l) => l.status === "pending").length;
-  const pagas = linhas.length - pendentes;
+  // 14/12/2026: perdoada não é paga nem pendente (saldo perdoado pelo servidor, sem entrada de caixa).
+  const perdoadas = linhas.filter((l) => l.status === "forgiven").length;
+  const pagas = linhas.length - pendentes - perdoadas;
   const estado =
     linhas.length === 0
       ? undefined
       : [
           pendentes ? `${pendentes} ${pendentes === 1 ? "pendente" : "pendentes"}` : "",
           pagas ? `${pagas} ${pagas === 1 ? "paga" : "pagas"}` : "",
+          perdoadas ? `${perdoadas} ${perdoadas === 1 ? "perdoada" : "perdoadas"}` : "",
         ]
           .filter(Boolean)
           .join(" · ");
@@ -168,7 +171,9 @@ export default function CobrancasDoCliente({ clientId }: { clientId: string }) {
                 (rascunho.due || linha.due_date) !== linha.due_date);
             const paga = linha.status === "paid";
             const parcial = linha.status === "partial";
-            const ocupada = salvando === linha.id;
+            // Perdoada é histórico protegido no banco: sem editar valor/vencimento, sem Recebi.
+            const perdoada = linha.status === "forgiven";
+            const ocupada = salvando === linha.id || perdoada;
             return (
               // Celular: descrição e ação na mesma linha, campos embaixo.
               // Computador: tudo numa linha, colunas alinhadas entre as linhas.
@@ -178,8 +183,8 @@ export default function CobrancasDoCliente({ clientId }: { clientId: string }) {
                     <p className={juntar(texto.corpo, "min-w-0 truncate font-medium")}>
                       {linha.description || (linha.type === "renewal" ? "Mensalidade" : "Cobrança")}
                     </p>
-                    <span className={juntar(etiqueta, "ml-2", paga ? "bg-muted text-success" : parcial ? "bg-info/10 text-info" : "bg-warning/10 text-warning")}>
-                      {paga ? `Paga${linha.paid_date ? ` ${linha.paid_date.slice(8, 10)}/${linha.paid_date.slice(5, 7)}` : ""}` : parcial ? "Paga em parte" : "Pendente"}
+                    <span className={juntar(etiqueta, "ml-2", perdoada ? "bg-muted text-muted-foreground" : paga ? "bg-muted text-success" : parcial ? "bg-info/10 text-info" : "bg-warning/10 text-warning")}>
+                      {perdoada ? "Perdoada" : paga ? `Paga${linha.paid_date ? ` ${linha.paid_date.slice(8, 10)}/${linha.paid_date.slice(5, 7)}` : ""}` : parcial ? "Paga em parte" : "Pendente"}
                     </span>
                   </div>
                   <p className={juntar(texto.auxiliar, "mt-0.5 truncate tabular-nums")}>
@@ -206,6 +211,7 @@ export default function CobrancasDoCliente({ clientId }: { clientId: string }) {
                       }))
                     }
                     className={juntar(campo, "tabular-nums")}
+                    disabled={perdoada}
                     aria-label="Valor da cobrança"
                   />
                   <input
@@ -221,6 +227,7 @@ export default function CobrancasDoCliente({ clientId }: { clientId: string }) {
                       }))
                     }
                     className={juntar(campo, "tabular-nums")}
+                    disabled={perdoada}
                     aria-label="Vencimento da cobrança"
                   />
                 </div>
@@ -255,7 +262,7 @@ export default function CobrancasDoCliente({ clientId }: { clientId: string }) {
                         <RotateCcw className="h-4 w-4" aria-hidden="true" />
                       </button>
                     ) : (
-                      parcial ? null : (
+                      parcial || perdoada ? null : (
                         <button
                           type="button"
                           disabled={ocupada}

@@ -7,6 +7,11 @@ import {
   EMAIL_FROM_DOMAIN,
   EMAIL_SITE_NAME,
 } from '../_shared/email-config.ts'
+import { vinculoMinimo, vinculoValido, type VinculoDaCobranca } from '../check-renewals/modulos/titulo-renovacao.ts'
+
+// Lembrete de cobrança: só o servidor manda, sempre preso a um título
+// (a fila confere o título de novo antes do Resend).
+const TEMPLATE_COM_VINCULO = 'billing-reminder'
 // O navegador guarda a resposta do preflight (OPTIONS) em vez de perguntar de novo a cada chamada.
 const corsHeaders = { ...corsDoSupabase, 'Access-Control-Max-Age': '7200' }
 
@@ -123,6 +128,7 @@ Deno.serve(async (req) => {
   // aleatorio e cada chamada e um envio novo, como sempre foi.
   let callerProvidedKey = false
   let templateData: Record<string, any> = {}
+  let vinculoBruto: unknown = undefined
   try {
     const body = await req.json()
     templateName = body.templateName || body.template_name
@@ -139,6 +145,7 @@ Deno.serve(async (req) => {
     if (body.templateData && typeof body.templateData === 'object') {
       templateData = body.templateData
     }
+    vinculoBruto = body.vinculo
   } catch {
     return new Response(
       JSON.stringify({ error: 'Invalid JSON in request body' }),
@@ -157,6 +164,32 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }
     )
+  }
+
+  // 0. billing-reminder: só cron interno ou chave de serviço, e só com o
+  // vínculo mínimo do título. O valor e o vencimento do e-mail saem do
+  // vínculo, para o texto bater com o que a fila vai conferir.
+  let vinculo: VinculoDaCobranca | null = null
+  if (templateName === TEMPLATE_COM_VINCULO) {
+    const chamadaDeServidor = internalCron || callerToken === supabaseServiceKey
+    if (!chamadaDeServidor) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+    if (!vinculoValido(vinculoBruto)) {
+      return new Response(
+        JSON.stringify({ error: 'vinculo is required for billing-reminder' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+    vinculo = vinculoMinimo(vinculoBruto)
+    templateData = {
+      ...templateData,
+      amount: new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(vinculo.amount),
+      dueDate: `${vinculo.due_date.slice(8, 10)}/${vinculo.due_date.slice(5, 7)}/${vinculo.due_date.slice(0, 4)}`,
+    }
   }
 
   // 1. Look up template from registry (early — needed to resolve recipient)
@@ -429,6 +462,7 @@ Deno.serve(async (req) => {
       idempotency_key: idempotencyKey,
       unsubscribe_token: unsubscribeToken,
       queued_at: new Date().toISOString(),
+      ...(vinculo ? { vinculo } : {}),
     },
   })
 

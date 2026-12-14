@@ -28,6 +28,7 @@ import {
 import ClientVault from "@/components/vault/ClientVault";
 import { supabase } from "@/integrations/supabase/client";
 import CobrancasDoCliente from "@/components/admin/CobrancasDoCliente";
+import CiclosDoClienteAdmin from "@/components/financeiro/CiclosDoClienteAdmin";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -609,51 +610,22 @@ export default function EditClientDrawer({
     setPaySubmitting(false);
   };
 
-  // Travar (Standby) e Retornar: mesmas regras de antes, só saíram do meio do JSX.
+  // Retomada é alteração de estado, nunca uma baixa ou emissão de título.
   const retornarCliente = async () => {
+    if (!(await confirmDialog({
+      title: "Reativar o plano?",
+      description: "O plano volta a prever ciclos. Os títulos anteriores permanecem e nenhum pagamento será registrado.",
+      confirmLabel: "Reativar",
+    }))) return;
     setSaving(true);
     try {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const nextDate = new Date();
-      nextDate.setMonth(nextDate.getMonth() + 1);
-      const nextStr = nextDate.toISOString().slice(0, 10);
-      const planValNum = Number(client.plan_value) || 0;
-
-      const { error } = await supabase.from("profiles").update({
-        plan_status: "active",
-        plan_renewal_date: planValNum > 0 ? nextStr : (client.plan_renewal_date || null),
-      }).eq("id", client.id);
+      const { error } = await supabase.from("profiles").update({ plan_status: "active" })
+        .eq("id", client.id).eq("plan_status", "standby").select("id").single();
       if (error) throw error;
-
-      // Retomada = ciclo atual JÁ pago + próxima renovação pendente
-      if (planValNum > 0) {
-        await supabase.from("billing").insert([
-          {
-            client_id: client.id,
-            type: "renewal",
-            amount: planValNum,
-            due_date: todayStr,
-            paid_date: todayStr,
-            paid_amount: planValNum,
-            description: "Mensalidade · Retomada de Standby (pago)",
-            status: "paid",
-          },
-          {
-            client_id: client.id,
-            type: "renewal",
-            amount: planValNum,
-            due_date: nextStr,
-            description: "Mensalidade",
-            status: "pending",
-          },
-        ] as any);
-      }
-
       setPlanStatus("active");
-      await notifyUser(client.id, "Seu plano foi reativado. Bem-vindo de volta!", "project", "/dashboard");
       queryClient.invalidateQueries({ queryKey: ["clients"] });
-      queryClient.invalidateQueries({ queryKey: ["billing"] });
-      toast.success(planValNum > 0 ? "Cliente reativado. Pagamento do ciclo registrado e próxima renovação agendada." : "Cliente reativado.");
+      queryClient.invalidateQueries({ queryKey: ["ciclos-cliente", client.id] });
+      toast.success("Plano reativado. Pagamentos preservados.");
     } catch (e: any) { toast.error(e.message || "Erro ao reativar"); }
     setSaving(false);
   };
@@ -1206,6 +1178,11 @@ export default function EditClientDrawer({
 
                 {/* Cobranças editáveis: valor, vencimento e pago/pendente. É o
                     caminho de corrigir o financeiro sem caçar linha no banco. */}
+                {/* 14/12/2026: mensalidade, adicionais e avulsos/parcelas separados por serviço, com vencidos,
+                    mês atual, próximo mês, previsão e perdão auditável. Carrega só com a aba aberta. */}
+                {client?.id && abaAberta === "plano" && (
+                  <div className={BLOCO}><CiclosDoClienteAdmin cliente={client as never} /></div>
+                )}
                 {client?.id && <div className={BLOCO}><CobrancasDoCliente clientId={client.id} /></div>}
 
                 {/* Pagamentos de projetos não recorrentes */}

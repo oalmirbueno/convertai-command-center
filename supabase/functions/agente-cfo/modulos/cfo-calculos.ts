@@ -37,6 +37,8 @@ export interface CobrancaDoCFO {
   due_date: string | null;
   paid_date?: string | null;
   description?: string | null;
+  /** Saldo perdoado (financeiro_perdoar_titulo): não é mais aberto; o recebido anterior segue no caixa. */
+  perdao_id?: string | null;
 }
 
 export interface ParcelaDoCFO {
@@ -49,6 +51,8 @@ export interface ParcelaDoCFO {
   paid_date?: string | null;
   description?: string | null;
   projeto?: string | null;
+  /** Saldo perdoado (financeiro_perdoar_titulo): não é mais aberto; o recebido anterior segue no caixa. */
+  perdao_id?: string | null;
 }
 
 export interface DespesaDoCFO {
@@ -69,6 +73,7 @@ export interface ClienteDoCFO {
   plan_name: string | null;
   plan_value: Valor;
   plan_status: string | null;
+  cobranca_pausada?: boolean;
   client_type: string | null;
   interno: boolean;
 }
@@ -180,7 +185,8 @@ export function recebidoDe(linha: { amount: Valor; paid_amount?: Valor; status: 
 }
 
 /** O que ainda falta entrar de uma parcela de projeto aberta (a parcial guarda o resto na própria linha). */
-export function emAbertoDe(linha: { amount: Valor; paid_amount?: Valor; status: string | null }): number {
+export function emAbertoDe(linha: { amount: Valor; paid_amount?: Valor; status: string | null; perdao_id?: string | null }): number {
+  if (linha.perdao_id) return 0;
   if (linha.status === "pending") return numero(linha.amount);
   if (linha.status === "partial") return Math.max(0, numero(linha.amount) - numero(linha.paid_amount));
   return 0;
@@ -191,8 +197,8 @@ export function emAbertoDe(linha: { amount: Valor; paid_amount?: Valor; status: 
  * "partial" e cria uma linha "pending" com o saldo restante (01/11/2026, dono: "saldo fica só na linha nova").
  * Contar o resto da parcial de novo dobrava o atrasado e mantinha o cliente devendo depois de quitar.
  */
-export function emAbertoDaCobranca(linha: { amount: Valor; paid_amount?: Valor; status: string | null }): number {
-  if (linha.status !== "pending") return 0;
+export function emAbertoDaCobranca(linha: { amount: Valor; paid_amount?: Valor; status: string | null; perdao_id?: string | null }): number {
+  if (linha.status !== "pending" || linha.perdao_id) return 0;
   return Math.max(0, numero(linha.amount) - numero(linha.paid_amount));
 }
 
@@ -485,8 +491,11 @@ export function retratoDoCFO(d: DadosDoCFO, opcoes: { meses?: number; essenciais
   const ativos = d.clientes.filter((c) => numero(c.plan_value) > 0 && c.plan_status === "active" && c.client_type !== "one_off" && !c.interno);
   const idsAtivos: Record<string, boolean> = {};
   for (const c of ativos) idsAtivos[c.id] = true;
-  const pausadosOuFora: Record<string, boolean> = {};
-  for (const c of d.clientes) if (c.interno || c.plan_status === "standby" || c.plan_status === "inactive") pausadosOuFora[c.id] = true;
+  // A pausa retira sugestões de contato, sem apagar o saldo do relatório.
+  const sugerirCobranca = (id: string | null) => {
+    const c = id && clientePorId[id];
+    return c && c.plan_status === "active" && !c.interno && !c.cobranca_pausada;
+  };
 
   const operacionais = d.despesas.filter((e) => !ehCapital(e));
 
@@ -548,17 +557,20 @@ export function retratoDoCFO(d: DadosDoCFO, opcoes: { meses?: number; essenciais
 
   // ---- atrasados
   const receberAtrasado: Retrato["atrasados"]["receber"] = [];
+  const sugestoes = new Set<(typeof receberAtrasado)[number]>();
   for (const b of d.cobrancas) {
     if (b.type === "ads_recharge" || !b.due_date || b.due_date >= hoje) continue;
     const aberto = emAbertoDaCobranca(b);
     if (aberto <= 0.009) continue;
     receberAtrasado.push({ id: b.id, cliente: nomeDo(b.client_id), valor: aberto, vencimento: b.due_date, dias: diasEntre(b.due_date, hoje) });
+    if (sugerirCobranca(b.client_id)) sugestoes.add(receberAtrasado[receberAtrasado.length - 1]);
   }
   for (const p of d.parcelas) {
     if (!p.due_date || p.due_date >= hoje) continue;
     const aberto = emAbertoDe(p);
     if (aberto <= 0.009) continue;
     receberAtrasado.push({ id: p.id, cliente: nomeDo(p.client_id), valor: aberto, vencimento: p.due_date, dias: diasEntre(p.due_date, hoje) });
+    if (sugerirCobranca(p.client_id)) sugestoes.add(receberAtrasado[receberAtrasado.length - 1]);
   }
   receberAtrasado.sort((a, b) => b.valor - a.valor);
   const pagarAtrasado: Retrato["atrasados"]["pagar"] = [];
@@ -884,8 +896,10 @@ export function retratoDoCFO(d: DadosDoCFO, opcoes: { meses?: number; essenciais
 
   // ---- o que fazer neste mês e o que não gastar
   const acoesDoMes: AcaoSugerida[] = [];
-  if (receberAtrasado.length) {
-    acoesDoMes.push({ chave: "cobrar", titulo: `Cobrar ${reais(totalReceber)} atrasados`, detalhe: `${receberAtrasado.slice(0, 5).map((x) => `${x.cliente} ${reais(x.valor)}`).join(", ")}. Você cobra (WhatsApp ou ligação): o painel não envia cobrança sozinho.`, valor: totalReceber });
+  const acionaveis = receberAtrasado.filter((item) => sugestoes.has(item));
+  const totalAcionavel = acionaveis.reduce((s, x) => s + x.valor, 0);
+  if (acionaveis.length) {
+    acoesDoMes.push({ chave: "cobrar", titulo: `Cobrar ${reais(totalAcionavel)} atrasados`, detalhe: `${acionaveis.slice(0, 5).map((x) => `${x.cliente} ${reais(x.valor)}`).join(", ")}. Confira o saldo e a autorização antes de qualquer contato.`, valor: totalAcionavel });
   }
   const cortaveis = cortes.filter((c) => !c.essencial);
   if (cortaveis.length && (margemMensal < 0 || saldoLivre < 0)) {

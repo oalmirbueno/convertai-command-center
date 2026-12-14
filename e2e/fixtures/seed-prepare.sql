@@ -46,6 +46,8 @@ BEGIN
       ('profiles','public','notify_ops_sync'),('profiles','public','update_updated_at_column'),
       ('profiles','app_private','capture_legacy_first_access_token'),('profiles','app_private','guard_profile_editable_fields'),
       ('profiles','public','plano_mudou_atualiza_cobranca_e_crm'),
+      ('profiles','app_private','marcar_reativacao_financeira'),
+      ('profiles','app_private','produto_crm_pausa_mudou'),
       ('projects','public','notify_ops_sync'),('projects','public','update_updated_at_column'),
       ('tasks','public','notify_ops_sync'),('tasks','public','update_updated_at_column'),
       ('tasks','public','update_milestone_progress'),('tasks','public','editorial_lock_task_sync_trigger'),
@@ -58,6 +60,48 @@ BEGIN
       ('projects','public','mcp_project_grants_revoke_on_project_change')
     )
   ) THEN RAISE EXCEPTION 'E2E_UNREVIEWED_FIXTURE_TRIGGER'; END IF;
+  -- The synthetic seed sets plan_status. Only the reviewed local date assignment
+  -- may run here. Reject a changed body, additional binding or definer rights.
+  IF (SELECT count(*) FROM pg_trigger t
+      WHERE t.tgrelid='public.profiles'::regclass AND NOT t.tgisinternal
+        AND (t.tgname='marcar_reativacao_financeira'
+          OR t.tgfoid=to_regprocedure('app_private.marcar_reativacao_financeira()')::oid)) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+       WHERE t.tgrelid='public.profiles'::regclass AND NOT t.tgisinternal
+         AND t.tgname='marcar_reativacao_financeira'
+         AND p.oid=to_regprocedure('app_private.marcar_reativacao_financeira()')::oid
+         AND NOT p.prosecdef AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+         AND p.proconfig=ARRAY['search_path=""']::text[]
+         AND t.tgtype=19 AND t.tgenabled='O' AND t.tgqual IS NULL AND t.tgnargs=0
+         AND t.tgattr::text=(
+           SELECT string_agg(attnum::text,' ' ORDER BY attname DESC) FROM pg_attribute
+           WHERE attrelid=t.tgrelid AND NOT attisdropped AND attname IN ('plan_status','ciclo_reativado_em'))
+         AND replace(p.prosrc,chr(13),'')=$reviewed$
+BEGIN
+  NEW.ciclo_reativado_em := CASE WHEN OLD.plan_status IS DISTINCT FROM 'active' AND NEW.plan_status = 'active'
+    THEN (now() AT TIME ZONE 'America/Sao_Paulo')::date ELSE OLD.ciclo_reativado_em END;
+  RETURN NEW;
+END;
+$reviewed$
+     ) THEN RAISE EXCEPTION 'E2E_REACTIVATION_TRIGGER_CHANGED'; END IF;
+  -- This second trigger runs only when cobranca_pausada changes. The seed
+  -- never writes that column. Check the binding and exact reviewed body.
+  IF (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid='public.profiles'::regclass
+        AND NOT t.tgisinternal AND (t.tgname='produto_crm_pausa_mudou_trg'
+          OR t.tgfoid=to_regprocedure('app_private.produto_crm_pausa_mudou()')::oid)) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+       WHERE t.tgrelid='public.profiles'::regclass AND NOT t.tgisinternal
+         AND t.tgname='produto_crm_pausa_mudou_trg'
+         AND p.oid=to_regprocedure('app_private.produto_crm_pausa_mudou()')::oid
+         AND p.prosecdef AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+         AND p.proconfig=ARRAY['search_path=""']::text[]
+         AND t.tgtype=17 AND t.tgenabled='O' AND t.tgqual IS NOT NULL AND t.tgnargs=0
+         AND t.tgattr::text=(SELECT attnum::text FROM pg_attribute
+           WHERE attrelid=t.tgrelid AND NOT attisdropped AND attname='cobranca_pausada')
+         AND encode(sha256(convert_to(replace(p.prosrc,chr(13),''),'UTF8')),'hex')='15c20eea33d5c3968c69ed7943617bebb5f43b4210d598ed1bf6b16a09b207c7'
+     ) THEN RAISE EXCEPTION 'E2E_CRM_PAUSE_TRIGGER_CHANGED'; END IF;
   -- The plan trigger only reacts to UPDATE OF plan_value; the seed never
   -- writes plan_value. Require exactly the reviewed binding, fail closed.
   IF (SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid

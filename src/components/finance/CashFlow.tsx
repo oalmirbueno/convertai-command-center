@@ -1,3 +1,4 @@
+import { saldoLiquidoDaCobranca, saldoLiquidoDaParcela } from "@/lib/financeiro/ciclosDoCliente";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -318,9 +319,10 @@ export default function CashFlow({ billing: cobrancas = [], projectPayments = []
         const k = monthKey(paidAt);
         if (map[k]) map[k].receitas += paidAmount;
         // Saldo restante já é representado por um novo billing pendente.
-      } else if (due) {
+      }
+      if (due) {
         const k = monthKey(due);
-        if (map[k]) map[k].pendReceita += amount;
+        if (map[k]) map[k].pendReceita += saldoLiquidoDaCobranca(b);
       }
     });
 
@@ -336,9 +338,10 @@ export default function CashFlow({ billing: cobrancas = [], projectPayments = []
         } else if (i.status === "partial" && paidAt) {
           const k = monthKey(paidAt);
           if (map[k]) map[k].receitas += Number(i.paid_amount) || 0;
-        } else if (due) {
+        }
+        if (due) {
           const k = monthKey(due);
-          if (map[k]) map[k].pendReceita += amount;
+          if (map[k]) map[k].pendReceita += saldoLiquidoDaParcela(i);
         }
       });
     });
@@ -612,22 +615,22 @@ export default function CashFlow({ billing: cobrancas = [], projectPayments = []
 
   const accountsReceivable = useMemo(() => {
     const out: any[] = [];
-    (billingFiltered || []).filter((b: any) => b.status === "pending").forEach((b: any) => {
+    (billingFiltered || []).filter((b: any) => saldoLiquidoDaCobranca(b) > 0).forEach((b: any) => {
       const due = parseDate(b.due_date);
       if (!due) return;
       out.push({
-        id: b.id, source: "billing", description: b.description || b.type, amount: Number(b.amount) || 0,
+        id: b.id, source: "billing", description: b.description || b.type, amount: saldoLiquidoDaCobranca(b),
         due_date: b.due_date, overdue: due < today, daysUntil: Math.ceil((due.getTime() - today.getTime()) / 86400000),
         client: b.client?.full_name || b.client?.company_name || "-",
       });
     });
     (paymentsFiltered || []).forEach((p: any) => {
-      (p.installments || []).filter((i: any) => i.status === "pending" || i.status === "partial").forEach((i: any) => {
+      (p.installments || []).filter((i: any) => saldoLiquidoDaParcela(i) > 0).forEach((i: any) => {
         const due = parseDate(i.due_date);
         if (!due) return;
         out.push({
           id: i.id, source: "installment", description: `${p.project?.name || "Projeto"} · Parcela`,
-          amount: Math.max((Number(i.amount) || 0) - (Number(i.paid_amount) || 0), 0), due_date: i.due_date, overdue: due < today,
+          amount: saldoLiquidoDaParcela(i), due_date: i.due_date, overdue: due < today,
           daysUntil: Math.ceil((due.getTime() - today.getTime()) / 86400000),
           client: p.client?.full_name || p.client?.company_name || "-",
         });

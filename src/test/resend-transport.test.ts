@@ -114,7 +114,7 @@ describe("email transport static contracts", () => {
     const source = read("supabase/functions/process-email-queue/index.ts");
     expect(source).toContain("providerIdempotencyKey");
     expect(source).toContain("payload.message_id.trim()");
-    expect(source).toContain("{ idempotencyKey: providerIdempotencyKey }");
+    expect(source).toContain("{ apiKey: resendApiKey, idempotencyKey: providerIdempotencyKey }");
   });
 
   it("derives every active sender domain from portable email configuration", () => {

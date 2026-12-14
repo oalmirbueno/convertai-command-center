@@ -27,6 +27,8 @@ export interface CobrancaLida {
   paid_amount?: number | string | null;
   due_date?: string | null;
   paid_date?: string | null;
+  /** Perdão registrado pelo servidor (financeiro_perdoes). Cobrança perdoada também tem status "forgiven". */
+  perdao_id?: string | null;
 }
 
 export interface SituacaoDaCobranca {
@@ -55,7 +57,7 @@ const br = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso
  */
 export function saldoDaCobranca(c: CobrancaLida): number {
   const status = String(c.status || "").toLowerCase();
-  if (status !== "pending") return 0;
+  if (status !== "pending" || c.perdao_id) return 0;
   return saldoDaLinha(c);
 }
 
@@ -66,6 +68,8 @@ export function saldoDaCobranca(c: CobrancaLida): number {
 export function saldoDaParcela(c: CobrancaLida): number {
   const status = String(c.status || "").toLowerCase();
   if (status !== "pending" && status !== "partial") return 0;
+  // 14/12/2026: parcela parcial perdoada continua "partial" (o recebido fica no caixa), mas não deve mais nada.
+  if (c.perdao_id) return 0;
   return saldoDaLinha(c);
 }
 
@@ -84,7 +88,7 @@ export function situacaoDoCliente(cobrancas: CobrancaLida[], hoje: string): Situ
   for (const c of cobrancas) {
     if (c.type === "ads_recharge") continue;
     const venc = dia(c.due_date);
-    const saldo = saldoDaCobranca(c);
+    const saldo = c.type === "installment" ? saldoDaParcela(c) : saldoDaCobranca(c);
     if (saldo > 0 && venc && venc < hoje) {
       if (!atrasada || venc < dia(atrasada.due_date)) atrasada = c;
       continue;
