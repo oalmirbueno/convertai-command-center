@@ -1,3 +1,4 @@
+import ConsultaCompetencias from "@/components/financeiro/ConsultaCompetencias";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -112,7 +113,7 @@ export default function ClientFinanceiro() {
     refetchInterval: 15000,
   });
 
-  const { data: myProjectPayments, isLoading: loadingProjetos } = useQuery({
+  const { data: myProjectPayments, isError: erroProjetos, isLoading: loadingProjetos } = useQuery({
     queryKey: ["client-project-payments", clientId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -292,6 +293,7 @@ export default function ClientFinanceiro() {
         <Carregando forma="aba" rotulo="Carregando dados financeiros" />
       ) : (
       <>
+      {clientId && !erroNoBilling && !erroProjetos && <ConsultaCompetencias key={clientId} titular={clientId} contas={billing || []} projetos={myProjectPayments || []} />}
       {/* ========== SEÇÃO 1: MEU PLANO (cartão de tinta) + SEÇÃO 3: RECARGAS PARA CONFIRMAR (cartão sólido) ========== */}
       <div className={juntar(espaco.grade, "grid-cols-1 items-stretch", aoLadoDoPlano && "lg:grid-cols-5")}>
         <Card title="Plano" variant="ink" collapsible={false} className={aoLadoDoPlano ? "lg:col-span-3" : undefined}>
