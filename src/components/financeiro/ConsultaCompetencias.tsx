@@ -1,3 +1,4 @@
+import { campo, juntar, superficie, texto } from "@/components/sistema/estilos";
 import { useState } from "react";
 import { saldoDaCobranca, saldoDaParcela } from "@/lib/clientes/situacaoDaCobranca";
 import { todayBR } from "@/lib/dateBR";
@@ -55,25 +56,26 @@ export default function ConsultaCompetencias(props: Dados) {
   const visiveis = atrasos ? vencidas : todas;
   const soma = (itens: Linha[]) => dinheiro(itens.reduce((n,l)=>n+l.valor,0));
   const noMes = (m: string) => todas.filter(l=>l.vence >= hoje && l.vence.startsWith(m));
-  return <details className="rounded-2xl border border-border bg-card p-4">
+  return <details className={juntar(superficie.divisoria, "py-4")}>
     <summary className="cursor-pointer font-semibold">Saldos por competência</summary>
-    <p className="my-2 text-sm text-muted-foreground">Somente saldos lançados em reais. Sem previsões, recargas ou serviços freelance. Quando falta a competência, usamos o mês do vencimento.{props.admin && " Esta consulta inclui todas as marcas e períodos do cliente."}</p>
-    {props.admin && <select aria-label="Cliente da consulta" className="max-w-full rounded-lg border bg-background p-2" value={selecionado} onChange={e=>{selecionar(e.target.value);filtrar(false);}}>
+    <p className={juntar(texto.auxiliar,"my-2")}>Saldos lançados em reais, sem previsões, recargas ou serviços freelance.</p>
+    <p className={juntar(texto.auxiliar,"mb-2")}>Sem competência, vale o mês do vencimento.{props.admin && " Todas as marcas e períodos."}</p>
+    {props.admin && <select aria-label="Cliente da consulta" className={juntar(campo,"sm:max-w-xs")} value={selecionado} onChange={e=>{selecionar(e.target.value);filtrar(false);}}>
       <option value="">Selecione um cliente</option>
       {[...opcoes].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,nome])=><option key={id} value={id}>{nomes.indexOf(nome) === nomes.lastIndexOf(nome) ? nome : nome + " · " + id.slice(-8)}</option>)}
     </select>}
     {cliente && <>
       <div className="my-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl bg-muted p-4">
-          <span className="text-sm">Vencido até ontem</span>
-          <strong className="block text-xl tabular-nums text-destructive">{soma(vencidas)}</strong>
+        <div className={juntar(superficie.poco,"p-4")}>
+          <span className={texto.rotulo}>Vencido até ontem</span>
+          <strong className={juntar(texto.numero,"block text-destructive")}>{soma(vencidas)}</strong>
         </div>
-        {[atual, proximo].map(m=><div key={m} className="rounded-xl bg-muted p-4">
-          <span className="text-sm">{m===atual ? "A vencer neste mês" : "Próximo mês"} · {mes(m)}</span>
-          <strong className="block text-xl tabular-nums">{soma(noMes(m))}</strong>
+        {[atual, proximo].map(m=><div key={m} className={juntar(superficie.poco,"p-4")}>
+          <span className={texto.rotulo}>{m===atual ? "A vencer neste mês" : "Próximo mês"} · {mes(m)}</span>
+          <strong className={juntar(texto.numero,"block")}>{soma(noMes(m))}</strong>
         </div>)}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between">
         <strong>Por competência</strong>
         <label><input type="checkbox" checked={atrasos} onChange={e=>filtrar(e.target.checked)}/> Só atrasados</label>
       </div>
@@ -83,9 +85,9 @@ export default function ConsultaCompetencias(props: Dados) {
         {grupos.map(g=>{
           const itens = visiveis.filter(l=>l.competencia===m && l.grupo===g);
           return itens.length ? <div key={g} className="mt-3">
-            <h4 className="text-sm font-medium text-muted-foreground">{g}</h4>
-            {itens.map(l=><div key={l.id} className="flex flex-wrap justify-between gap-2 py-1 text-sm">
-              <span className="min-w-0 break-words">{l.nome} · {l.vence<hoje?"Vencido":l.vence===hoje?"Vence hoje":"A vencer"} · {l.vence.slice(0,10).split("-").reverse().join("/")}</span>
+            <h4 className={texto.rotulo}>{g}</h4>
+            {itens.map(l=><div key={l.id} className={juntar(texto.corpo,"flex flex-wrap justify-between py-1")}>
+              <span className="mr-2 min-w-0 break-words">{l.nome} · {l.vence<hoje?"Vencido":l.vence===hoje?"Vence hoje":"A vencer"} · {l.vence.slice(0,10).split("-").reverse().join("/")}</span>
               <strong className="tabular-nums">{dinheiro(l.valor)}</strong>
             </div>)}
           </div> : null;
