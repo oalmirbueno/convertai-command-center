@@ -16,7 +16,18 @@ import {
   AlertTriangle as AlertTriangleIcon, History, ChevronLeft, ChevronRight, ChevronDown, LayoutList, LayoutDashboard,
   Sparkles, ArrowLeftRight, Repeat, Receipt, Tag, Landmark, Wallet, Inbox, Brain,
 } from "lucide-react";
-import { getProjectBrand, BrandFilter, BRAND_FILTERS, matchesBrandFilter } from "@/lib/brandHelpers";
+import { BrandFilter, BRAND_FILTERS } from "@/lib/brandHelpers";
+import {
+  marcaDoProjeto,
+  montarTitulos,
+  previsoesDoCiclo,
+  projetoNaMarca,
+  rotuloDaCompetencia,
+  saldoLiquidoDaParcela,
+  somarMeses,
+  type ExtraBruto,
+  type Previsao,
+} from "@/lib/financeiro/ciclosDoCliente";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -95,6 +106,8 @@ const statusBadge = (status: string, dueDate?: string) => {
   const due = parseAppDate(dueDate);
   const isOverdue = due && due < todayStart && status === "pending";
   if (status === "paid") return <StatusPill tone="success">Pago</StatusPill>;
+  // 14/12/2026: saldo perdoado pelo servidor: não é pago e não está em aberto.
+  if (status === "forgiven") return <StatusPill tone="neutral">Perdoado</StatusPill>;
   if (status === "partial") return <StatusPill tone="info">Parcial</StatusPill>;
   if (status === "completed") return <StatusPill tone="success">Concluída</StatusPill>;
   if (status === "approved") return <StatusPill tone="info">Aprovada pelo cliente</StatusPill>;
@@ -242,16 +255,25 @@ function LegacyFinanceiro() {
   // Pagou, desfez ou lançou: o lucro do mês e o histórico releem junto com as cobranças (a versão entra na chave).
   const versaoDoCaixa = `${billingQuery.dataUpdatedAt || 0}-${paymentsQuery.dataUpdatedAt || 0}`;
   // Extras mensais ativos dos clientes (client_extras): entram no resumo das mensalidades.
-  const { data: extrasPorMes = 0 } = useQuery({
-    queryKey: ["extras-mensais-ativos"],
+  // 14/12/2026: os extras vêm inteiros (início, dia, encerramento) para a previsão do próximo ciclo e para
+  // separar adicional de avulso; o resumo mensal continua sendo a soma dos mensais ativos.
+  const { data: extrasDosClientes = [] } = useQuery({
+    queryKey: ["extras-mensais-ativos", "completo"],
     enabled: isAdmin,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from("client_extras").select("valor").eq("cobranca", "mensal").eq("status", "ativo");
-      if (error) return 0;
-      return Math.round(((data ?? []) as Array<{ valor: number }>).reduce((s, e) => s + (Number(e.valor) || 0), 0) * 100) / 100;
+      const { data, error } = await (supabase as any)
+        .from("client_extras")
+        .select("id, client_id, nome, cobranca, valor, inicio, dia_vencimento, status, encerrado_em");
+      if (error) return [] as ExtraBruto[];
+      return (data ?? []) as ExtraBruto[];
     },
   });
+  const extrasPorMes = Math.round(
+    extrasDosClientes
+      .filter((e) => e.cobranca === "mensal" && e.status === "ativo")
+      .reduce((s, e) => s + (Number(e.valor) || 0), 0) * 100,
+  ) / 100;
   const { data: financeSettings } = useFinanceSettings();
   const { data: allExpensesCash } = useQuery({
     queryKey: ["expenses"],
@@ -354,11 +376,11 @@ function LegacyFinanceiro() {
   };
   const isCurrentMonthSelected = selMonth === thisMonth && selYear === thisYear;
 
-  // Standby/inactive clients: pause their recurring pending charges from the finance view.
+  // Pausa impede novos ciclos. Títulos já emitidos continuam no histórico e no saldo.
   // Empresas do grupo (internas) também ficam fora de qualquer cobrança recorrente.
   const pausedClientIds = new Set(
     (clients || [])
-      .filter((c: any) => c.plan_status === "standby" || c.plan_status === "inactive" || isInternalClient(c))
+      .filter((c: any) => isInternalClient(c))
       .map((c: any) => c.id)
   );
   const isPausedRenewal = (b: any) => b.type === "renewal" && pausedClientIds.has(b.client_id);
@@ -388,24 +410,40 @@ function LegacyFinanceiro() {
     return due ? due < todayStart : false;
   });
 
-  // "A Receber" · from billing pending + active clients with plan_value not yet in billing
+  /* 14/12/2026: uma régua só para cartões e listas.
+     - Valor em aberto é o saldo líquido (cobrança: só "pending", menos o que já entrou; parcela: amount -
+       paid_amount em pending/partial; perdoada não deve).
+     - Virada do mês: o vencido de meses anteriores não some. No modo "mês", "Atrasado" soma tudo que venceu
+       até o fim do mês escolhido e ainda tem saldo; a lista mostra esses títulos com competência e
+       vencimento originais ("Vencidos de meses anteriores").
+     - Previsão (plano ativo sem cobrança lançada) não entra em "A receber" nem em "Atrasado": fica numa
+       lista própria. Deduplica por serviço e competência contra qualquer cobrança existente. */
+  const hojeKey = toLocalDateKey();
+  const competenciaEscolhida = `${selYear}-${String(selMonth + 1).padStart(2, "0")}`;
+  const competenciaAtual = hojeKey.slice(0, 7);
+  const mesDe = (d?: string | null) => (typeof d === "string" ? d.slice(0, 7) : "");
   const isInActivePeriod = (date?: string | null) => periodFilter === "all" || (!!date && isThisMonth(date));
-  const hasPaidRenewalInActiveMonth = (clientId: string) =>
-    periodFilter === "month" && billingBRL.some((b: any) =>
-      b.client_id === clientId &&
-      b.type === "renewal" &&
-      (b.status === "paid" || b.status === "partial") &&
-      isThisMonth(b.paid_date || b.due_date)
-    );
+  /** Vence até o fim do mês escolhido (no modo geral, tudo). */
+  const ateOMesEscolhido = (date?: string | null) => periodFilter === "all" || (!!date && mesDe(date) <= competenciaEscolhida);
+  const vencidaAntesDeHoje = (date?: string | null) => !!date && String(date).slice(0, 10) < hojeKey;
   const pendingBillsInActivePeriod = pendingBills.filter((b: any) => isInActivePeriod(b.due_date));
-  const clientsWithPlanNotInBilling = (clients || []).filter((c: any) =>
-    c.plan_value && c.plan_status === "active" &&
-    c.client_type !== "one_off" && !isInternalClient(c) &&
-    isInActivePeriod(c.plan_renewal_date) &&
-    !pendingBills.some((b: any) => b.client_id === c.id && b.type === "renewal") &&
-    !hasPaidRenewalInActiveMonth(c.id)
-  );
-  const extraPending = clientsWithPlanNotInBilling.reduce((s: number, c: any) => s + Number(c.plan_value), 0);
+  // Vencidos de meses anteriores ao escolhido (só no modo "mês").
+  const pendingBillsVencidasAntes = periodFilter === "month"
+    ? pendingBills.filter((b: any) => b.type !== "ads_recharge" && mesDe(b.due_date) < competenciaEscolhida && vencidaAntesDeHoje(b.due_date) && saldoDaCobranca(b) > 0)
+    : [];
+
+  // Previsão do ciclo: serviço ativo, datas, pausas e encerramentos; nunca onde já há título.
+  const titulosDasCobrancas = montarTitulos(billingDaOrigem, [], { hoje: hojeKey, extras: extrasDosClientes });
+  const previsoesGerais: Previsao[] = origem === "freela"
+    ? []
+    : (clients || []).filter((c: any) => !isInternalClient(c)).flatMap((c: any) =>
+        previsoesDoCiclo({ cliente: c, extras: extrasDosClientes, titulos: titulosDasCobrancas, hoje: hojeKey }));
+  // Plano sem cobrança lançada no mês escolhido (ou no mês corrente, no modo geral): entra como previsão.
+  const competenciaDaPrevisao = periodFilter === "month" ? competenciaEscolhida : competenciaAtual;
+  const clientsWithPlanNotInBilling = previsoesGerais
+    .filter((p) => p.competencia === competenciaDaPrevisao)
+    .map((p) => ({ previsao: p, cliente: (clients || []).find((c: any) => c.id === p.clientId) }))
+    .filter((x) => !!x.cliente);
 
   // Period-aware filtering
   const monthPendingBills = pendingBills.filter((b: any) => b.type !== "ads_recharge" && isThisMonth(b.due_date));
@@ -413,16 +451,15 @@ function LegacyFinanceiro() {
 
   const monthlyRevenue = monthPaidBills.reduce((s: number, b: any) => s + receivedOf(b), 0);
 
+  const somaEmAberto = (lista: any[]) => lista.reduce((s: number, b: any) => s + saldoDaCobranca(b), 0);
   const pendingTotal = periodFilter === "month"
-    ? monthPendingBills.reduce((s: number, b: any) => s + Number(b.amount), 0)
-    : pendingBills.filter((b: any) => b.type !== "ads_recharge").reduce((s: number, b: any) => s + Number(b.amount), 0) + (origem === "freela" ? 0 : extraPending);
+    ? somaEmAberto(monthPendingBills)
+    : somaEmAberto(pendingBills.filter((b: any) => b.type !== "ads_recharge"));
 
-  const overdueTotal = periodFilter === "month"
-    ? monthPendingBills.filter((b: any) => {
-      const due = parseAppDate(b.due_date);
-      return due ? due < todayStart : false;
-    }).reduce((s: number, b: any) => s + Number(b.amount), 0)
-    : overdueBills.reduce((s: number, b: any) => s + Number(b.amount), 0);
+  const vencidasAntesTotal = somaEmAberto(pendingBillsVencidasAntes);
+  const overdueTotal = somaEmAberto(
+    overdueBills.filter((b: any) => b.type !== "ads_recharge" && ateOMesEscolhido(b.due_date)),
+  );
 
   const receivedTotal = periodFilter === "month"
     ? monthlyRevenue
@@ -483,45 +520,47 @@ function LegacyFinanceiro() {
     return date.getMonth() === nextMonth && date.getFullYear() === nextYear;
   };
 
-  // Recurring: plan_value de clientes ativos (mesma receita esperada)
-  const nextMonthRecurring = expectedMonthlyRevenue;
+  // Próximo mês (14/12/2026): o que já está lançado com vencimento no mês seguinte (saldo líquido) mais a
+  // previsão dos serviços ativos ainda sem cobrança. Antes somava o plan_value de todos os ativos, contando
+  // de novo a mensalidade já lançada e ignorando pausas, encerramentos e adicionais.
+  const competenciaSeguinte = somarMeses(competenciaAtual, 1);
+  const nextMonthLancado = pendingBills
+    .filter((b: any) => b.type !== "ads_recharge" && mesDe(b.due_date) === competenciaSeguinte)
+    .reduce((s: number, b: any) => s + saldoDaCobranca(b), 0);
+  const nextMonthPrevisto = previsoesGerais
+    .filter((p) => p.competencia === competenciaSeguinte)
+    .reduce((s, p) => s + p.valor, 0);
+  const nextMonthRecurring = Math.round((nextMonthLancado + nextMonthPrevisto) * 100) / 100;
 
-  // Individual: parcelas pendentes com vencimento no próximo mês
-  const nextMonthIndiv = (projectPayments || [])
-    .filter((pp: any) => matchesBrandFilter(pp.project?.project_type, brandFilter))
-    .reduce((sum: number, pp: any) =>
-      sum + (pp.installments || []).filter((i: any) => i.status === "pending" && isNextMonth(i.due_date))
-        .reduce((s: number, i: any) => s + Number(i.amount), 0), 0);
+  // Marca explícita do projeto (projects.brand) precede a marca derivada do tipo: a mesma regra filtra
+  // cartões, listas e rótulos.
+  const filteredPayments = (projectPayments || []).filter((pp: any) => projetoNaMarca(pp.project, brandFilter));
+  const parcelasDe = (vale: (i: any) => boolean) => filteredPayments.flatMap((pp: any) => (pp.installments || []).filter(vale));
+  const somaSaldoParcelas = (lista: any[]) => Math.round(lista.reduce((s: number, i: any) => s + saldoLiquidoDaParcela(i), 0) * 100) / 100;
+
+  // Individual: parcelas com saldo e vencimento no próximo mês
+  const nextMonthIndiv = somaSaldoParcelas(parcelasDe((i: any) => isNextMonth(i.due_date)));
 
   const nextMonthTotal = (brandFilter === "all" || brandFilter === "aceleriq" ? nextMonthRecurring : 0)
     + (brandFilter === "all" || brandFilter === "sitebolt" ? nextMonthIndiv : 0);
 
   const totalAds = (wallets || []).reduce((s: number, w: any) => s + Number(w.balance), 0);
 
-  // Individual project payments totals (period-aware)
-  const filteredPayments = (projectPayments || []).filter((pp: any) => matchesBrandFilter(pp.project?.project_type, brandFilter));
-
+  // Recebido de parcela pela mesma regra do caixa e da lista "Já recebido" (receivedOf).
   const indivPaid = filteredPayments.reduce((sum: number, pp: any) =>
     sum + (pp.installments || [])
       .filter((i: any) => (i.status === "paid" || i.status === "partial") && (periodFilter === "all" || isThisMonth(i.paid_date || i.due_date)))
-      .reduce((s: number, i: any) => s + Number(i.status === "partial" ? (i.paid_amount || 0) : i.amount), 0), 0);
+      .reduce((s: number, i: any) => s + receivedOf(i), 0), 0);
 
-  const indivPendingAll = filteredPayments.reduce((sum: number, pp: any) =>
-    sum + (pp.installments || []).filter((i: any) => i.status === "pending")
-      .reduce((s: number, i: any) => s + Number(i.amount), 0), 0);
-
-  const indivPendingMonth = filteredPayments.reduce((sum: number, pp: any) =>
-    sum + (pp.installments || []).filter((i: any) => i.status === "pending" && isThisMonth(i.due_date))
-      .reduce((s: number, i: any) => s + Number(i.amount), 0), 0);
-
+  // Em aberto de parcela: saldo líquido em pending/partial (a parcial ainda deve o resto; perdoada não deve).
+  const indivPendingAll = somaSaldoParcelas(parcelasDe(() => true));
+  const indivPendingMonth = somaSaldoParcelas(parcelasDe((i: any) => isThisMonth(i.due_date)));
   const indivPending = periodFilter === "month" ? indivPendingMonth : indivPendingAll;
-
-  const indivOverdue = filteredPayments.reduce((sum: number, pp: any) =>
-    sum + (pp.installments || []).filter((i: any) => {
-      const due = parseAppDate(i.due_date);
-      return i.status === "pending" && !!due && due < todayStart && (periodFilter === "all" || isThisMonth(i.due_date));
-    })
-      .reduce((s: number, i: any) => s + Number(i.amount), 0), 0);
+  const parcelasVencidasAntes = periodFilter === "month"
+    ? parcelasDe((i: any) => saldoLiquidoDaParcela(i) > 0 && mesDe(i.due_date) < competenciaEscolhida && vencidaAntesDeHoje(i.due_date))
+    : [];
+  const indivVencidasAntes = somaSaldoParcelas(parcelasVencidasAntes);
+  const indivOverdue = somaSaldoParcelas(parcelasDe((i: any) => vencidaAntesDeHoje(i.due_date) && ateOMesEscolhido(i.due_date)));
 
   const indivTotal = filteredPayments.reduce((sum: number, pp: any) => sum + Number(pp.total_value), 0);
 
@@ -892,7 +931,7 @@ function LegacyFinanceiro() {
         toast.error(fetchError.message);
         return;
       }
-      if (!currentInstallment || currentInstallment.status === "paid") {
+      if (!currentInstallment || saldoLiquidoDaParcela(currentInstallment) <= 0) {
         await queryClient.invalidateQueries({ queryKey: ["all-project-payments-finance"] });
         toast.info("Essa parcela já estava quitada");
         return;
@@ -900,7 +939,7 @@ function LegacyFinanceiro() {
       const total = Number(currentInstallment.amount) || Number(payModal.totalAmount) || payModal.amount;
       const currentPaid = Number(currentInstallment.paid_amount || 0);
       const amountDue = Math.max(total - currentPaid, 0);
-      if (amountDue <= 0.01) {
+      if (amountDue <= 0) {
         await supabase.from("payment_installments").update({ status: "paid", paid_amount: total, paid_date: currentInstallment.paid_date || today } as any).eq("id", payModal.id);
         await queryClient.invalidateQueries({ queryKey: ["all-project-payments-finance"] });
         toast.info("Essa parcela já estava quitada");
@@ -923,7 +962,7 @@ function LegacyFinanceiro() {
         toast.error(updateError.message);
         return;
       }
-      if (!updatedRows || updatedRows.length === 0) {
+      if (!updatedRows || updatedRows.length === 0 || (updatedRows[0] as any).perdao_id) {
         await queryClient.invalidateQueries({ queryKey: ["all-project-payments-finance"] });
         toast.info("Essa parcela já saiu dos pendentes");
         return;
@@ -974,8 +1013,12 @@ function LegacyFinanceiro() {
   const recSub = origem === "freela"
     ? "Parcelas em real"
     : brandFilter === "all" ? duasPartes("AcelerIQ", showMonthly ? receivedTotal : 0, "SiteBolt", showIndiv ? indivPaid : 0) : undefined;
+  // Atrasado no modo "mês" = vencidos antes do mês (lista própria) + vencidos do mês (na lista A receber).
+  const atrasadoDeAntes = (showMonthly ? vencidasAntesTotal : 0) + (contaProjeto ? indivVencidasAntes : 0);
   const ovSub = origem === "freela"
     ? "Parcelas em real"
+    : periodFilter === "month" && atrasadoDeAntes > 0
+    ? `${fmt(atrasadoDeAntes)} de meses anteriores`
     : brandFilter === "all" ? duasPartes("AcelerIQ", showMonthly ? overdueTotal : 0, "SiteBolt", showIndiv ? indivOverdue : 0) : undefined;
   const noPeriodo = periodFilter === "month" ? "no mês" : "no geral";
   const nextMonthFull = MONTHS_FULL[nextMonth];
@@ -999,7 +1042,7 @@ function LegacyFinanceiro() {
     },
     { rotulo: `Recebido ${noPeriodo}`, valor: fmt(receivedVal), sub: receivedBreakdown, icone: <TrendingUp className="h-3.5 w-3.5" />, cor: "text-success" },
     { rotulo: `A receber ${noPeriodo}`, valor: fmt(pendingVal), sub: subLabel, icone: <CreditCard className="h-3.5 w-3.5" />, cor: "text-warning" },
-    { rotulo: "Atrasado", valor: fmt(overdueVal), sub: ovSub, icone: <CreditCard className="h-3.5 w-3.5" />, cor: "text-destructive" },
+    { rotulo: "Atrasado", valor: fmt(overdueVal), sub: ovSub, icone: <CreditCard className="h-3.5 w-3.5" />, cor: "text-destructive", ajuda: "O que falta para ficar em dia: saldo líquido de tudo que venceu até o fim do mês escolhido, inclusive meses anteriores. Previsão e perdoados ficam fora." },
     ...(periodFilter === "month" && origem !== "freela" && mesDoHistorico ? [{
       rotulo: `Lucro de ${nomeDoMes(mesDoHistorico.mes)}`,
       valor: fmt(mesDoHistorico.lucro),
@@ -1071,17 +1114,26 @@ function LegacyFinanceiro() {
     // Freela não tem cliente ligado (client_id NULL): aparece como "Freela" e
     // a baixa é na mesa /freela (o front nunca escreve no billing do freela).
     const freela = ehCobrancaFreela(b);
-    return { id: b.id, label: b.description || (freela ? "Parcela freela" : "Renovação Mensal"), client: b.client_id ? (client?.company_name || client?.full_name || "-") : "Freela", amount: Number(b.amount), due: b.due_date, brand: "AcelerIQ", isOverdue: due ? due < todayStart : false, itemType: "billing" as const, clientId: b.client_id, billingType: b.type, freela };
+    // `amount` segue o valor da cobrança (o "Pagar" registra sobre ele); `valorEmAberto` é o saldo líquido
+    // que a lista mostra e soma, o mesmo número dos cartões.
+    return { id: b.id, label: b.description || (freela ? "Parcela freela" : "Renovação Mensal"), client: b.client_id ? (client?.company_name || client?.full_name || "-") : "Freela", amount: Number(b.amount), valorEmAberto: saldoDaCobranca(b), due: b.due_date, competencia: b.competencia ? String(b.competencia).slice(0, 7) : mesDe(b.due_date), brand: "AcelerIQ", isOverdue: vencidaAntesDeHoje(b.due_date), itemType: "billing" as const, clientId: b.client_id, billingType: b.type, freela };
   };
   const monthlyPendingItems = showMonthly ? pendingBillsInActivePeriod.filter((b: any) => b.type !== "ads_recharge").map(itemDaCobranca) : [];
   const itensDasParcelas = (vale: (i: any) => boolean) => showIndiv && origem !== "freela" ? filteredPayments.flatMap((pp: any) =>
-    (pp.installments || []).filter((i: any) => (i.status === "pending" || i.status === "partial") && vale(i)).map((i: any) => ({
+    (pp.installments || []).filter((i: any) => saldoLiquidoDaParcela(i) > 0 && vale(i)).map((i: any) => ({
       id: i.id, label: `${pp.project?.name || "Projeto"} · ${i.installment_number === 0 ? "Entrada" : `Parcela ${i.installment_number}`}`,
-      client: pp.client?.company_name || pp.client?.full_name || "-", amount: Number(i.amount) - Number(i.paid_amount || 0), due: i.due_date,
-      brand: getProjectBrand(pp.project?.project_type), isOverdue: (() => { const due = parseAppDate(i.due_date); return due ? due < todayStart : false; })(), itemType: "installment" as const, clientId: pp.client_id, paidSoFar: Number(i.paid_amount || 0), totalAmount: Number(i.amount),
+      client: pp.client?.company_name || pp.client?.full_name || "-", amount: saldoLiquidoDaParcela(i), valorEmAberto: saldoLiquidoDaParcela(i), due: i.due_date, competencia: mesDe(i.due_date),
+      brand: marcaDoProjeto(pp.project), isOverdue: vencidaAntesDeHoje(i.due_date), itemType: "installment" as const, clientId: pp.client_id, paidSoFar: Number(i.paid_amount || 0), totalAmount: Number(i.amount),
     }))
   ) : [];
-  const indivPendingItems = itensDasParcelas(() => true);
+  // No modo "mês" a lista mostra só o que vence no mês escolhido (igual ao cartão "A receber"); o que
+  // venceu antes fica em "Vencidos de meses anteriores" e o que vence depois, em "próximos meses".
+  const indivPendingItems = itensDasParcelas((i: any) => isInActivePeriod(i.due_date));
+  const vencidosAntesItems: any[] = periodFilter === "month" ? [
+    ...(showMonthly ? pendingBillsVencidasAntes.map(itemDaCobranca) : []),
+    ...itensDasParcelas((i: any) => mesDe(i.due_date) < competenciaEscolhida && vencidaAntesDeHoje(i.due_date)),
+  ].sort((a, b) => String(a.due).localeCompare(String(b.due))) : [];
+  const vencidosAntesTotal = vencidosAntesItems.reduce((t: number, it: any) => t + Number(it.valorEmAberto || 0), 0);
   // Na visão do mês, o que vence depois do mês escolhido não some: fica numa lista própria logo abaixo,
   // com o mesmo "Pagar". Pedido do dono (15/11): "todos que eu lançar têm que aparecer ali como a pagar".
   const depoisDoMes = (d?: string | null) => {
@@ -1092,13 +1144,16 @@ function LegacyFinanceiro() {
     ...(showMonthly ? pendingBills.filter((b: any) => b.type !== "ads_recharge" && !isPausedRenewal(b) && depoisDoMes(b.due_date)).map(itemDaCobranca) : []),
     ...itensDasParcelas((i: any) => depoisDoMes(i.due_date)),
   ].sort((a, b) => (parseAppDate(a.due)?.getTime() || 0) - (parseAppDate(b.due)?.getTime() || 0)) : [];
-  const aReceberDepoisTotal = aReceberDepois.reduce((t: number, it: any) => t + Number(it.amount || 0), 0);
-  const extraItems = showMonthly && origem !== "freela" ? clientsWithPlanNotInBilling.map((c: any) => ({
-    id: `extra-${c.id}`, label: c.plan_name ? `Renovação · ${c.plan_name}` : "Renovação Mensal",
-    client: c.company_name || c.full_name, amount: Number(c.plan_value), due: c.plan_renewal_date || "",
-    brand: "AcelerIQ", isOverdue: (() => { const due = parseAppDate(c.plan_renewal_date); return due ? due < todayStart : false; })(), itemType: "extra" as const, clientId: c.id,
+  const aReceberDepoisTotal = aReceberDepois.reduce((t: number, it: any) => t + Number(it.valorEmAberto ?? it.amount ?? 0), 0);
+  // Plano ativo sem cobrança lançada na competência: é previsão, não entra em "A receber" nem em "Atrasado".
+  // Projeções são somente leitura.
+  const extraItems = showMonthly && origem !== "freela" ? clientsWithPlanNotInBilling.map(({ previsao, cliente: c }: any) => ({
+    id: previsao.chave, label: previsao.servico.nome,
+    client: c.company_name || c.full_name, amount: Number(previsao.valor), valorEmAberto: Number(previsao.valor), due: previsao.vencimento,
+    competencia: previsao.competencia, brand: "AcelerIQ", isOverdue: vencidaAntesDeHoje(previsao.vencimento), itemType: "extra" as const, clientId: c.id, previsto: true,
   })) : [];
-  const allPending: any[] = [...monthlyPendingItems, ...indivPendingItems, ...extraItems]
+  const extraItemsTotal = extraItems.reduce((t: number, it: any) => t + Number(it.valorEmAberto || 0), 0);
+  const allPending: any[] = [...monthlyPendingItems, ...indivPendingItems]
     .sort((a, b) => (parseAppDate(a.due)?.getTime() || 0) - (parseAppDate(b.due)?.getTime() || 0));
   const linhaAReceber = (item: any) => (
                         <li key={item.id} className={linhaDaLista}>
@@ -1109,17 +1164,20 @@ function LegacyFinanceiro() {
                               {item.client}
                               <span className="hidden sm:inline"> · {item.brand}</span>
                               {item.paidSoFar > 0 && <span className="text-success"> · já pago {fmt(item.paidSoFar)}</span>}
+                              {item.competencia && <span className="hidden sm:inline"> · competência {rotuloDaCompetencia(item.competencia)}</span>}
                             </p>
                           </div>
                           <div className="mr-3 flex shrink-0 flex-col items-end">
-                            <span className="text-[13px] font-semibold tabular-nums text-foreground">{fmt(item.amount)}</span>
-                            {item.isOverdue ? (
-                              <StatusPill tone="danger" className="mt-1">Atrasado</StatusPill>
+                            <span className="text-[13px] font-semibold tabular-nums text-foreground">{fmt(Number(item.valorEmAberto ?? item.amount))}</span>
+                            {item.previsto ? (
+                              <StatusPill tone="neutral" className="mt-1">Previsto · {formatAppDate(item.due)}</StatusPill>
+                            ) : item.isOverdue ? (
+                              <StatusPill tone="danger" className="mt-1" title={`Venceu ${formatAppDate(item.due)}`}>Atrasado · {formatAppDate(item.due)}</StatusPill>
                             ) : (
                               <span className="mt-0.5 text-[12px] tabular-nums text-muted-foreground">{formatAppDate(item.due)}</span>
                             )}
                            </div>
-                          {item.freela ? (
+                          {item.previsto ? null : item.freela ? (
                             <Link to="/freela/caixa" className={juntar(acaoDaLinha, "text-primary")}>
                               Ver no Freela
                             </Link>
@@ -1130,25 +1188,12 @@ function LegacyFinanceiro() {
                           )}
                         </li>
   );
-  const allPendingTotal = allPending.reduce((s: number, it: any) => s + Number(it.amount || 0), 0);
+  const allPendingTotal = allPending.reduce((s: number, it: any) => s + Number(it.valorEmAberto ?? it.amount ?? 0), 0);
 
   const abrirPagamento = async (item: any) => {
-    let realId = item.id;
-    // For "extra" items (plan_value but no billing row), create the billing first
-    if (item.itemType === "extra" && item.clientId) {
-      const { data: newBill, error } = await supabase.from("billing").insert({
-        client_id: item.clientId,
-        type: "renewal",
-        amount: item.amount,
-        due_date: item.due || toLocalDateKey(),
-        description: item.label,
-      }).select().single();
-      if (error || !newBill) { toast.error("Erro ao gerar cobrança"); return; }
-      realId = newBill.id;
-      await queryClient.invalidateQueries({ queryKey: ["billing"] });
-    }
+    if (item.previsto) return;
     setPayModal({
-      id: realId,
+      id: item.id,
       type: item.itemType === "installment" ? "installment" : "billing",
       label: item.label,
       amount: item.itemType === "installment" ? item.totalAmount || item.amount : item.amount,
@@ -1185,7 +1230,7 @@ function LegacyFinanceiro() {
             id: `inst-${i.id}`,
             label: `${pp.project?.name || "Projeto"} · Parcela ${i.installment_number}${i.status === "partial" ? " (parcial)" : ""}`,
             client: pp.client?.company_name || pp.client?.full_name || "-",
-            brand: getProjectBrand(pp.project?.project_type),
+            brand: marcaDoProjeto(pp.project),
             amount: receivedOf(i),
             totalAmount: Number(i.amount) || 0,
             isPartial: i.status === "partial" || (Number(i.paid_amount) > 0 && Number(i.paid_amount) < Number(i.amount)),
@@ -1518,7 +1563,7 @@ function LegacyFinanceiro() {
               value={visaoDoMes}
               onChange={(v) => setVisaoDoMes(v as typeof visaoDoMes)}
               tabs={[
-                { value: "cobrancas", label: "Cobranças", count: allPending.length || undefined },
+                { value: "cobrancas", label: "Cobranças", count: allPending.length + vencidosAntesItems.length || undefined },
                 { value: "mes", label: "Divisão do mês" },
                 { value: "historico", label: "Mês a mês" },
                 { value: "receita", label: "Receita" },
@@ -1570,16 +1615,47 @@ function LegacyFinanceiro() {
               />
             ) : (
               <>
-                {/* A receber: tudo que está em aberto (cobranças, parcelas e planos sem cobrança) */}
+                {/* 14/12/2026: na virada do mês o vencido não some. Fica aqui, com competência e vencimento
+                    originais, e soma no cartão "Atrasado". */}
+                {vencidosAntesItems.length > 0 && (
+                  <Secao
+                    titulo={`Vencidos antes de ${MONTHS_FULL[selMonth].toLowerCase()}`}
+                    descricao={`${vencidosAntesItems.length} ${vencidosAntesItems.length === 1 ? "item" : "itens"} · ${fmt(vencidosAntesTotal)}`}
+                    ajuda="Cobranças e parcelas de meses anteriores que venceram e ainda têm saldo. Entram no cartão Atrasado (o que falta para ficar em dia). Saldo líquido: parcial mostra só o que falta."
+                    divisoria
+                    data-vencidos-antes=""
+                  >
+                    <ListaDoFinanceiro memoria="financeiro:vencidos-antes" rotulo="Vencidos de meses anteriores">
+                      {vencidosAntesItems.map(linhaAReceber)}
+                    </ListaDoFinanceiro>
+                  </Secao>
+                )}
+
+                {/* A receber: cobranças e parcelas lançadas com saldo (mesma soma do cartão) */}
                 {allPending.length > 0 && (
                   <Secao
                     titulo="A receber"
                     descricao={`${allPending.length} ${allPending.length === 1 ? "item" : "itens"} · ${fmt(allPendingTotal)}`}
-                    ajuda="Cobranças pendentes, parcelas de projetos em aberto e planos ativos que ainda não têm cobrança. Pagar registra o pagamento total ou parcial."
+                    ajuda="Cobranças pendentes e parcelas de projetos com saldo. O valor é o saldo líquido (parcial mostra só o que falta). Perdoadas não aparecem. Pagar registra o pagamento total ou parcial."
                     divisoria
                   >
                     <ListaDoFinanceiro memoria="financeiro:a-receber" rotulo="A receber">
                       {allPending.map(linhaAReceber)}
+                    </ListaDoFinanceiro>
+                  </Secao>
+                )}
+
+                {/* Previsão: plano ativo ainda sem cobrança lançada na competência. Fora dos totais. */}
+                {extraItems.length > 0 && (
+                  <Secao
+                    titulo="Previsto sem cobrança"
+                    descricao={`${extraItems.length} ${extraItems.length === 1 ? "serviço" : "serviços"} · ${fmt(extraItemsTotal)}`}
+                    ajuda="Planos ativos (sem pausa nem encerramento) que ainda não têm a cobrança desta competência. É previsão: não entra em A receber nem em Atrasado e não avisa ninguém."
+                    divisoria
+                    data-previsto-sem-cobranca=""
+                  >
+                    <ListaDoFinanceiro memoria="financeiro:previsto" rotulo="Previsto sem cobrança">
+                      {extraItems.map(linhaAReceber)}
                     </ListaDoFinanceiro>
                   </Secao>
                 )}
@@ -1601,7 +1677,7 @@ function LegacyFinanceiro() {
                 {pendingBillsInActivePeriod.length > 0 && (
                   <Secao
                     titulo="Cobranças pendentes"
-                    descricao={`${pendingBillsInActivePeriod.length} ${pendingBillsInActivePeriod.length === 1 ? "cobrança" : "cobranças"} · ${fmt(pendingBillsInActivePeriod.reduce((s: number, b: any) => s + Number(b.amount || 0), 0))}`}
+                    descricao={`${pendingBillsInActivePeriod.length} ${pendingBillsInActivePeriod.length === 1 ? "cobrança" : "cobranças"} · ${fmt(pendingBillsInActivePeriod.reduce((s: number, b: any) => s + saldoDaCobranca(b), 0))}`}
                     ajuda="Marcar como pago pergunta se entrou o valor total ou só uma parte. Total avança a renovação do plano e gera a cobrança do mês seguinte; parte registra o que entrou e cria o saldo restante como pendente."
                     divisoria
                   >
@@ -1745,7 +1821,7 @@ function LegacyFinanceiro() {
                                     <Avatar name={pp.client?.company_name || pp.client?.full_name || pp.project?.name} className="mr-3 hidden sm:inline-flex" />
                                     <div className="mr-3 min-w-0 flex-1">
                                       <p className={juntar(texto.corpo, "truncate font-medium")}>{pp.project?.name || "Projeto"}</p>
-                                      <p className={juntar(texto.auxiliar, "truncate")}>{pp.client?.company_name || pp.client?.full_name} · {getProjectBrand(pp.project?.project_type)}</p>
+                                      <p className={juntar(texto.auxiliar, "truncate")}>{pp.client?.company_name || pp.client?.full_name} · {marcaDoProjeto(pp.project)}</p>
                                     </div>
                                     <div className="mr-4 hidden w-28 shrink-0 sm:block">
                                       <p className="mb-1 text-right text-[11px] font-medium tabular-nums text-muted-foreground">{pp._pct}%</p>
@@ -2091,8 +2167,7 @@ function LegacyFinanceiro() {
                   .reduce((x: number, i: any) => x + receivedOf(i), 0), 0);
               const sumInstallmentsOpen = (pps: any[]) =>
                 (pps || []).reduce((s: number, pp: any) => s + (pp.installments || [])
-                  .filter((i: any) => i.status === "pending" || i.status === "partial")
-                  .reduce((x: number, i: any) => x + Math.max(Number(i.amount) - Number(i.paid_amount || 0), 0), 0), 0);
+                  .reduce((x: number, i: any) => x + saldoLiquidoDaParcela(i), 0), 0);
 
               const totalRecebido = avulsoClients.reduce((s, c) =>
                 s + sumBillingPaid(billingByClient.get(c.id) || []) + sumInstallmentsPaid(paymentsByClient.get(c.id) || []), 0);

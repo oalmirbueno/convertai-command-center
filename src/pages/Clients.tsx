@@ -1,3 +1,4 @@
+import { saldoLiquidoDaParcela } from "@/lib/financeiro/ciclosDoCliente";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useClienteEmFoco } from "@/components/cronometro/CronometroProvider";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -881,7 +882,7 @@ export default function Clients() {
   };
   const kpiPausedIds = new Set(
     clientRows
-      .filter((client) => client.plan_status === "standby" || client.plan_status === "inactive" || isInternalClient(client))
+      .filter((client) => isInternalClient(client))
       .map((client) => client.id)
   );
   const kpiPendingBills = kpiBillingEmReal.filter(
@@ -890,9 +891,9 @@ export default function Clients() {
       b.type !== "ads_recharge" &&
       !(b.type === "renewal" && kpiPausedIds.has(b.client_id))
   );
-  const installmentRemaining = (i: any) => Math.max((Number(i.amount) || 0) - (Number(i.paid_amount) || 0), 0);
+  const installmentRemaining = saldoLiquidoDaParcela;
   const kpiPendingInstallments = (kpiPayments || []).flatMap((pp: any) =>
-    (pp.installments || []).filter((i: any) => i.status === "pending" || i.status === "partial")
+    (pp.installments || []).filter((i: any) => installmentRemaining(i) > 0)
   );
 
   // Leitura simples da cobrança de CADA cliente na lista: Atrasado ganha de
@@ -903,7 +904,11 @@ export default function Clients() {
   const hojeIso = kpiToday
     ? `${kpiToday.getFullYear()}-${String(kpiToday.getMonth() + 1).padStart(2, "0")}-${String(kpiToday.getDate()).padStart(2, "0")}`
     : new Date().toISOString().slice(0, 10);
-  const situacoes = situacoesPorCliente(kpiBillingEmReal as any[], hojeIso);
+  const situacoes = situacoesPorCliente([
+    ...kpiBillingEmReal,
+    ...(kpiPayments || []).flatMap((pp: any) => (pp.installments || []).map((i: any) =>
+      ({ ...i, type: "installment", client_id: pp.client_id }))),
+  ], hojeIso);
   const billingReadByClient = new Map<string, { tone: "late" | "due" | "paid"; label: string; detail: string }>();
   situacoes.forEach((sit, id) => billingReadByClient.set(id, { tone: sit.tom, label: sit.rotulo, detail: sit.detalhe }));
   const passaNaCobranca = (c: any) => isInternalClient(c) ? filtroCobranca === "todas" : passaNoFiltroDaCobranca(situacoes.get(String(c.id)), filtroCobranca);

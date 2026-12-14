@@ -5,6 +5,7 @@ import { useProjectPayments, usePaymentInstallments } from "@/hooks/usePayments"
 import { supabase } from "@/integrations/supabase/client";
 import { todayBR, toBRDateKey } from "@/lib/dateBR";
 import { cobrancaAtrasada, dataDoPortal } from "@/lib/clientes/cobrancaDoPortal";
+import { cobrancaPerdoada, saldoLiquidoDaParcela } from "@/lib/financeiro/ciclosDoCliente";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Carregando, EstadoVazio, botao, juntar, superficie, texto } from "@/components/sistema";
@@ -26,6 +27,8 @@ const statusConfig: Record<string, { icon: any; className: string; label: string
   partial: { icon: Clock, className: "text-foreground bg-muted", label: "Parcial", tone: "accent" },
   pending: { icon: Clock, className: "text-warning bg-warning-soft", label: "Pendente", tone: "warning" },
   overdue: { icon: AlertCircle, className: "text-destructive bg-danger-soft", label: "Atrasado", tone: "danger" },
+  // 14/12/2026: saldo perdoado pelo admin (servidor). Não é pago; no modo cliente aparece como "Dispensado".
+  forgiven: { icon: CheckCircle2, className: "text-muted-foreground bg-muted", label: "Perdoado", tone: "neutral" },
 };
 
 interface TabPaymentsProps {
@@ -67,6 +70,7 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
   const formatDate = (d: string) => dataDoPortal(d);
 
   const getInstallmentStatus = (inst: any) => {
+    if (cobrancaPerdoada(inst)) return "forgiven";
     if (inst.status === "paid") return "paid";
     if (inst.status === "partial") return "partial";
     if (cobrancaAtrasada("pending", inst.due_date)) return "overdue";
@@ -176,7 +180,16 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
 
       if (paymentError) throw paymentError;
 
-      await supabase.from("payment_installments").delete().eq("payment_id", payment.id);
+      // Sem conferir o erro, uma exclusão recusada (parcela perdoada é histórico protegido no banco) deixava
+      // as parcelas antigas e somava as novas: o plano ficava em dobro.
+      const { error: apagarErro } = await supabase.from("payment_installments").delete().eq("payment_id", payment.id);
+      if (apagarErro) {
+        throw new Error(
+          /PERDOADO/i.test(apagarErro.message || "")
+            ? "Este plano tem parcela perdoada, que é histórico e não pode ser recriada. Ajuste as parcelas uma a uma."
+            : apagarErro.message,
+        );
+      }
 
       const installmentRows: any[] = [
         {
@@ -320,6 +333,8 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
     return sum;
   }, 0);
   const progressPct = payment.total_value > 0 ? Math.round((paidTotal / payment.total_value) * 100) : 0;
+  // Falta = saldo líquido das parcelas (parcial desconta o recebido; perdoada não deve mais nada).
+  const faltaTotal = Math.round((installments || []).reduce((s: number, i: any) => s + saldoLiquidoDaParcela(i), 0) * 100) / 100;
 
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
@@ -354,9 +369,9 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
             size="xl"
             className="max-lg:col-span-2"
             label="Falta"
-            value={formatCurrency(payment.total_value - paidTotal)}
+            value={formatCurrency(faltaTotal)}
             hint={payment.notes ? <span className="italic">{payment.notes}</span> : undefined}
-            chart={<ProgressBar value={Math.max(0, payment.total_value - paidTotal)} max={Number(payment.total_value)} tone="muted" striped height={10} label="Parte que falta do total" />}
+            chart={<ProgressBar value={Math.max(0, faltaTotal)} max={Number(payment.total_value)} tone="muted" striped height={10} label="Parte que falta do total" />}
           />
         </StatGrid>
       </section>
@@ -369,7 +384,7 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
           <List label="Parcelas">
           {(installments || []).map((inst: any) => {
             const status = getInstallmentStatus(inst);
-            const config = statusConfig[status];
+            const config = status === "forgiven" && !isAdmin ? { ...statusConfig.forgiven, label: "Dispensado" } : statusConfig[status];
             const Icon = config.icon;
             const paidAmt = Number(inst.paid_amount || 0);
             const isPartial = inst.status === "partial" || (paidAmt > 0 && paidAmt < inst.amount);
@@ -394,7 +409,7 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
                 }
                 value={<span className="whitespace-nowrap">{formatCurrency(inst.amount)}</span>}
                 valueHint={<span className="mt-1 inline-flex"><StatusPill tone={config.tone}>{config.label}</StatusPill></span>}
-                action={isAdmin ? (
+                action={isAdmin && status !== "forgiven" ? (
                   <button type="button" className={botao.icone} onClick={() => openEditInstallment(inst)} aria-label={`Editar ${inst.description}`}>
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

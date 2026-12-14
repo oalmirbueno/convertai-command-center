@@ -13,6 +13,8 @@ import { getProjectBrand } from "@/lib/brandHelpers";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { parseAppDate } from "@/lib/dateBR";
 import { cobrancaAtrasada, dataDoPortal } from "@/lib/clientes/cobrancaDoPortal";
+import CiclosDoCliente from "@/components/financeiro/CiclosDoCliente";
+import { cobrancaPerdoada, saldoLiquidoDaCobranca, saldoLiquidoDaParcela, type ClienteBruto } from "@/lib/financeiro/ciclosDoCliente";
 
 const platformLabels: Record<string, string> = {
   meta: "Meta Ads",
@@ -127,6 +129,15 @@ export default function ClientFinanceiro() {
   });
 
   // ===== COMPUTED =====
+  const { data: adicionais = [] } = useQuery({
+    queryKey: ["adicionais-ciclo", clientId, user?.id],
+    enabled: !!clientId && !!user && !isImpersonating,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("meus_adicionais_ciclo_v1");
+      if (error && error.code !== "PGRST202") throw error;
+      return data || [];
+    },
+  });
   const showTraffic = (profile as any)?.services_config?.traffic !== false;
   const pendingRecharges = (rechargeRequests || []).filter((r: any) => r.status === "pending");
   const [rechargePopup, setRechargePopup] = useState<any>(null);
@@ -239,7 +250,9 @@ export default function ClientFinanceiro() {
     );
   };
 
-  const statusDoPagamento = (status: string, dueDate: string) => {
+  // 14/12/2026: título perdoado pela agência aparece como "Dispensado" (sem autor nem motivo, que são internos).
+  const statusDoPagamento = (status: string, dueDate: string, perdoado = false) => {
+    if (perdoado || status === "forgiven") return { label: "Dispensado", tone: "neutral" as Tone };
     const isOverdue = cobrancaAtrasada(status, dueDate);
     return {
       label: status === "paid" ? "Pago" : status === "partial" ? "Parcial" : isOverdue ? "Atrasado" : "Pendente",
@@ -252,8 +265,10 @@ export default function ClientFinanceiro() {
   const temRecargaPendente = pendingRecharges.length > 0;
   // A próxima cobrança em aberto (a de vencimento mais próximo) e a série das últimas cobranças, da mais antiga
   // à mais recente: tudo já está na lista "Pagamentos" desta tela; aqui só ganha destaque.
+  // Só o que ainda deve: a parcial original não entra (o saldo dela mora na linha "Saldo restante") e a
+  // dispensada também não.
   const proximaCobranca = [...(billing || [])]
-    .filter((b: any) => b.status === "pending" || b.status === "partial")
+    .filter((b: any) => saldoLiquidoDaCobranca(b) > 0)
     .sort((a: any, b: any) => String(a.due_date).localeCompare(String(b.due_date)))[0] as any;
   const ultimasCobrancas = [...(billing || [])].sort((a: any, b: any) => String(a.due_date).localeCompare(String(b.due_date))).slice(-6);
   const mostrarProxima = !temRecargaPendente && !!proximaCobranca;
@@ -334,7 +349,7 @@ export default function ClientFinanceiro() {
 
         {mostrarProxima && (() => {
           const st = statusDoPagamento(proximaCobranca.status, proximaCobranca.due_date);
-          const falta = proximaCobranca.status === "partial" ? Math.max(Number(proximaCobranca.amount) - receivedOf(proximaCobranca), 0) : Number(proximaCobranca.amount);
+          const falta = saldoLiquidoDaCobranca(proximaCobranca);
           return (
             <CardSurface variant="accent" padded className="flex flex-col lg:col-span-2" data-proxima-cobranca="">
               <div className="flex min-w-0 items-center">
@@ -457,7 +472,8 @@ export default function ClientFinanceiro() {
               const installments = pp.installments || [];
               const paid = installments.reduce((s: number, i: any) => s + (i.status === "paid" ? Number(i.amount) : i.status === "partial" ? Number(i.paid_amount || 0) : 0), 0);
               const pct = pp.total_value > 0 ? Math.round((paid / Number(pp.total_value)) * 100) : 0;
-              const remaining = Number(pp.total_value) - paid;
+              // O que falta é o saldo líquido das parcelas (parcial desconta o recebido; dispensada não deve).
+              const remaining = Math.round(installments.reduce((s: number, i: any) => s + saldoLiquidoDaParcela(i), 0) * 100) / 100;
               const sortedInstallments = [...installments].sort((a: any, b: any) => a.installment_number - b.installment_number);
 
               return (
@@ -483,7 +499,7 @@ export default function ClientFinanceiro() {
 
                   <List className="mt-3" label={`Parcelas de ${pp.project?.name || "Projeto"}`}>
                     {sortedInstallments.map((inst: any) => {
-                      const st = statusDoPagamento(inst.status, inst.due_date);
+                      const st = statusDoPagamento(inst.status, inst.due_date, cobrancaPerdoada(inst));
                       return (
                         <ListRow
                           key={inst.id}
@@ -506,13 +522,26 @@ export default function ClientFinanceiro() {
       )}
 
       {/* ========== SEÇÃO 4: HISTÓRICO ========== */}
-      <Card title="Pagamentos" subtitle={billing && billing.length ? `${billing.length} ${billing.length === 1 ? "registro" : "registros"}` : undefined}>
-        {(!billing || billing.length === 0) ? (
-          <EstadoVazio compacto titulo="Nenhum pagamento registrado." />
-        ) : (
-          <List label="Pagamentos">
-            {billing.map((b: any) => {
-              const st = statusDoPagamento(b.status, b.due_date);
+      {/* 14/12/2026: mensalidade, adicionais e avulsos/parcelas separados por serviço, com vencidos (competência
+          e vencimento originais), este mês, próximo mês, previsão e histórico com filtros. Sem dado interno. */}
+      {((billing || []).some((b: any) => b.type !== "ads_recharge" && b.type !== "freela") || (myProjectPayments || []).length > 0 || adicionais.length > 0 || (profile as unknown as ClienteBruto)?.plan_status === "active") && (
+        <Card title="Suas cobranças" subtitle="Por serviço">
+          <CiclosDoCliente
+            modo="cliente"
+            extras={adicionais}
+            cliente={{ ...((profile || {}) as unknown as ClienteBruto), id: clientId || "" }}
+            cobrancas={(billing || []) as never}
+            planos={(myProjectPayments || []) as never}
+          />
+        </Card>
+      )}
+
+      {/* Recargas de anúncio cobradas (não são serviço da agência, então ficam fora do quadro acima). */}
+      {(billing || []).some((b: any) => b.type === "ads_recharge") && (
+      <Card title="Recargas cobradas" subtitle={`${(billing || []).filter((b: any) => b.type === "ads_recharge").length} registros`}>
+          <List label="Recargas cobradas">
+            {(billing || []).filter((b: any) => b.type === "ads_recharge").map((b: any) => {
+              const st = statusDoPagamento(b.status, b.due_date, cobrancaPerdoada(b));
               return (
                 <ListRow
                   key={b.id}
@@ -526,8 +555,14 @@ export default function ClientFinanceiro() {
               );
             })}
           </List>
-        )}
       </Card>
+      )}
+
+      {(!billing || billing.length === 0) && (myProjectPayments || []).length === 0 && (
+        <Card title="Pagamentos">
+          <EstadoVazio compacto titulo="Nenhum pagamento registrado." />
+        </Card>
+      )}
       </>
       )}
 
