@@ -1,3 +1,4 @@
+import ConsultaCompetencias from "@/components/financeiro/ConsultaCompetencias";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import BotaoDoCrescimento from "@/components/clientes/BotaoDoCrescimento";
@@ -1453,6 +1454,7 @@ function LegacyFinanceiro() {
         {/* Visão geral (só admin, como antes) */}
         {isAdmin && (
           <TabsContent value="overview" className="mt-0 space-y-6 sm:space-y-8">
+            {billingQuery.isSuccess && paymentsQuery.isSuccess && <ConsultaCompetencias admin contas={billing || []} projetos={projectPayments || []} />}
             {erroAoLer && (
               <EstadoDeErro
                 titulo="Não foi possível carregar o financeiro."
