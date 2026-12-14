@@ -129,7 +129,8 @@ describe("contrato da migration do perdão", () => {
     expect(rpc).not.toMatch(/paid_date\s*=/);
     expect(rpc).not.toMatch(/paid_amount\s*=/);
     expect(sql).not.toMatch(/financial_entries|financial_settlements|public\.expenses/);
-    expect(sql).not.toMatch(/notif|mensagem_automatica|net\.http|send-|whatsapp|email/i);
+    expect(rpc).not.toMatch(/notif|mensagem_automatica|net\.http|send-|whatsapp|email/i);
+    expect(sql).not.toMatch(/net\.http|enqueue_email|send-transactional|insert\s+into\s+(public\.)?(notifications|mensagem_automatica)\b/i);
   });
 
   it("parcela com recebido continua partial (recebido no caixa) e ganha perdao_id", () => {

@@ -30,10 +30,12 @@ export function hojeEmSaoPaulo(agora: Date = new Date()): string {
 
 /** Colunas que cada leitura pede (as duas pontas usam as mesmas). */
 export const COLUNAS = {
-  cobrancas: "id, client_id, type, amount, paid_amount, status, due_date, paid_date, description",
-  pagamentos: "id, client_id, project:projects!project_payments_project_id_fkey(name), installments:payment_installments(id, amount, paid_amount, status, due_date, paid_date, description)",
+  // perdao_id (billing e payment_installments) vem da migration 20261214181400: este lote depende dela aplicada.
+  // Linha perdoada continua na leitura: o recebido antes do perdão segue no caixa; só o saldo deixa de ser aberto.
+  cobrancas: "id, client_id, type, amount, paid_amount, status, due_date, paid_date, description, perdao_id",
+  pagamentos: "id, client_id, project:projects!project_payments_project_id_fkey(name), installments:payment_installments(id, amount, paid_amount, status, due_date, paid_date, description, perdao_id)",
   despesas: "id, description, category, amount, status, due_date, paid_date, recurrence, notes",
-  clientes: "id, company_name, full_name, plan_name, plan_value, plan_status, client_type, services_config",
+  clientes: "id, company_name, full_name, plan_name, plan_value, plan_status, cobranca_pausada, client_type, services_config",
   config: "opening_balance, monthly_goal, current_pro_labore, target_pro_labore, reserve_target",
   metas: "id, titulo, tipo, valor_alvo, prazo, criado_em",
   travas: "valor, limite, decisao, criado_em",
@@ -66,6 +68,7 @@ export function montarDadosDoCFO(e: {
     due_date: txt(b.due_date),
     paid_date: txt(b.paid_date),
     description: txt(b.description),
+    perdao_id: txt(b.perdao_id),
   }));
   const parcelas: ParcelaDoCFO[] = [];
   for (const p of e.pagamentos || []) {
@@ -82,6 +85,7 @@ export function montarDadosDoCFO(e: {
         paid_date: txt(i.paid_date),
         description: txt(i.description),
         projeto,
+        perdao_id: txt(i.perdao_id),
       });
     }
   }
@@ -104,6 +108,7 @@ export function montarDadosDoCFO(e: {
       plan_name: txt(c.plan_name),
       plan_value: num(c.plan_value),
       plan_status: txt(c.plan_status),
+      cobranca_pausada: c.cobranca_pausada === true,
       client_type: txt(c.client_type),
       interno: sc.internal_company === true,
     };

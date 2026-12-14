@@ -48,7 +48,70 @@ CREATE POLICY pi_delete ON public.payment_installments FOR DELETE TO authenticat
 GRANT USAGE ON SCHEMA public, auth TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.billing, public.project_payments, public.payment_installments TO authenticated;
 GRANT SELECT, INSERT ON public.payment_audit_log TO authenticated;
+
+-- Recorte da régua (20261027100000), do Hermes e do produto (CRM/e-mail), só o que as funções leem.
+ALTER TABLE public.profiles ADD COLUMN company_name text, ADD COLUMN full_name text, ADD COLUMN email text;
+CREATE SCHEMA IF NOT EXISTS app_private;
+CREATE TABLE public.files(id uuid PRIMARY KEY, client_id uuid, approval_status text, visibility text, archived_at timestamptz);
+CREATE TABLE public.file_approval_events(file_id uuid, event_type text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE public.internal_operators(slug text PRIMARY KEY, status text NOT NULL DEFAULT 'active');
+CREATE TABLE public.agent_settings(key text PRIMARY KEY, value text);
+CREATE FUNCTION app_private.central_review_admin() RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF auth.uid() IS NULL OR NOT COALESCE(public.has_role(auth.uid(),'admin'::public.app_role),false) THEN
+  RAISE EXCEPTION 'CENTRAL_ADMIN_REQUIRED' USING ERRCODE='42501';
+ END IF;
+END $$;
+-- Janela sempre aberta no ensaio (determinístico); a regra real da janela não muda neste lote.
+CREATE FUNCTION app_private.mensagens_janela_aberta(_t timestamptz) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE TABLE public.produto_config(id boolean PRIMARY KEY DEFAULT true CHECK (id), tolerancia_dias integer NOT NULL DEFAULT 5);
+INSERT INTO public.produto_config(id) VALUES (true);
+CREATE TABLE public.produto_contas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), nome text NOT NULL, client_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  extra_id uuid, cobranca_por text NOT NULL DEFAULT 'assinatura', plano_id text NOT NULL DEFAULT 'starter', usuarios_contratados integer NOT NULL DEFAULT 1,
+  email_ativo boolean NOT NULL DEFAULT false, email_caixas_contratadas integer NOT NULL DEFAULT 0, estado text NOT NULL DEFAULT 'teste',
+  teste_ate timestamptz, atrasada_desde timestamptz, acesso_ate timestamptz, atualizado_em timestamptz NOT NULL DEFAULT now());
+CREATE TABLE public.produto_membros(conta_id uuid, estado text);
+CREATE TABLE public.produto_email_caixas(conta_id uuid, tipo text, estado text, membro_id uuid);
+CREATE TABLE public.produto_email_dominios(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), conta_id uuid, dominio text, provedor text, estado text,
+  checagem jsonb, checado_em timestamptz, zoho_plano text, zoho_conectado boolean, cloudflare_zona_id text, dominio_vence_em date,
+  provedor_vence_em date, provedor_custo_mensal numeric, correio_provedor text, correio_ligado boolean, criado_em timestamptz DEFAULT now());
+CREATE TABLE public.produto_email_etapas(dominio_id uuid, feito_em timestamptz);
+CREATE TABLE public.produto_email_pedidos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), conta_id uuid, estado text, tipo text, pago_em timestamptz,
+  criado_em timestamptz DEFAULT now(), valor_mensal numeric, extra_id uuid);
+CREATE TABLE public.produto_assinaturas(conta_id uuid, estado text, proximo_vencimento date, valor_mensal numeric);
+CREATE FUNCTION public.produto_email_pela_casa() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS
+  $$ SELECT COALESCE(public.has_role(auth.uid(), 'admin'::public.app_role), false) $$;
+CREATE FUNCTION public.produto_email_liberado(_conta uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
 `);
+
+// Trecho real de uma migration, do marcador de início até o de fim (sem o fim).
+const trecho = (arquivo, inicio, fim) => {
+  const s = readFileSync(arquivo, 'utf8');
+  const i = s.indexOf(inicio);
+  const j = i < 0 ? -1 : s.indexOf(fim, i + inicio.length);
+  if (i < 0 || j < 0) throw new Error(`trecho não encontrado: ${arquivo} ${inicio}`);
+  return s.slice(i, j);
+};
+const REGUA = 'supabase/migrations/20261027100000_lembrete_de_aprovacao_e_regua_de_cobranca.sql';
+const funcaoReal = (arquivo, nome) => trecho(arquivo, `CREATE OR REPLACE FUNCTION ${nome}(`, `REVOKE ALL ON FUNCTION ${nome}(`);
+const extrasDoCliente = readFileSync('supabase/migrations/20261114190000_extras_do_cliente.sql', 'utf8').split('\n');
+const preRequisitos = [
+  // client_extras real (tabela e apoio), sem agendar o job; o CRM pelo plano lê produto_plano_id e quantidade.
+  extrasDoCliente.slice(27, 122).join('\n'),
+  'ALTER TABLE public.client_extras ADD COLUMN IF NOT EXISTS produto_plano_id text, ADD COLUMN IF NOT EXISTS quantidade integer;',
+  // Tabelas reais da régua (modelos, grupos, régua aprovada, mensagens e a trava de imutabilidade).
+  trecho(REGUA, 'CREATE TABLE IF NOT EXISTS public.mensagem_modelo', '-- ------------------------------------------------------------------ peças pequenas'),
+  funcaoReal(REGUA, 'app_private.nome_do_cliente'),
+  funcaoReal(REGUA, 'app_private.mensagem_automatica_motivo_para_parar'),
+  funcaoReal(REGUA, 'app_private.mensagens_automaticas_conferir'),
+  funcaoReal(REGUA, 'public.mensagem_automatica_marcar_enviado'),
+  funcaoReal(REGUA, 'public.mensagens_automaticas_fila_para_agente'),
+  funcaoReal('supabase/migrations/20260916120000_revisao_do_ciclo_com_hermes.sql', 'app_private.agente_assume_admin'),
+];
+for (const sql of preRequisitos) {
+  try { await db.exec(sql); }
+  catch (e) { console.error('Pré-requisito falhou', e.message, e.where, e.position, sql.slice(0, 120)); process.exit(1); }
+}
 
 const migrations = [
   // Renovação existente: prova que perdoar não dispara a próxima mensalidade.
@@ -63,16 +126,22 @@ for (const file of migrations) {
 try { await db.exec(readFileSync(migrations[1], 'utf8')); console.log('Re-applied OK'); }
 catch (e) { console.error('Re-apply error', e.message, e.where); process.exit(1); }
 
-try {
-  const results = await db.exec(readFileSync('supabase/testes/financeiro_perdao_cenarios.sql', 'utf8'));
-  const rows = results.flatMap((r) => r.rows || []).filter((r) => 'ok' in r && 'teste' in r);
-  for (const r of rows) console.log(r.ok ? 'OK' : 'FAIL', r.n, r.teste, r.detalhe || '');
-  console.log(`${rows.filter((r) => r.ok).length}/${rows.length} passed`);
-  if (!rows.length || rows.some((r) => !r.ok)) process.exitCode = 1;
-} catch (e) { console.error('Test error', e.message, e.where, e.position); process.exitCode = 1; }
-const e = readFileSync('supabase/migrations/20261114190000_extras_do_cliente.sql','utf8').split('\n')
-// Definições das tabelas e funções auxiliares, sem agendar o job.
-await db.exec(e.slice(27,122).join('\n'))
+// Cada arquivo de cenários roda numa transação própria, revertida no fim.
+for (const cenarios of ['supabase/testes/financeiro_perdao_cenarios.sql', 'supabase/testes/financeiro_perdao_avisos.sql']) {
+  try {
+    const results = await db.exec(readFileSync(cenarios, 'utf8'));
+    const rows = results.flatMap((r) => r.rows || []).filter((r) => 'ok' in r && 'teste' in r);
+    console.log('Cenários:', cenarios);
+    for (const r of rows) console.log(r.ok ? 'OK' : 'FAIL', r.n, r.teste, r.detalhe || '');
+    console.log(`${rows.filter((r) => r.ok).length}/${rows.length} passed`);
+    if (!rows.length || rows.some((r) => !r.ok)) process.exitCode = 1;
+  } catch (e) {
+    console.error('Test error', cenarios, e.message, e.where, e.position);
+    process.exitCode = 1;
+    try { await db.exec('ROLLBACK'); } catch { /* já fora da transação */ }
+  }
+}
+// client_extras e o apoio dos extras já entraram nos pré-requisitos.
 const ativo = readFileSync('supabase/migrations/20261214181500_financeiro_ciclo_ativo.sql', 'utf8');
 await db.exec(ativo);
 await db.exec(ativo);

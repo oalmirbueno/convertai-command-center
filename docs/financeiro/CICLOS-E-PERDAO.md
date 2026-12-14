@@ -102,11 +102,19 @@ Aplicar só pelo workflow forward-only, com backup restaurável e aprovação ex
 
 ## Lacunas conhecidas
 
-- Os módulos do MCP/CFO/API (`supabase/functions/...`) ainda leem parcela `partial` sem olhar `perdao_id`;
+- Os módulos do MCP/API (`supabase/functions/...`) ainda leem parcela `partial` sem olhar `perdao_id`;
   cobrança perdoada já sai deles porque não é `pending`.
 - `CreateProjectModal` ainda recria o plano apagando parcelas (inclusive pagas) quando o projeto é editado;
   a cascata apaga também a parcela perdoada (o registro do perdão fica). Comportamento antigo, fora do lote.
-- Mensagens da régua já enfileiradas antes do perdão não são revalidadas aqui.
+- O executor externo antigo não consegue revalidar uma cobrança já retirada. O rascunho retém as cobranças na origem e preserva os lembretes de aprovação. Não habilitar a saída de cobrança pelo WhatsApp até integrar e testar a conferência por ID no último ponto de envio.
+
+## Revisão dos avisos
+
+- O verificador diário exige plano ativo sem pausa, um único título de renovação elegível no mês e a data exata do perfil. Usa o saldo e preserva a chave anterior por cliente, vencimento e marco. Uma divergência de data impede o aviso. Projetos só são pausados quando ativos, após nova leitura.
+- O e-mail de cobrança recebe identificação do título, titular, vencimento e saldo. Na última etapa, cada tentativa compara os quatro campos e o endereço atual. Erro temporário mantém o fluxo de tentativas. Mensagem antiga sem vínculo ou inválida vai para a fila de falhas. Os demais e-mails seguem o fluxo original.
+- O CFO mantém valores já recebidos e saldos pendentes no relatório, mesmo durante pausa. Só sugere cobrança a partir de perfis ativos sem pausa. CRM e central de e-mail separam perdão e baixa. Na ausência de pagamento, o perdão preserva uma conta de plano ativo já liberada e não ativa uma conta suspensa.
+- A função de conferência por ID não é uma reserva exclusiva de transporte. Exigir coordenação e prevenção de duplicação no executor. Há um intervalo residual entre a última consulta e o aceite externo.
+- [Plano das duas migrações e reversão](PLANO-223.md).
 
 ## Ciclo ativo e retomada
 

@@ -389,3 +389,429 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION app_private.financeiro_desfazer_perdao(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+
+-- Avisos de cobrança, CRM e central de e-mail. Apenas títulos de billing.
+-- Reversão incremental conforme docs/financeiro/PLANO-223.md. Nunca devolver a fila
+-- de cobrança a um executor sem revalidação nem reabrir saldos perdoáveis por engano.
+
+DO $preflight_avisos$
+BEGIN
+  IF to_regclass('public.mensagem_automatica') IS NULL
+     OR to_regclass('public.mensagem_modelo') IS NULL
+     OR to_regclass('public.produto_contas') IS NULL
+     OR to_regclass('public.produto_config') IS NULL
+     OR to_regclass('public.produto_membros') IS NULL
+     OR to_regclass('public.client_extras') IS NULL THEN
+    RAISE EXCEPTION 'PREFLIGHT_FINANCEIRO: tabelas da regua ou do produto ausentes';
+  END IF;
+  IF to_regprocedure('app_private.central_review_admin()') IS NULL
+     OR to_regprocedure('app_private.agente_assume_admin(text)') IS NULL
+     OR to_regprocedure('app_private.mensagens_janela_aberta(timestamptz)') IS NULL
+     OR to_regprocedure('app_private.mensagens_automaticas_conferir()') IS NULL
+     OR to_regprocedure('app_private.nome_do_cliente(uuid)') IS NULL
+     OR to_regprocedure('public.produto_email_pela_casa()') IS NULL
+     OR to_regprocedure('public.produto_email_liberado(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'PREFLIGHT_FINANCEIRO: funcoes da regua ou do produto ausentes';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'cobranca_pausada') THEN
+    RAISE EXCEPTION 'PREFLIGHT_FINANCEIRO: profiles.cobranca_pausada ausente';
+  END IF;
+END
+$preflight_avisos$;
+
+-- ───────────────────────── 6) "em aberto", uma régua só ─────────────────────────
+CREATE OR REPLACE FUNCTION app_private.financeiro_cobranca_em_aberto(_status text, _perdao_id uuid, _valor numeric, _recebido numeric)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO ''
+AS $$
+  SELECT _perdao_id IS NULL
+     AND _status = 'pending'
+     AND round(COALESCE(_valor, 0) - GREATEST(COALESCE(_recebido, 0), 0), 2) > 0
+$$;
+REVOKE ALL ON FUNCTION app_private.financeiro_cobranca_em_aberto(text, uuid, numeric, numeric) FROM PUBLIC, anon, authenticated;
+
+-- ───────────────────────── 7a) CRM pelo plano ─────────────────────────
+-- Mesmo corpo de 20261207144136, com duas diferenças: (1) vencida/próxima só contam cobrança em aberto
+-- (perdoada e baixada saem); (2) cliente ativo com a régua pausada não ganha aviso de atraso (estado
+-- 'ativa', atrasada_desde vazio). O pago continua sendo só o "paid": perdão não vira mês pago.
+create or replace function public.produto_crm_recalcular(_conta uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  _c public.produto_contas;
+  _e public.client_extras;
+  _tol integer;
+  _pago_ate timestamptz;
+  _acesso timestamptz;
+  _vencida date;
+  _proxima date;
+  _ativo boolean;
+  _pausada boolean;
+  _sem_aviso boolean;
+  _hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+  _estado text;
+begin
+  select * into _c from public.produto_contas where id = _conta for update;
+  if _c.id is null or _c.extra_id is null then
+    return;
+  end if;
+  select * into _e from public.client_extras where id = _c.extra_id;
+  select coalesce(g.tolerancia_dias, 5) into _tol from public.produto_config g where g.id;
+  _tol := coalesce(_tol, 5);
+  select max(((date_trunc('month', coalesce(b.competencia, b.due_date)::timestamp) + interval '1 month') at time zone 'America/Sao_Paulo'))
+    into _pago_ate
+    from public.billing b
+   where b.extra_id = _c.extra_id and b.status = 'paid';
+  _acesso := case when _pago_ate is null then null else _pago_ate + make_interval(days => _tol) end;
+
+  if _e.id is null or _e.status = 'encerrado' then
+    update public.produto_contas set
+      cobranca_por = 'assinatura',
+      estado = case when _acesso is not null and _acesso > now() then 'cancelada' else 'suspensa' end,
+      acesso_ate = _acesso,
+      atualizado_em = now()
+    where id = _conta and cobranca_por = 'plano';
+    return;
+  end if;
+
+  select coalesce(p.plan_status = 'active', false), coalesce(p.cobranca_pausada, false)
+    into _ativo, _pausada
+    from public.profiles p where p.id = _c.client_id;
+  _ativo := coalesce(_ativo, false);
+  _sem_aviso := coalesce(_pausada, false) or not _ativo;
+
+  select min(b.due_date) into _vencida
+    from public.billing b
+   where b.extra_id = _c.extra_id and b.due_date < _hoje
+     and app_private.financeiro_cobranca_em_aberto(b.status, b.perdao_id, b.amount, b.paid_amount);
+  select min(b.due_date) into _proxima
+    from public.billing b
+   where b.extra_id = _c.extra_id and b.due_date >= _hoje
+     and app_private.financeiro_cobranca_em_aberto(b.status, b.perdao_id, b.amount, b.paid_amount);
+
+  if _vencida is not null then
+    _acesso := ((_vencida + _tol)::timestamp + interval '1 day') at time zone 'America/Sao_Paulo';
+    _estado := case when _ativo or _acesso > now()
+                    then case when _sem_aviso then 'ativa' else 'atrasada' end
+                    else 'suspensa' end;
+  elsif _pago_ate is not null then
+    if _proxima is not null then
+      _acesso := greatest(_acesso, ((_proxima + _tol)::timestamp + interval '1 day') at time zone 'America/Sao_Paulo');
+    end if;
+    _estado := case when _ativo or _acesso > now() then 'ativa' else 'suspensa' end;
+  elsif _ativo and _c.estado in ('ativa','atrasada') and exists (
+    select 1 from public.billing b where b.extra_id = _c.extra_id and b.perdao_id is not null
+  ) then
+    -- Preservar serviço já liberado, sem inventar um período pago nem ativar conta suspensa.
+    _estado := 'ativa';
+    _acesso := _c.acesso_ate;
+  else
+    _estado := 'suspensa';
+  end if;
+
+  update public.produto_contas set
+    cobranca_por = 'plano',
+    estado = _estado,
+    acesso_ate = _acesso,
+    teste_ate = null,
+    atrasada_desde = case when _vencida is null or _sem_aviso then null
+                          else (_vencida::timestamp at time zone 'America/Sao_Paulo') end,
+    plano_id = coalesce(_e.produto_plano_id, plano_id),
+    usuarios_contratados = greatest(coalesce(_e.quantidade, usuarios_contratados),
+                                    (select count(*)::integer from public.produto_membros m where m.conta_id = _conta and m.estado <> 'removido'), 1),
+    atualizado_em = now()
+  where id = _conta;
+end;
+$$;
+
+revoke all on function public.produto_crm_recalcular(uuid) from public, anon, authenticated;
+grant execute on function public.produto_crm_recalcular(uuid) to service_role;
+
+-- Pausar ou retomar a régua do cliente recalcula na hora o aviso das contas cobradas pelo plano.
+create or replace function app_private.produto_crm_pausa_mudou()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare _conta uuid;
+begin
+  begin
+    for _conta in
+      select c.id from public.produto_contas c
+       where c.client_id = new.id and c.extra_id is not null and c.cobranca_por = 'plano'
+    loop
+      perform public.produto_crm_recalcular(_conta);
+    end loop;
+  exception when others then
+    -- A ficha do cliente nunca deixa de salvar por causa do CRM.
+    raise warning 'produto crm: recalculo falhou: %', sqlerrm;
+  end;
+  return new;
+end;
+$$;
+revoke all on function app_private.produto_crm_pausa_mudou() from public, anon, authenticated;
+
+drop trigger if exists produto_crm_pausa_mudou_trg on public.profiles;
+create trigger produto_crm_pausa_mudou_trg
+  after update of cobranca_pausada on public.profiles
+  for each row when (old.cobranca_pausada is distinct from new.cobranca_pausada)
+  execute function app_private.produto_crm_pausa_mudou();
+
+-- ───────────────────────── 7b) central do e-mail ─────────────────────────
+-- Mesmo corpo de 20261118200000; só o bloco 'cobranca' muda:
+--   proximo_vencimento e em_atraso contam só cobrança em aberto (perdoada e baixada saem);
+--   em_atraso é o aviso (zero com a régua pausada ou cliente inativo/standby);
+--   em_atraso_real, perdoadas e aviso_suspenso guardam o que aconteceu (campos novos, só acrescentados).
+create or replace function public.produto_email_central()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  _hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+begin
+  if not public.produto_email_pela_casa() then
+    raise exception 'Só a administração da Aceleriq.' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(l.j order by l.nome)
+      from (
+        select c.nome,
+               jsonb_build_object(
+                 'conta_id', c.id, 'empresa', c.nome, 'estado_da_conta', c.estado, 'client_id', c.client_id,
+                 'email_ativo', c.email_ativo, 'liberado', public.produto_email_liberado(c.id),
+                 'caixas_contratadas', c.email_caixas_contratadas,
+                 'caixas', (select count(*) from public.produto_email_caixas x where x.conta_id = c.id and x.tipo = 'caixa' and x.estado <> 'removida'),
+                 'apelidos', (select count(*) from public.produto_email_caixas x where x.conta_id = c.id and x.tipo <> 'caixa' and x.estado <> 'removida'),
+                 'caixas_pedidas', (select count(*) from public.produto_email_caixas x where x.conta_id = c.id and x.estado = 'pedida'),
+                 'caixas_sem_dono', (select count(*) from public.produto_email_caixas x where x.conta_id = c.id and x.tipo = 'caixa' and x.estado <> 'removida' and x.membro_id is null),
+                 'dominios', (select coalesce(jsonb_agg(jsonb_build_object(
+                       'id', d.id, 'dominio', d.dominio, 'provedor', d.provedor, 'estado', d.estado,
+                       'dns_pronto', case when d.checagem ? 'pronto' then (d.checagem ->> 'pronto')::boolean end,
+                       'dns_faltas', (select count(*) from jsonb_array_elements(coalesce(d.checagem -> 'itens', '[]'::jsonb)) i where i ->> 'estado' = 'falta'),
+                       'checado_em', d.checado_em, 'zoho_plano', d.zoho_plano, 'zoho_conectado', d.zoho_conectado,
+                       'cloudflare', d.cloudflare_zona_id is not null,
+                       'dominio_vence_em', d.dominio_vence_em, 'provedor_vence_em', d.provedor_vence_em,
+                       'provedor_custo_mensal', d.provedor_custo_mensal,
+                       'correio_provedor', d.correio_provedor, 'correio_ligado', d.correio_ligado,
+                       'etapas_feitas', (select count(*) from public.produto_email_etapas e where e.dominio_id = d.id and e.feito_em is not null),
+                       'etapas_total', (select count(*) from public.produto_email_etapas e where e.dominio_id = d.id)
+                     ) order by d.criado_em), '[]'::jsonb)
+                   from public.produto_email_dominios d where d.conta_id = c.id),
+                 'pedido', (select jsonb_build_object('id', p.id, 'estado', p.estado, 'tipo', p.tipo, 'pago_em', p.pago_em, 'criado_em', p.criado_em,
+                                                      'valor_mensal', p.valor_mensal, 'extra_id', p.extra_id)
+                              from public.produto_email_pedidos p where p.conta_id = c.id
+                             order by (p.estado in ('concluido', 'cancelado')), p.criado_em desc limit 1),
+                 'cobranca', (
+                   select jsonb_build_object(
+                     'por', 'extra', 'mensal', e.valor,
+                     'proximo_vencimento', (select min(b.due_date) from public.billing b
+                                             where b.extra_id = e.id
+                                               and app_private.financeiro_cobranca_em_aberto(b.status, b.perdao_id, b.amount, b.paid_amount)),
+                     'em_atraso', case when q.aviso_suspenso is null then q.atraso else 0 end,
+                     'em_atraso_real', q.atraso,
+                     'perdoadas', (select count(*) from public.billing b
+                                    where b.extra_id = e.id and (b.status = 'forgiven' or b.perdao_id is not null)),
+                     'aviso_suspenso', q.aviso_suspenso)
+                     from public.client_extras e
+                     cross join lateral (
+                       select (select count(*) from public.billing b
+                                where b.extra_id = e.id and b.due_date < _hoje
+                                  and app_private.financeiro_cobranca_em_aberto(b.status, b.perdao_id, b.amount, b.paid_amount)) as atraso,
+                              (select case when coalesce(pf.cobranca_pausada, false) then 'cobranca_pausada'
+                                           when pf.plan_status is distinct from 'active' then 'cliente_inativo' end
+                                 from public.profiles pf where pf.id = e.client_id) as aviso_suspenso
+                     ) q
+                    where c.client_id is not null and e.client_id = c.client_id and e.categoria = 'email' and e.status <> 'encerrado'
+                    order by (e.cobranca = 'mensal') desc, e.created_at desc limit 1),
+                 'assinatura', (select jsonb_build_object('estado', a.estado, 'proximo_vencimento', a.proximo_vencimento, 'valor_mensal', a.valor_mensal)
+                                  from public.produto_assinaturas a where a.conta_id = c.id)
+               ) as j
+          from public.produto_contas c
+         where c.email_ativo
+            or exists (select 1 from public.produto_email_dominios d where d.conta_id = c.id)
+            or exists (select 1 from public.produto_email_pedidos p where p.conta_id = c.id and p.estado <> 'cancelado')
+      ) l
+  ), '[]'::jsonb);
+end;
+$$;
+
+revoke all on function public.produto_email_central() from public, anon;
+grant execute on function public.produto_email_central() to authenticated, service_role;
+
+-- ───────────────────────── 8) régua: ainda vale? ─────────────────────────
+-- NULL = ainda vale. Mesma ordem de 20261027100000, com:
+--   * lembrete de aprovação preservado, independente da situação financeira.
+--   * cobrança, pelo que aconteceu com os títulos do lote:
+--       todos em aberto  -> régua pausada = 'cobranca_pausada'; inativo/standby = 'cliente_inativo'; senão vale;
+--       sem perdão       -> 'pagou' / 'pagou_parte' (iguais a antes; baixa sem perdão conta como antes);
+--       só perdão        -> 'perdoado' / 'perdoado_parte';
+--       perdão + pago/baixa (lote misto) -> 'pagou_e_perdoado' / 'pagou_e_perdoado_parte'.
+--     "_parte" = sobrou título em aberto: a mensagem (que lista o lote inteiro) não sai, e a próxima nasce
+--     só com o que falta.
+CREATE OR REPLACE FUNCTION app_private.mensagem_automatica_motivo_para_parar(_m public.mensagem_automatica) RETURNS text
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  _n integer;
+  _total integer := jsonb_array_length(_m.itens);
+  _abertas integer;
+  _perdoadas integer;
+  _pausada boolean;
+  _inativo boolean;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = _m.client_id AND p.deleted_at IS NOT NULL) THEN
+    RETURN 'cliente_removido';
+  END IF;
+  SELECT COALESCE(p.cobranca_pausada, false), p.plan_status IS DISTINCT FROM 'active'
+    INTO _pausada, _inativo
+    FROM public.profiles p WHERE p.id = _m.client_id;
+  _pausada := COALESCE(_pausada, false);
+  _inativo := COALESCE(_inativo, true);
+
+  IF _m.tipo = 'lembrete_aprovacao' THEN
+    IF _m.executed_at IS NULL AND _m.aprovado_via = 'modelo'
+       AND NOT EXISTS (SELECT 1 FROM public.mensagem_modelo mm WHERE mm.tipo = 'lembrete_aprovacao' AND mm.aprovado_texto IS NOT NULL) THEN
+      RETURN 'modelo_pausado';
+    END IF;
+    SELECT count(*) INTO _n
+      FROM jsonb_array_elements(_m.itens) i
+      JOIN public.files f ON f.id = (i->>'file_id')::uuid
+     WHERE f.approval_status = 'pending' AND f.visibility = 'approval' AND f.archived_at IS NULL;
+    IF _n = _total THEN
+      RETURN NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.file_approval_events e
+                WHERE e.file_id IN (SELECT (i->>'file_id')::uuid FROM jsonb_array_elements(_m.itens) i)
+                  AND e.event_type = 'client_approved_offline' AND e.created_at >= _m.created_at) THEN
+      RETURN 'aprovado_por_fora';
+    END IF;
+    RETURN 'cliente_decidiu';
+  END IF;
+
+  -- Conferir a composição aprovada, inclusive alterações que não mudam o status.
+  IF _total IS NULL OR _total = 0 OR _total <> (
+    SELECT count(DISTINCT b.id)
+    FROM jsonb_array_elements(_m.itens) i
+    JOIN public.billing b ON b.id = (i->>'billing_id')::uuid AND b.client_id = _m.client_id
+    WHERE b.status IN ('paid','partial','forgiven') OR b.perdao_id IS NOT NULL OR
+      (b.status = 'pending' AND b.paid_date IS NULL AND COALESCE(b.paid_amount,0) = 0
+       AND b.amount > 0 AND b.amount = (i->>'valor')::numeric
+       AND b.due_date = (i->>'vencimento')::date AND b.due_date < (now() AT TIME ZONE 'America/Sao_Paulo')::date)
+  ) THEN RETURN 'titulo_alterado'; END IF;
+  SELECT count(*) FILTER (WHERE b.id IS NOT NULL
+                            AND app_private.financeiro_cobranca_em_aberto(b.status, b.perdao_id, b.amount, b.paid_amount)),
+         count(*) FILTER (WHERE b.id IS NOT NULL AND (b.status = 'forgiven' OR b.perdao_id IS NOT NULL))
+    INTO _abertas, _perdoadas
+    FROM jsonb_array_elements(_m.itens) i
+    LEFT JOIN public.billing b ON b.id = (i->>'billing_id')::uuid;
+  IF _abertas = _total THEN
+    IF _pausada THEN RETURN 'cobranca_pausada'; END IF;
+    IF _inativo THEN RETURN 'cliente_inativo'; END IF;
+    RETURN NULL;
+  END IF;
+  IF _perdoadas = 0 THEN
+    RETURN CASE WHEN _abertas = 0 THEN 'pagou' ELSE 'pagou_parte' END;
+  END IF;
+  IF _perdoadas + _abertas = _total THEN
+    RETURN CASE WHEN _abertas = 0 THEN 'perdoado' ELSE 'perdoado_parte' END;
+  END IF;
+  RETURN CASE WHEN _abertas = 0 THEN 'pagou_e_perdoado' ELSE 'pagou_e_perdoado_parte' END;
+END $$;
+REVOKE ALL ON FUNCTION app_private.mensagem_automatica_motivo_para_parar(public.mensagem_automatica) FROM PUBLIC, anon, authenticated;
+
+-- ───────────────────────── 9a) fila legada do Hermes: sem cobrança ─────────────────────────
+-- Mesmo corpo de 20261027100000, filtrando tipo = 'cobranca' das listas. O Hermes externo lê a fila e
+-- envia depois, sem conferir de novo: um perdão (ou pagamento, pausa) entre a leitura e o envio passaria.
+-- Cobranças aprovadas continuam aprovadas no painel (nada é desfeito); só não saem por este caminho.
+CREATE OR REPLACE FUNCTION public.mensagens_automaticas_fila_para_agente(_operator_slug text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  _aberta boolean;
+  _aprovados jsonb;
+  _aguardando integer;
+  _enviados jsonb;
+BEGIN
+  PERFORM app_private.agente_assume_admin(_operator_slug);
+  PERFORM app_private.mensagens_automaticas_conferir();
+  _aberta := app_private.mensagens_janela_aberta(now());
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'mensagem_id', m.id, 'tipo', m.tipo, 'client_id', m.client_id, 'cliente', app_private.nome_do_cliente(m.client_id),
+           'mensagem', m.mensagem, 'destino', m.destino, 'enviar_ate', m.valid_until, 'aprovado_via', m.aprovado_via)
+           ORDER BY m.created_at), '[]'::jsonb),
+         count(*)
+    INTO _aprovados, _aguardando
+    FROM public.mensagem_automatica m
+   WHERE m.status = 'aprovado' AND m.executed_at IS NULL AND m.valid_until > now()
+     AND m.tipo <> 'cobranca';
+  SELECT COALESCE(jsonb_agg(x ORDER BY x.executed_at DESC), '[]'::jsonb) INTO _enviados FROM (
+    SELECT m.id AS mensagem_id, m.tipo, m.client_id, app_private.nome_do_cliente(m.client_id) AS cliente, m.executed_at, m.execution_evidence
+      FROM public.mensagem_automatica m
+     WHERE m.executed_at IS NOT NULL AND m.tipo <> 'cobranca' ORDER BY m.executed_at DESC LIMIT 20) x;
+  RETURN jsonb_build_object(
+    'janela_aberta', _aberta,
+    'aprovados_para_enviar', CASE WHEN _aberta THEN _aprovados ELSE '[]'::jsonb END,
+    'aguardando_a_janela', CASE WHEN _aberta THEN 0 ELSE _aguardando END,
+    'enviados_recentes', _enviados,
+    'como_agir', jsonb_build_array(
+      'aprovados_para_enviar: o dono já aprovou. Envie o texto EXATO de mensagem no grupo de destino.recipient (WhatsApp) e registre na hora com aceleriq_mensagens_automaticas_marcar_enviado, com a evidência (grupo, data e hora, id da mensagem se houver). Sem o registro, o painel considera não enviado.',
+      'Só envie com janela_aberta=true (dia útil, 9h às 18h em São Paulo). Fora dela a lista vem vazia: não insista; leia de novo na próxima hora útil.',
+      'Nunca escreva outra mensagem de cobrança ou lembrete por conta própria e nunca reenvie o que já está em enviados_recentes. Lista vazia não é erro.',
+      'Cobranças não passam por esta fila: elas exigem conferência imediata antes do envio, feita pelo painel.',
+      'Se o cliente responder no grupo (pagou, aprovou, pediu ajuste), registre no diário do cliente; o painel para sozinho quando o pagamento ou a aprovação entra.'));
+END $$;
+REVOKE ALL ON FUNCTION public.mensagens_automaticas_fila_para_agente(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mensagens_automaticas_fila_para_agente(text) TO service_role;
+
+-- ───────────────────────── 9b) conferência por ID imediatamente antes do envio ─────────────────────────
+-- Trava a linha, roda a mesma régua de parada e devolve pode_enviar. Se parou, cancela com o motivo (ou vence)
+-- ali mesmo; o transporte só envia com pode_enviar = true e registra pelo marcar_enviado de sempre.
+CREATE OR REPLACE FUNCTION public.mensagem_automatica_conferir_para_envio(_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  _m public.mensagem_automatica%ROWTYPE;
+  _motivo text;
+BEGIN
+  PERFORM app_private.central_review_admin();
+  SELECT * INTO _m FROM public.mensagem_automatica WHERE id = _id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'MENSAGEM_NAO_ENCONTRADA'; END IF;
+  IF _m.executed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', 'ja_enviada');
+  END IF;
+  IF _m.status <> 'aprovado' THEN
+    RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', COALESCE(_m.cancelado_motivo, _m.status));
+  END IF;
+  _motivo := app_private.mensagem_automatica_motivo_para_parar(_m);
+  IF _motivo IS NOT NULL THEN
+    UPDATE public.mensagem_automatica SET status = 'cancelado', cancelado_motivo = _motivo, cancelado_em = now() WHERE id = _m.id;
+    RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', _motivo);
+  END IF;
+  IF _m.valid_until <= now() THEN
+    UPDATE public.mensagem_automatica SET status = 'expirado' WHERE id = _m.id;
+    RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', 'vencida');
+  END IF;
+  IF NOT app_private.mensagens_janela_aberta(now()) THEN
+    RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', 'janela_fechada');
+  END IF;
+  RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', true, 'tipo', _m.tipo, 'mensagem', _m.mensagem,
+                            'destino', _m.destino, 'payload_hash', _m.payload_hash, 'conferido_em', now());
+END $$;
+REVOKE ALL ON FUNCTION public.mensagem_automatica_conferir_para_envio(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mensagem_automatica_conferir_para_envio(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.mensagem_automatica_conferir_para_envio_por_agente(_operator_slug text, _id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  PERFORM app_private.agente_assume_admin(_operator_slug);
+  RETURN public.mensagem_automatica_conferir_para_envio(_id);
+END $$;
+REVOKE ALL ON FUNCTION public.mensagem_automatica_conferir_para_envio_por_agente(text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mensagem_automatica_conferir_para_envio_por_agente(text, uuid) TO service_role;
