@@ -6,8 +6,10 @@ import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 
 const requireTest = createRequire(resolve(process.env.PGLITE_DIR || '../ensaio1412', 'package.json'));
-const { PGlite } = requireTest('@electric-sql/pglite');
-const db = new PGlite();
+// O ensaio concorrente usa as mesmas fixtures em sessões independentes do PostgreSQL.
+const gerar = process.argv.includes('--fixture-local');
+const db = gerar ? { exec: async sql => process.stdout.write(sql + ';\n') }
+  : new (requireTest('@electric-sql/pglite').PGlite)();
 
 // Recorte mínimo das tabelas reais (colunas usadas pela migration, pela renovação e pelas telas).
 await db.exec(`
@@ -119,13 +121,20 @@ const migrations = [
   'supabase/migrations/20261214181400_financeiro_ciclos_e_perdao.sql',
 ];
 for (const file of migrations) {
-  try { await db.exec(readFileSync(file, 'utf8')); console.log('Applied:', file); }
+  try { await db.exec(readFileSync(file, 'utf8')); if (!gerar) console.log('Applied:', file); }
   catch (e) { console.error('Migration error', file, e.message, e.where, e.position); process.exit(1); }
 }
 // Aplicar de novo tem de passar (idempotente).
-try { await db.exec(readFileSync(migrations[1], 'utf8')); console.log('Re-applied OK'); }
+try { await db.exec(readFileSync(migrations[1], 'utf8')); if (!gerar) console.log('Re-applied OK'); }
 catch (e) { console.error('Re-apply error', e.message, e.where); process.exit(1); }
 
+if (gerar) {
+  const dados = readFileSync('supabase/testes/financeiro_perdao_avisos.sql', 'utf8').split('-- ── Fila legada');
+  if (dados.length !== 2) throw Error('Fixture de avisos incompleta');
+  await db.exec(dados[0] + ' COMMIT;');
+  await db.exec(readFileSync('supabase/migrations/20261214181500_financeiro_ciclo_ativo.sql','utf8'));
+  process.exitCode = 0;
+} else {
 // Cada arquivo de cenários roda numa transação própria, revertida no fim.
 for (const cenarios of ['supabase/testes/financeiro_perdao_cenarios.sql', 'supabase/testes/financeiro_perdao_avisos.sql']) {
   try {
@@ -190,3 +199,4 @@ END $$;
 ROLLBACK;`);
 console.log('OK reativação, histórico, fim e isolamento do portal');
 await db.close();
+}

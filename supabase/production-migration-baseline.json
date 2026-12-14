@@ -3549,9 +3549,9 @@
     {
       "version": "20261214181400",
       "path": "supabase/migrations/20261214181400_financeiro_ciclos_e_perdao.sql",
-      "local_sha256": "cfdecf14e994900157e8dadce730682b74b2a112a5f663da8ad8e9211e06c6a0",
+      "local_sha256": "0471439af681ccfe0f1ed09390f89d4f775a51f409fee3a323c015295fc9ef13",
       "remote_name": "financeiro_ciclos_e_perdao",
-      "remote_statements_sha256": "f32e7600c72317e185c9af1a2442c866a6bd6ce7b085a25f5723bd18e1a6b5b0",
+      "remote_statements_sha256": "40c300b624d7d4694f9465615060791a15b1f1de3017893eb998611edadb8595",
       "remote_hash_mode": "supabase_cli_split"
     },
     {

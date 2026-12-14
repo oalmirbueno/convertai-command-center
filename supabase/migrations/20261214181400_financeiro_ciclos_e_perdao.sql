@@ -772,8 +772,7 @@ REVOKE ALL ON FUNCTION public.mensagens_automaticas_fila_para_agente(text) FROM 
 GRANT EXECUTE ON FUNCTION public.mensagens_automaticas_fila_para_agente(text) TO service_role;
 
 -- ───────────────────────── 9b) conferência por ID imediatamente antes do envio ─────────────────────────
--- Trava a linha, roda a mesma régua de parada e devolve pode_enviar. Se parou, cancela com o motivo (ou vence)
--- ali mesmo; o transporte só envia com pode_enviar = true e registra pelo marcar_enviado de sempre.
+-- A conferência antiga só pode liberar lembretes. Cobrança exige reserva e consumo no servidor.
 CREATE OR REPLACE FUNCTION public.mensagem_automatica_conferir_para_envio(_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -801,6 +800,9 @@ BEGIN
   IF NOT app_private.mensagens_janela_aberta(now()) THEN
     RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', 'janela_fechada');
   END IF;
+  IF _m.tipo = 'cobranca' THEN
+    RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', false, 'motivo', 'reserva_obrigatoria');
+  END IF;
   RETURN jsonb_build_object('mensagem_id', _m.id, 'pode_enviar', true, 'tipo', _m.tipo, 'mensagem', _m.mensagem,
                             'destino', _m.destino, 'payload_hash', _m.payload_hash, 'conferido_em', now());
 END $$;
@@ -815,3 +817,79 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.mensagem_automatica_conferir_para_envio_por_agente(text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mensagem_automatica_conferir_para_envio_por_agente(text, uuid) TO service_role;
+
+-- 9c. Uma reserva por aviso. Expira somente antes do consumo.
+-- Consumo é autorização irrepetível, não evidência de entrega.
+CREATE TABLE IF NOT EXISTS app_private.reserva_aviso_cobranca (
+  aviso uuid PRIMARY KEY REFERENCES public.mensagem_automatica(id) ON DELETE RESTRICT,
+  operador text NOT NULL,
+  ficha uuid NOT NULL UNIQUE,
+  expira_em timestamptz NOT NULL,
+  consumida_em timestamptz
+);
+ALTER TABLE app_private.reserva_aviso_cobranca ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON app_private.reserva_aviso_cobranca FROM PUBLIC, anon, authenticated, service_role;
+
+-- Somente backend confiável. O operador vem da identidade verificada pelo servidor.
+-- NULL reserva sem entregar conteúdo. Uma ficha válida solicita a única saída.
+CREATE OR REPLACE FUNCTION public.cobranca_despacho_v1(_operator_slug text, _id uuid, _ficha uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  _m public.mensagem_automatica%ROWTYPE;
+  _r app_private.reserva_aviso_cobranca%ROWTYPE;
+  _op text := lower(btrim(_operator_slug));
+  _motivo text;
+  _agora timestamptz;
+BEGIN
+  PERFORM app_private.agente_assume_admin(_op);
+  PERFORM app_private.central_review_admin();
+  SELECT * INTO _m FROM public.mensagem_automatica WHERE id = _id FOR UPDATE;
+  IF NOT FOUND OR _m.tipo IS DISTINCT FROM 'cobranca' OR _m.status IS DISTINCT FROM 'aprovado'
+     OR _m.executed_at IS NOT NULL THEN
+    RETURN jsonb_build_object('pode_enviar',false,'motivo','indisponivel');
+  END IF;
+  SELECT * INTO _r FROM app_private.reserva_aviso_cobranca WHERE aviso = _id FOR UPDATE;
+  IF _r.consumida_em IS NOT NULL THEN
+    RETURN jsonb_build_object('pode_enviar',false,'motivo','consumida');
+  END IF;
+  IF _ficha IS NULL THEN
+    _agora := clock_timestamp();
+    IF _r.expira_em > _agora OR _m.valid_until IS NULL OR _m.valid_until <= _agora THEN
+      RETURN jsonb_build_object('pode_enviar',false,'motivo','indisponivel');
+    END IF;
+    INSERT INTO app_private.reserva_aviso_cobranca(aviso,operador,ficha,expira_em)
+      VALUES (_id,_op,gen_random_uuid(),least(_m.valid_until,_agora + interval '30 seconds'))
+      ON CONFLICT (aviso) DO UPDATE SET operador=excluded.operador, ficha=excluded.ficha, expira_em=excluded.expira_em
+      RETURNING * INTO _r;
+    RETURN jsonb_build_object('pode_enviar',false,'ficha',_r.ficha,'expira_em',_r.expira_em);
+  END IF;
+  IF _r.ficha IS DISTINCT FROM _ficha OR _r.operador IS DISTINCT FROM _op THEN
+    RETURN jsonb_build_object('pode_enviar',false,'motivo','reserva_invalida');
+  END IF;
+
+  -- Aguardar baixas e perdões concorrentes. Reconsultar em outra instrução, com
+  -- visão atualizada após a espera. Ordem estável para avisos com vários títulos.
+  PERFORM b.id FROM public.billing b
+    WHERE b.id IN (SELECT (i->>'billing_id')::uuid FROM jsonb_array_elements(_m.itens) i)
+    ORDER BY b.id FOR UPDATE;
+  PERFORM 1 FROM public.profiles WHERE id = _m.client_id FOR SHARE;
+  _motivo := app_private.mensagem_automatica_motivo_para_parar(_m);
+  IF _motivo IS NOT NULL THEN
+    UPDATE public.mensagem_automatica SET status='cancelado',cancelado_motivo=_motivo,
+      cancelado_em=clock_timestamp() WHERE id=_id;
+    RETURN jsonb_build_object('pode_enviar',false,'motivo',_motivo);
+  END IF;
+  _agora := clock_timestamp();
+  IF _agora >= _r.expira_em OR _agora >= _m.valid_until
+     OR app_private.mensagens_janela_aberta(_agora) IS NOT TRUE THEN
+    RETURN jsonb_build_object('pode_enviar',false,'motivo','fora_do_prazo');
+  END IF;
+  UPDATE app_private.reserva_aviso_cobranca SET consumida_em=_agora
+    WHERE aviso=_id AND ficha=_ficha AND consumida_em IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'RESERVA_PERDIDA'; END IF;
+  RETURN jsonb_build_object('pode_enviar',true,'mensagem_id',_id,'tipo',_m.tipo,
+    'mensagem',_m.mensagem,'destino',_m.destino,'payload_hash',_m.payload_hash,
+    'chave','cobranca:' || _id::text,'expira_em',_r.expira_em);
+END $$;
+REVOKE ALL ON FUNCTION public.cobranca_despacho_v1(text,uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cobranca_despacho_v1(text,uuid,uuid) TO service_role;
