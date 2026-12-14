@@ -88,6 +88,8 @@ const FinanceiroCFO = rotas.lazy(() => import("@/pages/FinanceiroCFO"));
 const AdminComercial = rotas.lazy(() => import("@/pages/AdminComercial"));
 // Mesa Freela (MVP): canal de aquisição ao lado da agência. Mesma régua do Comercial (admin e manager).
 const AdminFreela = rotas.lazy(() => import("@/pages/AdminFreela"));
+// Funis de venda (mapa de ofertas e ICPs). Não é o funil do CRM nem o nó do Laboratório.
+const FunisDeVenda = rotas.lazy(() => import("@/pages/FunisDeVenda"));
 const AdminProjection = rotas.lazy(() => import("@/pages/AdminProjection"));
 const AdminExecucao = rotas.lazy(() => import("@/pages/AdminExecucao"));
 const AdminEscritorio = rotas.lazy(() => import("@/pages/AdminEscritorio"));
@@ -479,6 +481,9 @@ export function AppRoutes() {
         {/* Mesa Freela: cada área tem endereço próprio, como no Comercial. */}
         <Route path="/freela" element={<ComercialRoute><AdminFreela /></ComercialRoute>} />
         <Route path="/freela/:aba" element={<ComercialRoute><AdminFreela /></ComercialRoute>} />
+        {/* Funis de venda: mapa local de produto, oferta, ICP e esteira. Só admin. */}
+        <Route path="/funis" element={<>{profile?.role === "admin" ? <FunisDeVenda /> : <Navigate to="/dashboard" replace />}</>} />
+        <Route path="/funis/:slug" element={<>{profile?.role === "admin" ? <FunisDeVenda /> : <Navigate to="/dashboard" replace />}</>} />
         <Route path="/financeiro/projecao" element={<StaffRoute><AdminProjection /></StaffRoute>} />
         <Route path="/financeiro/cfo" element={<>{profile?.role === "admin" ? <FinanceiroCFO /> : <Navigate to="/financeiro" replace />}</>} />
         {/* Horas e custos (frente CR): tempo por cliente, custo de IA, entregas e capacidade. Só admin e gestor; o RPC repete a trava. */}
