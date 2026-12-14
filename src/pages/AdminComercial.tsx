@@ -1,7 +1,18 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ORIGENS_PAGAS, lerCampanhasDeAnuncio, lerMeuAnuncio, rotuloDaOrigem } from "@/lib/comercial/trafegoPago";
+import {
+  OFERTAS_V4,
+  REGRA_DE_PAGAMENTO_V4,
+  chaveDaConfirmacaoV4,
+  classificarEntradaV4,
+  empresaNormalizada,
+  montarMarcadorV4,
+  qualificacaoComRotaV4,
+  rotaV4,
+  type MotivoDaRevisaoV4,
+} from "@/lib/comercial/rotasV4";
 import {
   Archive,
   ArrowRight,
@@ -92,6 +103,8 @@ import {
   type Lead,
   CAMPOS_DA_EMPRESA,
   anotarNoLead,
+  buscarCandidatosV4,
+  registrarRetornoV4,
   apagarLead,
   arquivarCampanha,
   arquivarLead,
@@ -837,6 +850,7 @@ function AdminComercialLegado() {
           atividades={atividades}
           eventos={eventos}
           clientes={clientes}
+          leads={leads}
           onFechar={() => {
             setLeadAberto(null);
             setNovoLead(false);
@@ -1368,6 +1382,99 @@ function Marketing({
   );
 }
 
+/* ─────────────────────────── Rota V4 da nova entrada ─────────────────────────── */
+
+/** Por que a entrada V4 vai para revisão (nada é criado nem fundido). */
+const MENSAGEM_DA_REVISAO_V4: Record<MotivoDaRevisaoV4, (n: number) => string> = {
+  rota_invalida: () => "Rota V4 desconhecida. Escolha uma das 12 rotas; nada foi gravado.",
+  sem_empresa: () => "Rota V4 exige a empresa. Sem empresa fica em revisão; nada foi criado.",
+  sem_necessidade: () => "Rota V4 exige a necessidade do cliente, em texto (nome de oferta ou ângulo não vale). Sem ela fica em revisão; nada foi criado.",
+  varias_correspondencias: (n) => `Há ${n} negócios desta empresa com a mesma necessidade. Revise e registre no certo; nada foi criado nem fundido.`,
+  legado: (n) => `Esta empresa já tem ${n === 1 ? "um negócio antigo" : `${n} negócios antigos`} sem identidade V4. Revise antes; nada foi criado nem fundido.`,
+  nomes_colidentes: (n) => `${n} negócios têm nomes de empresa que colidem nesta chave. Revise qual é qual; nada foi criado nem fundido.`,
+};
+
+type CandidatoV4 = { id: string; name: string; company: string | null; stage?: string | null; archived_at?: string | null; qualificacao?: Record<string, unknown> | null };
+
+/** Seleção da rota V4 no Novo lead da agência: necessidade explícita, retorno só com confirmação, revisão sem criar. */
+export function RotaV4DaEntrada({
+  valor,
+  necessidade,
+  confirmacao,
+  empresa,
+  leads,
+  aoMudarRota,
+  aoMudarNecessidade,
+  aoConfirmar,
+}: {
+  valor: string;
+  necessidade: string;
+  /** Chave da confirmação já dada (`<lead>|<empresa>|<necessidade>`) ou vazio. */
+  confirmacao: string;
+  empresa: string;
+  leads: Lead[];
+  aoMudarRota: (rota: string) => void;
+  aoMudarNecessidade: (texto: string) => void;
+  aoConfirmar: (chave: string) => void;
+}) {
+  const rota = rotaV4(valor);
+  const chaveDaEmpresa = empresaNormalizada(empresa);
+  // Arquivados e fechados também contam: a lista da tela não traz arquivados, o banco traz.
+  const { data: doBanco = [] } = useQuery({
+    queryKey: ["comercial-rota-v4-candidatos", chaveDaEmpresa],
+    queryFn: async () => (await buscarCandidatosV4(chaveDaEmpresa)) || [],
+    enabled: !!rota && !!chaveDaEmpresa,
+    staleTime: 30_000,
+  });
+  const candidatos: CandidatoV4[] = [...(leads as unknown as CandidatoV4[]), ...doBanco];
+  const classe = rota ? classificarEntradaV4({ company: empresa, necessidade, rota: rota.id }, candidatos) : null;
+  const chaveDoRetorno = classe && classe.tipo === "retorno" ? chaveDaConfirmacaoV4(classe.lead.id, classe.empresa, classe.necessidade) : "";
+  return (
+    <div className="min-w-0 border-t border-border pt-4" data-rota-v4-da-entrada="">
+      <CampoDeFormulario rotulo="Rota V4 (nova entrada)" ajuda="Interno: grava versão, origem, rota, vigência e a identidade (empresa + necessidade). Não muda campanha, produto, preço nem fila.">
+        <select value={valor} onChange={(e) => aoMudarRota(e.target.value)} className={campo} data-seletor-rota-v4="">
+          <option value="">Sem rota (como antes)</option>
+          {OFERTAS_V4.map((o) => (
+            <optgroup key={o.id} label={o.nome}>
+              {o.angulos.map((a) => (
+                <option key={a.id} value={`${o.id}.${a.id}`}>
+                  {o.nome} · {a.rotulo}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </CampoDeFormulario>
+      {rota && (
+        <div className="mt-3">
+          <CampoDeFormulario rotulo="Necessidade do cliente (obrigatória)" ajuda="O problema dele, em texto. Não é a oferta nem o ângulo. Com a empresa, identifica a oportunidade.">
+            <input value={necessidade} onChange={(e) => aoMudarNecessidade(e.target.value)} className={campo} maxLength={160} data-necessidade-v4="" />
+          </CampoDeFormulario>
+        </div>
+      )}
+      {classe && classe.tipo === "retorno" && (
+        <label className={juntar(texto.auxiliar, "mt-2 flex items-start")} data-retorno-v4={classe.lead.id}>
+          <input type="checkbox" className="mr-2 mt-0.5" checked={!!chaveDoRetorno && confirmacao === chaveDoRetorno} onChange={(e) => aoConfirmar(e.target.checked ? chaveDoRetorno : "")} data-confirmar-retorno-v4="" />
+          <span>
+            Mesma empresa e necessidade de um negócio existente: <b>{classe.lead.name || "sem nome"}</b> · {classe.lead.company || "sem empresa"} · etapa {classe.lead.stage || "?"}
+            {classe.lead.archived_at ? " · arquivado" : ""} · id {classe.lead.id}. Confirmo que é este negócio: registrar o retorno nele (sem criar outro; origem, dono, etapa e arquivamento ficam como estão).
+          </span>
+        </label>
+      )}
+      {classe && classe.tipo === "revisao" && (
+        <p className={juntar(texto.auxiliar, "mt-2 text-warning")} data-revisao-v4={classe.motivo}>
+          {MENSAGEM_DA_REVISAO_V4[classe.motivo](classe.leads.length)}
+        </p>
+      )}
+      {rota && (
+        <p className={juntar(texto.auxiliar, "mt-2")} data-regra-pagamento-v4="">
+          {REGRA_DE_PAGAMENTO_V4}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /* ───────────────────────────── Editor de lead ───────────────────────────── */
 
 type ParteDoLead = "contato" | "negocio" | "qualificacao" | "notas" | "andamento" | "conversa" | "agente" | "historia";
@@ -1402,6 +1509,12 @@ type FormDoLead = {
   classe: string;
   qualificacao: Record<string, string>;
   org: Record<CampoDaEmpresa, string>;
+  /** 14/12/2026: rota V4 da NOVA entrada (só Comercial da agência). Vira marcador interno; não vai ao cliente. */
+  rota_v4?: string;
+  /** Texto explícito da necessidade do cliente (não é a oferta). Vira chave normalizada. */
+  rota_v4_necessidade?: string;
+  /** Confirmação do retorno: `<lead>|<empresa>|<necessidade>`. Some ao mudar empresa, necessidade ou rota. */
+  rota_v4_retorno?: string;
 };
 
 export function EditorDeLead({
@@ -1412,10 +1525,13 @@ export function EditorDeLead({
   atividades,
   eventos,
   clientes = [],
+  leads = [],
   onFechar,
   onSalvo,
 }: {
   lead: Lead | null;
+  /** Os negócios já carregados: para reconhecer o retorno (mesma empresa + necessidade) na rota V4. */
+  leads?: Lead[];
   campanhas: Campanha[];
   equipe: Array<{ id: string; nome: string }>;
   empresas: Empresa[];
@@ -1464,13 +1580,18 @@ export function EditorDeLead({
     return {
       ...base,
       ...rascunhoNovo,
+      // Confirmação de retorno nunca volta do rascunho: é da sessão em que foi dada.
+      rota_v4_retorno: "",
       qualificacao: { ...base.qualificacao, ...(rascunhoNovo.qualificacao || {}) },
       org: { ...base.org, ...(rascunhoNovo.org || {}) },
     };
   });
   const setForm = (novo: FormDoLead) => {
-    setFormNaTela(novo);
-    if (!lead) setRascunhoNovo(novo);
+    // Mudou empresa, necessidade ou rota: a confirmação de retorno dada antes deixa de valer.
+    const mudouIdentidade = novo.company !== form.company || (novo.rota_v4_necessidade || "") !== (form.rota_v4_necessidade || "") || (novo.rota_v4 || "") !== (form.rota_v4 || "");
+    const final = mudouIdentidade && novo.rota_v4_retorno ? { ...novo, rota_v4_retorno: "" } : novo;
+    setFormNaTela(final);
+    if (!lead) setRascunhoNovo({ ...final, rota_v4_retorno: "" });
   };
   const veioDoAnuncio = (ORIGENS_PAGAS as readonly string[]).indexOf(form.origin) >= 0;
   const [apagando, setApagando] = useState(false);
@@ -1507,10 +1628,63 @@ export function EditorDeLead({
     enabled: Boolean(lead?.id),
   });
 
+  // Um clique por vez: o segundo clique (ou Enter) durante a gravação não cria nem registra de novo.
+  const gravandoAgora = useRef(false);
   const salvar = async (opcoes?: { manterAberto?: boolean }) => {
+    if (gravandoAgora.current) return false;
+    gravandoAgora.current = true;
+    try {
+      return await salvarUmaVez(opcoes);
+    } finally {
+      gravandoAgora.current = false;
+    }
+  };
+  const salvarUmaVez = async (opcoes?: { manterAberto?: boolean }) => {
     if (form.name.trim().length < 2) {
       toast.error("O lead precisa de um nome.");
       return false;
+    }
+    // 14/12/2026: rota V4 só na NOVA entrada do Comercial da agência. Não mexe em campaign_id,
+    // produto_slug, valores, dono nem fila: só acrescenta marcador e identidade na qualificação.
+    const rotaDaEntrada = !lead && !naConta() && form.rota_v4 ? rotaV4(form.rota_v4) : null;
+    let qualificacaoParaGravar = form.qualificacao;
+    if (rotaDaEntrada) {
+      const marcador = montarMarcadorV4(rotaDaEntrada.id, form.origin);
+      if (!marcador) return false;
+      // Confere de novo no banco (inclusive arquivados/fechados) antes de decidir.
+      setSalvando(true);
+      const doBanco = await buscarCandidatosV4(empresaNormalizada(form.company));
+      setSalvando(false);
+      if (doBanco === null) {
+        toast.error(`Não foi possível conferir os negócios desta empresa; nada foi gravado.${ultimoErroDoComercial() ? ` ${ultimoErroDoComercial()}` : ""}`);
+        return false;
+      }
+      const classe = classificarEntradaV4({ company: form.company, necessidade: form.rota_v4_necessidade, rota: rotaDaEntrada.id }, [...leads, ...doBanco]);
+      if (classe.tipo === "revisao") {
+        toast.error(MENSAGEM_DA_REVISAO_V4[classe.motivo](classe.leads.length));
+        return false;
+      }
+      if (classe.tipo === "retorno") {
+        if (form.rota_v4_retorno !== chaveDaConfirmacaoV4(classe.lead.id, classe.empresa, classe.necessidade)) {
+          toast.error("Mesma empresa e necessidade de um negócio existente. Confirme abaixo da rota que é esse negócio para registrar o retorno; nada foi criado.");
+          return false;
+        }
+        setSalvando(true);
+        const ok = await registrarRetornoV4(classe.lead.id, marcador, { empresa: classe.empresa, necessidade: classe.necessidade });
+        if (ok) await anotarNoLead(classe.lead.id, `Retorno pela rota ${rotaDaEntrada.rotulo}, confirmado pelo operador. Origem e oportunidade preservadas.`);
+        setSalvando(false);
+        if (!ok) {
+          setForm({ ...form, rota_v4_retorno: "" });
+          toast.error(`Não foi possível registrar o retorno.${ultimoErroDoComercial() ? ` ${ultimoErroDoComercial()}` : ""}`);
+          return false;
+        }
+        esquecerRascunhoNovo();
+        await onSalvo();
+        toast.success(`Retorno de ${classe.lead.company || classe.lead.name}: registrado no negócio que já existe, sem duplicar.`);
+        if (!opcoes?.manterAberto) onFechar();
+        return true;
+      }
+      qualificacaoParaGravar = qualificacaoComRotaV4(form.qualificacao, marcador, { empresa: classe.empresa, necessidade: classe.necessidade });
     }
     setSalvando(true);
     const id = await salvarLead({
@@ -1533,7 +1707,7 @@ export function EditorDeLead({
       ...(naConta() ? { campos: form.campos } : {}),
       notes: form.notes,
       classe: form.classe || null,
-      qualificacao: form.qualificacao,
+      qualificacao: qualificacaoParaGravar,
     } as never);
     setSalvando(false);
     if (!id) {
@@ -1676,6 +1850,21 @@ export function EditorDeLead({
                 <span className={juntar(texto.auxiliar, "text-warning")}>Escolha a campanha em Negócio</span>
               ))}
             </div>
+          )}
+
+          {/* 14/12/2026: rota V4 da nova entrada (Comercial da agência). Interno: vai como marcador
+              na qualificação, com versão, origem e vigência; não muda campanha, produto, preço nem fila. */}
+          {!naConta() && !lead && (
+            <RotaV4DaEntrada
+              valor={form.rota_v4 || ""}
+              necessidade={form.rota_v4_necessidade || ""}
+              confirmacao={form.rota_v4_retorno || ""}
+              empresa={form.company}
+              leads={leads}
+              aoMudarRota={(rota_v4) => setForm({ ...form, rota_v4 })}
+              aoMudarNecessidade={(rota_v4_necessidade) => setForm({ ...form, rota_v4_necessidade })}
+              aoConfirmar={(rota_v4_retorno) => setForm({ ...form, rota_v4_retorno })}
+            />
           )}
 
           {/* A ficha da empresa nasce sozinha quando "Empresa" esta preenchida;

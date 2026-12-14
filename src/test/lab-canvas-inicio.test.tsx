@@ -46,7 +46,7 @@ m.chamar.mockImplementation(async (f: string, corpo: any) => {
 function Endereco() { const l = useLocation(); return <span data-testid="endereco">{l.search}</span>; }
 
 describe("Laboratório: Início novo e mapa", () => {
-  it("atalho → intake (uma pergunta por tela) → Aceleriq + produto → modelo → monta o canvas e abre o mapa", async () => {
+  it("atalho → intake (uma pergunta por tela) → Livre + produto → modelo → monta o canvas e abre o mapa", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
@@ -67,10 +67,12 @@ describe("Laboratório: Início novo e mapa", () => {
 
     fireEvent.click(document.querySelector('[data-atalho-novo="tripwire"]') as HTMLElement);
     expect(await screen.findByText("De quem é o produto?")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Aceleriq"));
-    expect(await screen.findByText("Qual produto da Aceleriq?")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Tráfego pago (Pulso, Ritmo e Potência)"));
-    expect(document.querySelector("[data-previa-da-oferta]")!.textContent).toContain("R$ 1.497/mês");
+    // 14/12/2026: "Aceleriq" agora abre a entrada V4 (teste próprio em lab-entrada-v4.test.tsx);
+    // o fluxo pelo modelo segue igual para Livre e Cliente.
+    fireEvent.click(screen.getByText("Livre"));
+    expect(await screen.findByText("Qual é o produto?")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Nome do produto"), { target: { value: "Pulso" } });
+    fireEvent.change(screen.getByPlaceholderText("Preço (ex.: R$ 97)"), { target: { value: "R$ 1.497/mês" } });
     fireEvent.click(document.querySelector("[data-seguir]") as HTMLElement);
     expect(await screen.findByText("Qual funil?")).toBeInTheDocument();
     const galeriaDoIntake = document.querySelector("[data-intake] [data-galeria-de-modelos]")!;

@@ -42,6 +42,11 @@ export function chaveDoNumero(bruto: unknown): string | null {
 
 export async function comercialEntradaNova(input: { whatsapp: string; nome_perfil?: string; anuncio?: Record<string, unknown>; operador?: string }, ctx: AuthContext) {
   soDaCasa(ctx);
+  // O contrato legado não carrega uma identidade V4 verificável. Não crie ou atribua pelo número.
+  const anuncioV4 = input.anuncio;
+  if (anuncioV4 && ('rota_v4' in anuncioV4 || anuncioV4.versao === 'rotas-v4/1')) {
+    return { lead_id: null, criado: false, so_registrar: true, motivo: 'v4_revisao_interna' };
+  }
   const k = chaveDoNumero(input.whatsapp);
   if (!k) throw new Error('whatsapp: numero invalido.');
   const operador = texto(input.operador, 40) || 'mercurio';
@@ -49,7 +54,11 @@ export async function comercialEntradaNova(input: { whatsapp: string; nome_perfi
     .select('id, name, company, email, whatsapp, stage, origin, classe, qualificacao, agente_slug, notes, archived_at')
     .ilike('whatsapp', `%${k.slice(-4)}`).is('archived_at', null).limit(50));
   if (error) throw new Error(`commercial_leads: ${error.message}`);
-  const lead = ((possiveis ?? []) as Array<Record<string, unknown>>).find((l) => chaveDoNumero(l.whatsapp) === k) || null;
+  const candidatos = ((possiveis ?? []) as Array<Record<string, unknown>>).filter((l) => chaveDoNumero(l.whatsapp) === k);
+  if (candidatos.some(l => l.qualificacao && typeof l.qualificacao === 'object' && 'rota_v4' in l.qualificacao)) {
+    return { lead_id: null, criado: false, so_registrar: true, motivo: 'v4_revisao_interna' };
+  }
+  const lead = candidatos[0] || null;
   if (lead) {
     const q = (lead.qualificacao as Record<string, unknown>) || {};
     if (q.client_id || lead.stage === 'ganho') return { lead_id: lead.id, criado: false, so_registrar: true, motivo: 'ja_e_cliente' };
@@ -93,6 +102,8 @@ export async function comercialCobrar(input: { lead_id: string; plano: string; n
   const { data: lead } = await comPrazo(db().from('commercial_leads').select('id, whatsapp, qualificacao').eq('id', input.lead_id).maybeSingle());
   if (!lead) throw new Error('Lead nao encontrado.');
   const q = ((lead as Record<string, unknown>).qualificacao as Record<string, unknown>) || {};
+  // Tabela e desconto do fluxo legado não se aplicam à V4.
+  if ('rota_v4' in q) throw new Error('V4: cobrança automática indisponível. Exceções exigem decisão individual do Almir.');
   if (q.nao_contatar === 'sim' || q.nao_contatar === true) throw new Error('Este lead pediu para nao ser mais contatado.');
   const { data: aberta } = await comPrazo(db().from('comercial_cobrancas').select('*').eq('lead_id', input.lead_id).eq('plano', plano.id).eq('situacao', 'aguardando').maybeSingle());
   if (aberta) return { cobranca: aberta, nova: false };

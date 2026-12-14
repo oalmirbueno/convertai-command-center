@@ -1,5 +1,6 @@
 import type { CanvasDoLab } from "@/lib/laboratorio/nos";
 import { ehTipoDeEtapa } from "./catalogo";
+import { entradaV4Valida } from "./entrada-v4";
 import type { CopyDaEtapa, EtapaDoMapa, GrupoDoMapa, MapaDoLab, NivelDoMapa, SetaDoMapa } from "./tipos";
 
 /**
@@ -152,6 +153,7 @@ export function mapaDoCanvas(canvas: CanvasDoLab | null | undefined): MapaDoLab 
   if (!raiz) return null;
   const dono = bruto.dono && typeof bruto.dono === "object" ? (bruto.dono as MapaDoLab["dono"]) : { tipo: "livre" as const };
   const of = (bruto.oferta && typeof bruto.oferta === "object" ? bruto.oferta : {}) as Record<string, unknown>;
+  const entradaV4 = entradaV4Valida(bruto.entradaV4);
   return {
     formato: FORMATO,
     ...(bruto.tipo === "projeto" || bruto.tipo === "funil" ? { tipo: bruto.tipo as "projeto" | "funil" } : {}),
@@ -165,6 +167,7 @@ export function mapaDoCanvas(canvas: CanvasDoLab | null | undefined): MapaDoLab 
       entregas: Array.isArray(of.entregas) ? (of.entregas as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 12) : [],
     },
     respostas: bruto.respostas && typeof bruto.respostas === "object" ? (bruto.respostas as Record<string, string>) : undefined,
+    ...(entradaV4 ? { entradaV4 } : {}),
     raiz,
   };
 }

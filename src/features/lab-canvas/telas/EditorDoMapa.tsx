@@ -10,6 +10,7 @@ import { celulaLivre } from "../layout";
 import { canvasDoMapa, mapaDoCanvas, nivelNoCaminho, trocarNivel } from "../persistencia";
 import { filhoDeAnuncios, modeloPorId } from "../templates";
 import { ofertaDoProduto, produtoDaAceleriq, produtosDaAceleriq } from "../dono";
+import { rotaV4 } from "@/lib/comercial/rotasV4";
 import { lerContaDaAceleriq, lerCriativos, lerSitesDoDono, type AlvoDasFontes } from "../fontes";
 import { capaLocalDa, lerCapasLocais } from "../capas-locais";
 import { ProvedorDeMiniaturas } from "../miniaturas";
@@ -268,11 +269,13 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
   });
 
   const mudarDono = (valor: string) => {
-    if (!mapa) return;
+    if (!mapa || mapa.entradaV4) return;
     let dono: DonoDoMapa = { tipo: "livre" };
     let oferta = mapa.oferta;
     if (valor.startsWith("aceleriq:")) {
       const id = valor.slice(9);
+      // A rota V4 do próprio mapa (sem produto antigo): nada muda.
+      if (!id) return;
       dono = { tipo: "aceleriq", produtoId: id };
       oferta = ofertaDoProduto(produtoDaAceleriq(id)) || mapa.oferta;
     } else if (valor.startsWith("cliente:")) {
@@ -332,9 +335,11 @@ export default function EditorDoMapa({ projetoId, clientes, onVoltar }: Props) {
         </span>
         <label className="flex items-center gap-2 rounded-full border border-[#E4E7EA] py-1 pl-3 pr-1 text-[12.5px] text-[#6B7178]" title="Dono do produto: com a Aceleriq, o canvas se preenche com objetivo, produto, preço e entregas">
           Dono
-          <select value={valorDoDono} onChange={(e) => mudarDono(e.target.value)} className="max-w-[220px] rounded-full bg-[#F6F7F8] px-2 py-1.5 text-[13px] font-medium text-[#111] outline-none" aria-label="Dono do produto" data-dono="">
+          <select disabled={!!mapa.entradaV4} value={valorDoDono} onChange={(e) => mudarDono(e.target.value)} className="max-w-[220px] rounded-full bg-[#F6F7F8] px-2 py-1.5 text-[13px] font-medium text-[#111] outline-none" aria-label="Dono do produto" data-dono="">
             <optgroup label="Aceleriq">
-              {produtosDaAceleriq().map((p) => <option key={p.produto.id} value={`aceleriq:${p.produto.id}`}>Aceleriq · {p.produto.nome}</option>)}
+              {mapa.dono.tipo === "aceleriq" && !mapa.dono.produtoId ? <option value="aceleriq:">Aceleriq · {mapa.entradaV4 ? rotaV4(mapa.entradaV4.rota)?.rotulo || "Rota V4" : "sem produto"}</option> : null}
+              {/* Mapa V4: os produtos antigos não aparecem (não se troca V4 por legado). Legados seguem com a lista. */}
+              {mapa.entradaV4 ? null : produtosDaAceleriq().map((p) => <option key={p.produto.id} value={`aceleriq:${p.produto.id}`}>Aceleriq · {p.produto.nome}</option>)}
             </optgroup>
             <optgroup label="Clientes">
               {clientes.map((c) => <option key={c.id} value={`cliente:${c.id}`}>{c.nome}</option>)}
