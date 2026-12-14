@@ -3545,6 +3545,22 @@
       "remote_name": "funil_conexoes",
       "remote_statements_sha256": "8d911ec91b24941d717166688774b4e633032d7dcdc12d49689f5650bb1ea6f6",
       "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261214181400",
+      "path": "supabase/migrations/20261214181400_financeiro_ciclos_e_perdao.sql",
+      "local_sha256": "2e52bdd91403a95bd569484686591ee8781116529c470184dfa043881d3ac05e",
+      "remote_name": "financeiro_ciclos_e_perdao",
+      "remote_statements_sha256": "74529059508d6f30b2c708b5986cd88af07f2d4adee130bc36a287fa377d0cab",
+      "remote_hash_mode": "supabase_cli_split"
+    },
+    {
+      "version": "20261214181500",
+      "path": "supabase/migrations/20261214181500_financeiro_ciclo_ativo.sql",
+      "local_sha256": "cb20e843336bbf974b1bf23a518e7bcd4ca82d0fe092cb33c34c6349f726aedf",
+      "remote_name": "financeiro_ciclo_ativo",
+      "remote_statements_sha256": "ce1959a608a2f3cfffc97d63649666a778f88f1078de38694737634d447255a2",
+      "remote_hash_mode": "supabase_cli_split"
     }
   ],
   "applied_forward_aliases": [
