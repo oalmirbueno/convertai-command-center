@@ -3,6 +3,7 @@ import { lerOrigemDoClique, type OrigemDoClique } from "../../supabase/functions
 import { toBRDateKey } from "@/lib/dateBR";
 import { naConta, tabelaDoCrm } from "./comercial/escopo";
 import { montarHistorico, type Historico, type Movimento } from "./financeiro/historicoDoCaixa";
+import { CHAVE_ROTA_V4_EMPRESA, mesmaIdentidadeV4, qualificacaoDoRetorno } from "./comercial/rotasV4";
 
 /**
  * O Departamento Comercial da Aceleriq.
@@ -410,6 +411,80 @@ export async function moverLead(input: {
   // O lead ja mudou de etapa; sem o evento o historico do funil fica com um
   // buraco. A tela avisa em vez de dizer que deu tudo certo.
   if (erroDoEvento) { erroDoComercial = `O lead mudou de etapa, mas a passagem não ficou no histórico. ${erroDoEvento.message}`; return false; }
+  return true;
+}
+
+/**
+ * 14/12/2026: candidatos V4 da mesma empresa gravados no banco, INCLUSIVE arquivados e fechados
+ * (a lista da tela não traz arquivados). Só leitura, pela chave normalizada em qualificacao.
+ * Legado sem a chave não aparece aqui: a tela ainda compara pelo nome dos leads carregados.
+ */
+export async function buscarCandidatosV4(empresa: string): Promise<Array<Pick<Lead, "id" | "name" | "company" | "stage"> & { qualificacao: Record<string, unknown> | null; archived_at: string | null }> | null> {
+  erroDoComercial = "";
+  if (naConta() || !empresa) return [];
+  const { data, error } = await supabase
+    .from("commercial_leads")
+    .select("id, name, company, stage, qualificacao, archived_at")
+    .filter(`qualificacao->>${CHAVE_ROTA_V4_EMPRESA}`, "eq", empresa)
+    .limit(51);
+  if (error) { erroDoComercial = error.message; return null; }
+  if ((data?.length ?? 0) > 50) { erroDoComercial = "Lista extensa. Revise as oportunidades da empresa."; return null; }
+  return ((data || []) as Array<Record<string, unknown>>).map((l) => ({
+    id: String(l.id),
+    name: String(l.name || ""),
+    company: typeof l.company === "string" ? l.company : null,
+    stage: l.stage as Lead["stage"],
+    qualificacao: l.qualificacao && typeof l.qualificacao === "object" && !Array.isArray(l.qualificacao) ? (l.qualificacao as Record<string, unknown>) : null,
+    archived_at: typeof l.archived_at === "string" ? l.archived_at : null,
+  }));
+}
+
+/**
+ * 14/12/2026: retorno pela rota V4 (mesma empresa + mesma necessidade) no Comercial da casa,
+ * só depois da confirmação explícita do operador. Não cria lead.
+ * - Relê o lead e confere de novo a identidade (empresa + necessidade gravadas); mudou, recusa.
+ * - Atualização otimista: compara updated_at sem transmitir dados da qualificação na URL. Em disputa
+ *   (alguém gravou no meio), nada é sobrescrito e a tela avisa.
+ * - Grava só rota_v4_ultima e rota_v4_ultima_em (ISO). rota_v4, a identidade, a etapa, o dono,
+ *   a origem, arquivamento, fechamento, valores, campaign_id e produto_slug ficam como estão.
+ */
+export async function registrarRetornoV4(
+  leadId: string,
+  marcadorNovo: string,
+  identidade: { empresa: string; necessidade: string },
+): Promise<boolean> {
+  erroDoComercial = "";
+  if (naConta()) { erroDoComercial = "Rotas V4 valem só no Comercial da agência."; return false; }
+  const { data: linha, error: erroDeLeitura } = await supabase
+    .from("commercial_leads")
+    .select("id, company, qualificacao, updated_at, archived_at, stage")
+    .eq("id", leadId)
+    .maybeSingle();
+  if (erroDeLeitura || !linha) { erroDoComercial = erroDeLeitura?.message || "Lead não encontrado."; return false; }
+  const versao = (linha as Record<string, unknown>).updated_at;
+  if (typeof versao !== "string" || linha.archived_at || ["ganho","perdido"].includes(linha.stage)) {
+    erroDoComercial = "Negócio fechado, arquivado ou sem versão. Revise antes de continuar.";
+    return false;
+  }
+  const bruta = (linha as Record<string, unknown>).qualificacao;
+  const atual = bruta && typeof bruta === "object" && !Array.isArray(bruta) ? (bruta as Record<string, unknown>) : null;
+  const relido = { id: leadId, company: ((linha as Record<string, unknown>).company as string | null) ?? null, qualificacao: atual };
+  if (!atual || !mesmaIdentidadeV4(relido, identidade)) {
+    erroDoComercial = "O negócio não tem mais a mesma empresa e necessidade. Nada foi gravado; revise antes.";
+    return false;
+  }
+  const qualificacao = qualificacaoDoRetorno(atual, marcadorNovo);
+  const { data: linhas, error } = await supabase
+    .from("commercial_leads")
+    .update({ qualificacao } as never)
+    .eq("id", leadId)
+    .eq("updated_at", versao)
+    .select("id");
+  if (error) { erroDoComercial = error.message; return false; }
+  if (!linhas || linhas.length === 0) {
+    erroDoComercial = "O negócio mudou enquanto o retorno era registrado (ou sua conta não pode editá-lo). Nada foi sobrescrito; abra e confira.";
+    return false;
+  }
   return true;
 }
 

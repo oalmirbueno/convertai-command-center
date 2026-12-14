@@ -137,6 +137,15 @@ export interface OfertaDoMapa {
 /** Leva E (INF-26): o mesmo canvas serve para Projetos e para Funis; o tipo só decide em que aba o mapa aparece. Sem tipo = funil. */
 export type TipoDoMapa = "projeto" | "funil";
 
+/** Rota V4 de um funil novo da agência (versão do catálogo + oferta, ângulo e jornada). Sem o campo = mapa legado. */
+export interface EntradaV4DoMapa {
+  versao: string;
+  rota: string;
+  oferta: string;
+  angulo: string;
+  jornada: string;
+}
+
 export interface MapaDoLab {
   formato: "lab-canvas-v1";
   /** Em que aba o mapa aparece (sem o campo, vale "funil"). Guardado no próprio mapa: sem DDL. */
@@ -146,5 +155,7 @@ export interface MapaDoLab {
   dono: DonoDoMapa;
   oferta: OfertaDoMapa;
   respostas?: Record<string, string>;
+  /** Só nos funis novos da agência criados pela entrada V4. */
+  entradaV4?: EntradaV4DoMapa;
   raiz: NivelDoMapa;
 }

@@ -214,7 +214,6 @@ export default function AbaProjetos({
           ) : (
             <ListaAgrupada
               vista={ehFunil ? "funis" : "projetos"}
-              oferecerSeed={ehFunil}
               onAbrirProjeto={(id) => onAbrir(id)}
               itens={visiveis.map((p) => ({ id: p.id, nome: p.nome, busca: p.cliente_nome || "", p }))}
               classeDaGrade="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
