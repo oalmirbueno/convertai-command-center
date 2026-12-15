@@ -51,6 +51,8 @@ import {
 } from './intermediador-completo.ts';
 import { lerCerebro, registrarAprendizado } from '../../_shared/cerebro-do-cliente.ts';
 import { blocosDeEnvio, jaSaiu, partesDoIntegral, type Origem } from './intermediador-continuar.ts';
+import { barreira, emJanelaDoLembrete, enfileirar, filaLigada, rodadaDaFila } from './intermediador-fila.ts';
+import { ORIGENS_DO_NEXO, portaDaFilaDoBanco, type PortaDaFilaReal, SLUGS_DO_NEXO, TIPOS_DA_FILA } from './intermediador-fila-banco.ts';
 import {
   conferirResultado, JANELA_DA_SEMANA_MS, lerMesmoAssunto, lerResultado, MEMORIA_DO_RESULTADO_MS, pedidoDoResultado, perguntaEhResultado,
   perguntasDoMesmoAssunto, perguntasDoResultado, semanaAnterior, textoDoResultado,
@@ -581,11 +583,19 @@ const pedirSchema = z.object({
   responder_para: z.string().max(40).optional(),
   idempotency_key: z.string().min(8).max(128),
   // 2.55.0: modos opcionais; sem eles, nada muda.
-  modo: z.enum(['perguntar', 'continuar']).optional(),
+  modo: z.enum(['perguntar', 'continuar', 'fila']).optional(),
   integral: z.string().trim().min(3).max(6000).optional(),
   quem_pediu: z.string().trim().min(2).max(120).optional(),
   a_pedido_do_dono: z.string().trim().min(3).max(600).optional(),
+  // Prévia: entrada do Nexo na fila única do grupo (só com modo "fila").
+  origem: z.enum(ORIGENS_DO_NEXO).optional(),
 }).strict().superRefine((d, c) => {
+  if (d.modo === 'fila') {
+    if (!d.origem) c.addIssue({ code: z.ZodIssueCode.custom, path: ['origem'], message: 'origem (nexo_acq_11 ou nexo_acq_03) é obrigatória no modo "fila"' });
+    if (d.integral) c.addIssue({ code: z.ZodIssueCode.custom, path: ['integral'], message: 'integral só vale com modo "continuar"' });
+    return;
+  }
+  if (d.origem) c.addIssue({ code: z.ZodIssueCode.custom, path: ['origem'], message: 'origem só vale com modo "fila"' });
   if ((d.modo ?? 'perguntar') !== 'perguntar') return;
   if (!d.o_que_conta) c.addIssue({ code: z.ZodIssueCode.invalid_type, expected: 'array', received: 'undefined', path: ['o_que_conta'], message: 'Required' });
   if (d.integral) c.addIssue({ code: z.ZodIssueCode.custom, path: ['integral'], message: 'integral só vale com modo "continuar"' });
@@ -598,6 +608,7 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
   const d = p.data;
   const eu = await porta.quemChama(ctx, d.operator);
   assertClientAccess(ctx, d.client_id);
+  if (d.modo === 'fila') return await pedirNaFila(d, eu.slug, ctx, porta);
 
   const ja = await porta.assuntoPorChave(d.idempotency_key);
   if (ja) return { ok: true, repetido: true, ...mostrarAssunto(ja), aviso: 'Este pedido já existia com a mesma idempotency_key. Nada novo foi aberto.' };
@@ -648,6 +659,12 @@ export async function intermediadorPedir(input: unknown, ctx: AuthContext, porta
   // 2.49 (pedido do Almir, 30/11): a mesma pergunta não vai duas vezes ao cliente na mesma semana.
   const daSemana = await mesmoAssuntoDaSemana(porta, d, eu.slug);
   if (daSemana) return daSemana;
+  if (filaLigada()) {
+    const b = await barreira(portaDaFilaDoBanco(porta), d.client_id, grupo.group_id, d.pergunta).catch(() => {
+      throw new ErroDaFerramenta('fila_sem_contexto','Não consegui conferir o histórico. Nada foi enfileirado.',null,true);
+    });
+    if (!b.ok) throw new ErroDaFerramenta('fila_' + b.motivo, 'Pergunta retida antes de abrir o assunto.', null, b.motivo === 'jev_falhou');
+  }
   const semanaAnteriorDoCliente = (await resultadosDoCliente(porta, d.client_id))[0] ?? null;
 
   const a = await porta.criarAssunto({
@@ -714,6 +731,45 @@ async function pedirContinuacao(d: PedidoValido, por: string, ctx: AuthContext, 
     ...mostrarAssunto(a),
     como_acompanhar: 'Quando sair no WhatsApp, a confirmação (com os ids das mensagens) chega na sua caixa do Escritório. O estado a qualquer hora: aceleriq_intermediador_estado.',
     quando: 'Na próxima rodada (cerca de 1 min), das 8h às 21h, sem esperar o cliente nem a fila do grupo.',
+  };
+}
+
+/**
+ * Prévia (Almir, 15/12): modo "fila", a entrada autenticada e idempotente do Nexo (ACQ-11 e ACQ-03) na fila única do
+ * grupo. Só o slug do Nexo, com acesso ao cliente. A barreira (pergunta repetida em 7 dias no grupo ou na fila, já no
+ * cérebro ou no dossiê, Jev obrigatório) roda antes de entrar. Flag desligada, erro ou dúvida: nada entra.
+ * Os outros modos não mudam.
+ */
+async function pedirNaFila(
+  d: PedidoValido, por: string, ctx: AuthContext, porta: PortaDoIntermediador,
+  criarFila: () => PortaDaFilaReal = () => portaDaFilaDoBanco(porta),
+) {
+  if (!SLUGS_DO_NEXO.has(por)) throw new ErroDaFerramenta('so_o_nexo', 'O modo "fila" é só para o Nexo.', 'Para pedir algo ao cliente use o modo de sempre (sem "modo").', false);
+  if (!filaLigada()) throw new ErroDaFerramenta('fila_desligada', 'A fila única do grupo ainda não está ligada.', 'Nada foi enfileirado.', false);
+  for (const t of [d.tema, d.pergunta, d.contexto ?? '']) {
+    if (t && pareceTerSegredo(t)) throw new ErroDaFerramenta('tem_segredo', 'O pedido parece ter senha, token ou chave. Nada foi enfileirado.', null, false);
+    const motivo = t ? perguntaProibida(t) : null;
+    if (motivo) throw new ErroDaFerramenta(`pergunta_recusada_${motivo}`, `A pergunta não pode sair assim (${motivo}).`, null, false);
+  }
+  const fila = criarFila();
+  const r = await enfileirar(
+    { client_id: d.client_id, origem: d.origem, idempotency_key: d.idempotency_key, texto: d.pergunta },
+    { auth: ctx, slug: por }, fila, true,
+  );
+  if (!r.ok) {
+    const barrado = ['repetida_7_dias', 'ja_no_cerebro', 'proibida'].includes(r.motivo);
+    if (barrado) return { ok: true, estado: 'barrado', marcado: null, assunto_id: null, enfileirado: false, barrado: r.motivo, tema: d.tema, aviso: r.motivo === 'ja_no_cerebro' ? 'A resposta já está no cérebro ou no dossiê do cliente; nada foi enfileirado.' : 'Pergunta igual ou parecida já foi feita ou está na fila do grupo nos últimos 7 dias; nada foi enfileirado.' };
+    const msg: Record<string, string> = {
+      sem_acesso: 'Sem acesso a este cliente pela fila.', sem_grupo: 'Este cliente não tem grupo de WhatsApp lido pela Aceleriq.',
+      entrada_invalida: 'O pedido não cabe na fila (texto curto, sem @, e idempotency_key simples).', flag_desligada: 'A fila única do grupo ainda não está ligada.',
+    };
+    throw new ErroDaFerramenta(`fila_${r.motivo}`, msg[r.motivo] ?? 'A fila não respondeu agora; nada foi enfileirado.', null, r.motivo === 'falhou' || r.motivo === 'jev_falhou');
+  }
+  await porta.evento(null, 'fila_entrada', { por, origem: d.origem, item_id: r.item_id, repetido: r.repetido });
+  if (ctx.resultRefHolder) ctx.resultRefHolder.value = `intermediador_fila:${r.item_id}`;
+  return {
+    ok: true, estado: 'na_fila', marcado: null, assunto_id: null, enfileirado: true, item_id: r.item_id, repetido: r.repetido, tema: d.tema,
+    quando: 'Sai junto com os outros itens do grupo num envio por dia útil, das 9h às 18h. Lembrete de aprovação sai separado.',
   };
 }
 
@@ -982,7 +1038,7 @@ export async function cuidarDoAssunto(porta: PortaDoIntermediador, a0: Assunto):
     const metade = perguntadoMs + (a.prazo_horas * 3_600_000) / 2;
     if (lidoAte !== a.lido_ate) a = (await porta.atualizarAssunto(a.id, { lido_ate: lidoAte })) ?? a;
     const seguradoHaPouco = async () => { const u = await porta.ultimoEvento(a.id, 'texto_segurado'); return !!u && agora - Date.parse(u) < 15 * 60_000; };
-    if (a.estado === 'esperando' && !a.perguntou_de_volta && agora >= metade && emHorario('lembrete', agora) && a.envios_ao_cliente + 2 <= MAXIMO_AO_CLIENTE && !(await seguradoHaPouco())) {
+    if (!filaLigada() && a.estado === 'esperando' && !a.perguntou_de_volta && agora >= metade && emHorario('lembrete', agora) && a.envios_ao_cliente + 2 <= MAXIMO_AO_CLIENTE && !(await seguradoHaPouco())) {
       const r = await enviarAoGrupo(porta, a, 'lembrete');
       if (!r.ok) return 'lembrete_segurado';
       await porta.atualizarAssunto(a.id, { estado: 'lembrado' }, ['esperando']);
@@ -1562,7 +1618,11 @@ async function fecharContinuacao(porta: PortaDoIntermediador, a: Assunto): Promi
   return { ok: true, estado, message_ids };
 }
 
-export async function intermediadorRodada(input: unknown, ctx: AuthContext, porta: PortaDoIntermediador = portaDoBanco()) {
+export async function intermediadorRodada(
+  input: unknown, ctx: AuthContext, porta: PortaDoIntermediador = portaDoBanco(),
+  criarFila: (base: PortaDoIntermediador) => PortaDaFilaReal = (base) => portaDaFilaDoBanco(base),
+  filaAtiva = filaLigada(),
+) {
   const p = rodadaSchema.safeParse(input ?? {});
   if (!p.success) throw erroDeEntrada(p.error);
   await exigirQuemRoda(ctx, p.data.operator, porta);
@@ -1585,11 +1645,13 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
   // 2) Fila: abre o próximo de cada grupo livre.
   const abertos = await porta.assuntos({ estados: ESTADOS_ABERTOS });
   const ocupados = new Set(abertos.map((a) => a.group_id));
-  const fila = await porta.assuntos({ estados: ['na_fila'] });
+  const aguardando = await porta.assuntos({ estados: ['na_fila'] });
+  let fila: PortaDaFilaReal | null = null;
+  if (filaAtiva) { try { fila = criarFila(porta); } catch { conta('fila_indisponivel'); } }
   const hojeSP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(agora));
   const doDia = (await porta.assuntos({ estados: ['perguntando', 'esperando', 'lembrado', 'respondido', 'respondido_em_parte', 'vencido', 'precisa_do_almir', 'previa'], limite: 500 }))
     .filter((a) => a.perguntado_em && new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(a.perguntado_em)) === hojeSP);
-  for (const a of fila) {
+  for (const a of aguardando) {
     if (a.modo === 'continuar') continue;
     // Pedido que nunca saiu da fila também vence (fila parada não pode virar promessa eterna).
     if (agora - Date.parse(a.criado_em) > (a.prazo_horas + 48) * 3_600_000) {
@@ -1605,6 +1667,17 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
     const segurado = await porta.ultimoEvento(a.id, 'texto_segurado');
     if (segurado && agora - Date.parse(segurado) < 15 * 60_000) continue;
     // Antes de perguntar, lê a conversa recente (com as imagens): o que já foi dito não se pergunta de novo.
+    if (filaAtiva) {
+      if (!fila) continue;
+      try {
+        const b = await barreira(fila, a.client_id, a.group_id, a.pergunta, a.id);
+        if (!b.ok) {
+          conta(b.motivo);
+          if (b.motivo !== 'jev_falhou') await finalizar(porta,a,'precisa_do_almir',null,b.motivo);
+          continue;
+        }
+      } catch { conta('fila_sem_contexto'); continue; }
+    }
     const previa = await conferirAntesDePerguntar(porta, a);
     if (previa === 'ja_respondido') { conta('ja_estava_na_conversa'); continue; }
     if (previa === 'jev_falhou') continue;
@@ -1619,6 +1692,16 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
     ocupados.add(a.group_id);
     await porta.evento(a.id, 'perguntando', {});
     conta('pergunta');
+  }
+
+  // 2a) Prévia: fila única por grupo (lembretes D+1/D+7 e envio diário) com a porta real do banco. Flag
+  // INTERMEDIADOR_FILA_UNICA desligada por padrão: sem a flag nada é lido nem escrito. Erro: segura a fila inteira.
+  if (filaAtiva && fila) {
+    try {
+      for (const k of await rodadaDaFila(fila, await fila.gruposComFila(), true)) conta(k);
+    } catch {
+      conta('fila_segurada');
+    }
   }
 
   // 2b) A IA do painel parou de escrever (ex.: sem crédito): avisa o dono uma vez por dia.
@@ -1645,6 +1728,12 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
         continue;
       }
       if (!e.group_id || !e.grupo_nome || !e.client_id) continue;
+      // Prévia: diário e lembrete de aprovação só saem com a flag, na janela, no grupo oficial e com a peça pendente.
+      if (TIPOS_DA_FILA.has(e.tipo)) {
+        const c = await conferirEnvioDaFila(e as Envio & { client_id: string; group_id: string }, filaAtiva, fila, porta, agora);
+        if (c === 'cancelar') { await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente'); conta('fila_envio_cancelado'); continue; }
+        if (c === 'segurar') { conta('fila_envio_segurado'); continue; }
+      }
       // Foto: link curto, conferido de novo na hora. Se não pode mais sair, o envio é cancelado.
       const foto = e.foto_id ? await porta.linkDaFoto(e.foto_id, e.client_id) : null;
       if (e.foto_id && !foto) { await porta.atualizarEnvio(e.id, { estado: 'cancelado' }, 'pendente'); conta('foto_nao_pode_mais'); continue; }
@@ -1657,14 +1746,79 @@ export async function intermediadorRodada(input: unknown, ctx: AuthContext, port
     const a = porId.get(e.assunto_id) ?? await porta.assunto(e.assunto_id);
     if (!a) continue;
     porId.set(a.id, a);
+    if (filaAtiva && e.tipo === 'lembrete' && e.destino === 'grupo') {
+      await porta.atualizarEnvio(e.id, {estado:'cancelado'}, 'pendente');
+      conta('lembrete_antigo_retido'); continue;
+    }
     envios.push({
       envio_id: e.id, tipo: e.tipo, destino: e.destino, client_id: a.client_id, chat_id: e.destino === 'grupo' ? a.group_id : null,
       grupo_nome: a.grupo_nome, texto: e.texto, texto_previa: e.texto_previa, mencoes: e.mencoes, criado_em: e.criado_em,
     });
   }
+  // 3b) Prévia: com a fila ligada, grupo único: um proativo por grupo por vez e um comum (pergunta ou diário) por dia,
+  // lembrete de peça primeiro. Respostas reativas (de volta, fechamento, menção, continuação...) não passam por aqui.
+  let saida = envios;
+  if (filaAtiva) {
+    let comunsHoje: Map<string, number> | null = null;
+    try { comunsHoje = fila ? await fila.comunsDeHoje() : null; } catch { comunsHoje = null; }
+    const r = selecionarPorGrupo(envios, comunsHoje);
+    for (const k of r.segurados) conta(k);
+    saida = [];
+    for (const e of r.envios) {
+      if (TIPOS_DA_FILA.has(e.tipo)) {
+        try {
+          if (!fila || !(await fila.retirar(e.envio_id))) { conta('fila_ja_retirada'); continue; }
+        } catch { conta('fila_retirada_incerta'); continue; }
+      }
+      saida.push(e);
+    }
+  }
   // 4) O que a reserva do escritor (Codex no VPS) precisa escrever.
   const escritas = await porta.escritasPendentes(3);
-  return { modo: p.data.modo, feito, envios, escritas };
+  return { modo: p.data.modo, feito, envios: saida, escritas };
+}
+
+/** Prévia: o que não é resposta a alguém. Comum = conta no limite de um por dia do grupo. */
+export const PROATIVOS = new Set(['lembrete_aprovacao', 'lembrete', 'pergunta', 'diario']);
+export const COMUNS = new Set(['pergunta', 'diario']);
+const PRIORIDADE: Record<string, number> = { lembrete_aprovacao: 0, lembrete: 1, pergunta: 2, diario: 2 };
+
+/**
+ * Grupo único (pura): por grupo, no máximo um proativo nesta entrega e nenhum comum se o grupo já teve um hoje.
+ * `comunsHoje` null (leitura falhou): comuns ficam segurados (falha fechada); lembrete de peça segue.
+ */
+export function selecionarPorGrupo<E extends { tipo: string; destino: string; chat_id: string | null; criado_em: string }>(
+  envios: E[], comunsHoje: Map<string, number> | null,
+): { envios: E[]; segurados: string[] } {
+  const segurados: string[] = [];
+  const ocupado = new Set<string>();
+  const proativos = envios.filter((e) => e.destino === 'grupo' && e.chat_id && PROATIVOS.has(e.tipo))
+    .sort((x, y) => (PRIORIDADE[x.tipo] ?? 9) - (PRIORIDADE[y.tipo] ?? 9) || x.criado_em.localeCompare(y.criado_em));
+  const liberados = new Set<E>();
+  for (const e of proativos) {
+    const g = e.chat_id as string;
+    if (ocupado.has(g)) { segurados.push('grupo_ocupado'); continue; }
+    if (COMUNS.has(e.tipo) && (!comunsHoje || (comunsHoje.get(g) ?? 0) >= 1)) { segurados.push(comunsHoje ? 'comum_do_dia_ja_saiu' : 'comuns_sem_leitura'); continue; }
+    ocupado.add(g);
+    liberados.add(e);
+  }
+  return { envios: envios.filter((e) => !(e.destino === 'grupo' && e.chat_id && PROATIVOS.has(e.tipo)) || liberados.has(e)), segurados };
+}
+
+/** Confere um envio da fila na hora de entregar à ponte. Erro ou dúvida: segura. */
+async function conferirEnvioDaFila(
+  e: Envio & { client_id: string; group_id: string }, ligada: boolean, fila: PortaDaFilaReal | null, porta: PortaDoIntermediador, agora: number,
+): Promise<'ok' | 'segurar' | 'cancelar'> {
+  if (!ligada || !fila) return 'segurar';
+  if (!emJanelaDoLembrete(agora)) return 'segurar';
+  try {
+    const g = await porta.grupoDoCliente(e.client_id);
+    if (!g || g.group_id !== e.group_id) return 'cancelar';
+    if (e.tipo === 'lembrete_aprovacao' && !(await fila.envioDaPecaValido(e.id, e.client_id))) return 'cancelar';
+    return 'ok';
+  } catch {
+    return 'segurar';
+  }
 }
 
 // ─── 5) Envio feito (só o processo do VPS) ──────────────────────
@@ -1780,7 +1934,8 @@ export const FERRAMENTAS_DO_INTERMEDIADOR: readonly ToolDefinition[] = [
         para_que: { type: 'string', minLength: 3, maxLength: 160, description: 'Opcional: para que o time precisa disso, ex.: "para o post de fim de ano". Entra em poucas palavras na mensagem.' },
         marcar: { type: 'string', maxLength: 80, description: 'Quem marcar: o primeiro nome da pessoa do cliente a quem o assunto se refere, "dono" (quem mais fala) ou "todos". Sem nada: a pessoa que responde quase sempre ou, se não houver uma, todos do cliente.' },
         o_que_conta: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'string', minLength: 2, maxLength: 120 }, description: 'Obrigatório no modo de sempre (perguntar): os pontos que precisam vir na resposta, ex.: ["abre ou não dia 24", "horário"].' },
-        modo: { type: 'string', enum: ['perguntar', 'continuar'], description: 'Opcional. Padrão "perguntar" (o fluxo de sempre). "continuar": só quando o dono pediu (você repassa): continua a conversa no grupo sem esperar o cliente, lendo as últimas mensagens e mandando só o que falta, no tom da conversa; não marca ninguém a não ser que venha "marcar". "pergunta" diz o que falta dizer. Sai na próxima rodada, 8h às 21h, sem fila. Nada de preço, prazo ou promessa.' },
+        origem: { type: 'string', enum: [...ORIGENS_DO_NEXO], description: 'Obrigatória apenas no modo fila.' },
+        modo: { type: 'string', enum: ['perguntar', 'continuar', 'fila'], description: 'Fila: exclusivo do Nexo, origem obrigatória, pergunta de 8 a 180 caracteres. Opcional. Padrão "perguntar" (o fluxo de sempre). "continuar": só quando o dono pediu (você repassa): continua a conversa no grupo sem esperar o cliente, lendo as últimas mensagens e mandando só o que falta, no tom da conversa; não marca ninguém a não ser que venha "marcar". "pergunta" diz o que falta dizer. Sai na próxima rodada, 8h às 21h, sem fila. Nada de preço, prazo ou promessa.' },
         integral: { type: 'string', minLength: 3, maxLength: 6000, description: 'Só com modo "continuar": conteúdo que o dono pediu completo (ex.: roteiro com falas e passo a passo). Sai como está, sem resumir, só dividido em partes legíveis; o que já saiu igual no grupo não se repete.' },
         quem_pediu: { type: 'string', minLength: 2, maxLength: 120, description: 'Opcional: quem pediu de verdade, quando você repassa, ex.: "Atlas, via Fred, a pedido do Almir". Fica no registro.' },
         a_pedido_do_dono: { type: 'string', minLength: 3, maxLength: 600, description: 'Opcional (use no modo continuar): o pedido do dono, com as palavras dele. Fica no registro.' },
