@@ -1246,3 +1246,29 @@ Deno.test('continuar: só com pedido explícito; fluxo de sempre exige o_que_con
   assertEquals(r.envios.filter((e) => e.tipo === 'continuacao').length, 0);
   assertEquals(r.feito.continuacao_fora_do_horario, 1);
 });
+
+Deno.test('fila do Nexo: operador diferente, origem ausente e flag desligada não abrem assunto', async () => {
+  const pedido = {...PEDIDO,modo:'fila',origem:'nexo_acq_11'};
+  const m=memoria({slug:'nexo'});
+  await assertRejects(()=>intermediadorPedir(pedido,ctx(),memoria().porta),Error,'Nexo');
+  await assertRejects(()=>intermediadorPedir({...pedido,origem:undefined},ctx(),m.porta));
+  await assertRejects(()=>intermediadorPedir(pedido,ctx(),m.porta),Error,'ligada');
+  assertEquals(await m.porta.assuntos({}),[]);
+});
+
+Deno.test('rodada com fila simulada: duas retiradas simultâneas entregam uma vez e aprovação cancela antes da ponte', async () => {
+  for (const pendente of [true,false]) {
+    const m=memoria({slug:'intermediador'});
+    const e=await m.porta.criarEnvio({tipo:'lembrete_aprovacao',assunto_id:null,client_id:CLIENTE,group_id:GRUPO,grupo_nome:'Teste',texto:'Teste sintético',texto_previa:'Teste sintético',destino:'grupo',mencoes:[]});
+    let retirado=false;
+    const fila = {
+      gruposComFila:async()=>[], agora:m.porta.agora, pecasPendentes:async()=>[],
+      comunsDeHoje:async()=>new Map(), envioDaPecaValido:async()=>pendente,
+      retirar:async()=>{ if(retirado)return false; retirado=true; return true; },
+    } as unknown as import('./intermediador-fila-banco.ts').PortaDaFilaReal;
+    const rodar=()=>intermediadorRodada({modo:'grupos'},ctx(),m.porta,()=>fila,true);
+    const resultados=await Promise.all([rodar(),rodar()]);
+    assertEquals(resultados.flatMap(r=>r.envios).length,pendente?1:0);
+    assertEquals((await m.porta.envio(e!.id))?.estado,pendente?'pendente':'cancelado');
+  }
+});
