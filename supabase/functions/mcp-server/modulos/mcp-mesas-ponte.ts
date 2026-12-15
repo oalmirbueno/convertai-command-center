@@ -85,6 +85,7 @@ export const RPCS_DA_PONTE = [
   // MCP 2.38: envio de arquivo ou carrossel de Arquivos pela raiz, a mesma regra de mesa_enviar_para_aprovacao
   // (admin/gestor libera ao cliente; design/tráfego pede a revisão da agência). Não agenda nem publica.
   'admin_release_file_now',
+  'release_file_to_client',
   'request_file_agency_review',
   // MCP 2.39.2: autoaprovação interna (só o cliente interno, decidido no código do MCP). O mesmo caminho do
   // painel quando o admin aprova pelo cliente: a RPC exige admin/gestor e acesso ao cliente. Não agenda nem publica.
