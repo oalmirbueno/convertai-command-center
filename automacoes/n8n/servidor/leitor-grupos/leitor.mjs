@@ -5,13 +5,15 @@
 // servidor, guarda tudo num arquivo do dia e entrega ao n8n (fluxo "Clientes: leitura das conversas dos grupos").
 // Desde 11/11/2026 também baixa imagem, vídeo e documento: reduz a imagem, tira quadros do vídeo, transcreve a fala
 // do vídeo aqui mesmo e entrega ao fluxo "Clientes: entender imagens e vídeos dos grupos", que devolve a descrição.
+// Desde 16/12/2026 o original e o manifesto da Clio são gravados logo após o download (grupo da lista, client_id
+// conferido), sem esperar a IA; a descrição vai para descricoes/ e a falha dela não apaga nem trava nada.
 // O que ele NÃO faz, por construção: não envia mensagem, não marca como lida, não aparece "online", não abre
 // conversa particular (só os grupos da lista são decifrados) e não toca na ponte do comercial.
 // Não existe nenhuma chamada de envio neste arquivo; o teste `leitor.test.mjs` confere isso.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 export const PROVEDOR = 'baileys_3429';
@@ -33,7 +35,12 @@ const WEBHOOK_MIDIA = env('LEITOR_WEBHOOK_MIDIA_URL', WEBHOOK ? WEBHOOK.replace(
 const DIAS_MIDIA = Number(env('LEITOR_DIAS_MIDIA', '7'));
 const MAX_MIDIA_BYTES = { imagem: 20 * 1024 * 1024, documento: 20 * 1024 * 1024, video: 64 * 1024 * 1024 };
 const MAX_QUADROS = 6;
+// Desde 16/12/2026 não é mais limite de desistência: a partir daqui o item só é registrado como "insistente" no log.
 const MAX_TENTATIVAS_MIDIA = 90;
+// Espera entre tentativas da descrição: dobra a cada falha, com teto (o item nunca é descartado).
+const ESPERA_MIDIA_BASE_MS = 30 * 1000;
+const ESPERA_MIDIA_TETO_MS = 6 * 3600 * 1000;
+const ATRASO_QUE_PEDE_LOTE_MS = 20 * 60 * 1000;
 
 // ------------------------------------------------------------------ funções puras (testadas)
 export function carregarGrupos(texto) {
@@ -41,7 +48,7 @@ export function carregarGrupos(texto) {
   const itens = Array.isArray(d) ? d : d.groups;
   const mapa = new Map();
   for (const g of itens || []) {
-    if (typeof g.chat_id === 'string' && g.chat_id.endsWith('@g.us') && g.client_id) mapa.set(g.chat_id, { client_id: g.client_id, nome: g.group_name || '' });
+    if (typeof g.chat_id === 'string' && g.chat_id.endsWith('@g.us') && g.client_id) mapa.set(g.chat_id, { client_id: g.client_id, nome: g.group_name || '', cliente: g.client_name || null });
   }
   return mapa;
 }
@@ -95,8 +102,14 @@ export function audioCabe(reg) {
 }
 
 // ------------------------------------------------------------------ mídia (funções puras)
+// Vídeo mandado como documento: só os MIMEs que o painel aceita, limpos como a Clio limpa (sem parâmetros nem espaços, sem mudar maiúsculas).
+const MIME_DE_VIDEO_NO_PAINEL = new Set(['video/quicktime', 'video/mp4']);
+function documentoEhVideo(reg) {
+  return reg.tipo === 'documento' && MIME_DE_VIDEO_NO_PAINEL.has(String(reg.mime || '').split(';')[0].trim());
+}
+
 export function midiaCabe(reg) {
-  const teto = MAX_MIDIA_BYTES[reg.tipo];
+  const teto = MAX_MIDIA_BYTES[documentoEhVideo(reg) ? 'video' : reg.tipo];
   if (!teto) return 'tipo_sem_midia';
   if (reg.bytes > teto) return 'midia_grande_demais';
   return null;
@@ -146,8 +159,9 @@ const pFila = () => path.join(DIR, 'fila');
 const pSessao = () => path.join(DIR, 'sessao');
 const pMidia = () => path.join(DIR, 'midia');
 const pFilaMidia = () => path.join(DIR, 'fila-midia');
+const pDescricoes = () => path.join(DIR, 'descricoes');
 const limpo = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, '_');
-function prepararPastas() { for (const p of [DIR, pAudio(), pDiario(), pFila(), pSessao(), pMidia(), pFilaMidia()]) fs.mkdirSync(p, { recursive: true, mode: 0o700 }); }
+export function prepararPastas() { for (const p of [DIR, pAudio(), pDiario(), pFila(), pSessao(), pMidia(), pFilaMidia(), pDescricoes()]) fs.mkdirSync(p, { recursive: true, mode: 0o700 }); }
 function registro(o) { process.stdout.write(JSON.stringify({ em: new Date().toISOString(), ...o }) + '\n'); }
 function gravarEstado(o) {
   const arq = path.join(DIR, 'estado.json');
@@ -163,22 +177,193 @@ function marcarVisto(id) {
 }
 function anotarNoDiario(reg, transcricao, grupo) {
   const dia = reg.em.slice(0, 10);
-  fs.appendFileSync(path.join(pDiario(), dia + '.jsonl'), JSON.stringify({ ...reg, client_id: grupo.client_id, grupo_nome: grupo.nome, transcricao: transcricao || null }) + '\n', { mode: 0o600 });
+  fs.appendFileSync(path.join(pDiario(), dia + '.jsonl'), JSON.stringify({ ...reg, client_id: grupo.client_id, grupo_nome: grupo.nome, transcricao: transcricao || null }) + '\n', { mode: 0o640 });
 }
 function porNaFila(corpo) {
   const arq = path.join(pFila(), Date.now() + '-' + corpo.mensagem.id.replace(/[^A-Za-z0-9_-]/g, '_') + '.json');
   fs.writeFileSync(arq + '.tmp', JSON.stringify(corpo), { mode: 0o600 });
   fs.renameSync(arq + '.tmp', arq);
 }
-function faxina() {
-  const agora = Date.now();
+// Arquivos de midia/ que pertencem a uma descrição ainda pendente (a faxina não toca neles).
+function referenciasPendentes() {
+  const ref = new Set();
+  let nomes = [];
+  try { nomes = fs.readdirSync(pFilaMidia()).filter((n) => n.endsWith('.json')); } catch { return ref; }
+  for (const n of nomes) {
+    try {
+      const it = JSON.parse(fs.readFileSync(path.join(pFilaMidia(), n), 'utf8'));
+      if (typeof it.arquivo === 'string') ref.add(path.basename(it.arquivo));
+      for (const q of it.quadros || []) if (typeof q === 'string') ref.add(path.basename(q));
+      if (typeof it.mensagem_id === 'string') ref.add(limpo(it.mensagem_id) + '.json');
+    } catch { /* item ilegível: fica onde está */ }
+  }
+  return ref;
+}
+export function faxina(agora = Date.now()) {
   const listar = (d) => fs.readdirSync(d).map((nome) => ({ nome, mtimeMs: fs.statSync(path.join(d, nome)).mtimeMs }));
   for (const n of vencidos(listar(pAudio()), agora, DIAS_AUDIO)) fs.unlinkSync(path.join(pAudio(), n));
   for (const n of vencidos(listar(pDiario()), agora, DIAS_DIARIO)) fs.unlinkSync(path.join(pDiario(), n));
-  for (const n of vencidos(listar(pMidia()), agora, DIAS_MIDIA)) fs.unlinkSync(path.join(pMidia(), n));
-  for (const n of vencidos(listar(pFilaMidia()), agora, 3)) fs.unlinkSync(path.join(pFilaMidia(), n));
+  const pendentes = referenciasPendentes();
+  // Preservar inclusive originais sem descrição e marcadores de idempotência. Só expirar quadros derivados.
+  for (const n of vencidos(listar(pMidia()), agora, DIAS_MIDIA)) if (/^[a-f0-9]{64}\.v[0-9]\.jpg$/.test(n) && !pendentes.has(n)) fs.unlinkSync(path.join(pMidia(), n));
+  // fila-midia/ não é mais limpa por idade (16/12/2026): pendência de descrição só sai quando é entregue.
+  if (fs.existsSync(pDescricoes())) for (const n of vencidos(listar(pDescricoes()), agora, DIAS_MIDIA)) fs.unlinkSync(path.join(pDescricoes(), n));
   const v = path.join(DIR, 'vistos');
   if (fs.existsSync(v)) for (const n of vencidos(listar(v), agora, 10)) fs.unlinkSync(path.join(v, n));
+}
+
+// ------------------------------------------------------------------ original + manifesto da Clio (sem depender da IA)
+// Desde 16/12/2026 o manifesto que a Clio lê (midia/<mensagem_id>.json) nasce logo depois de gravar o original,
+// antes de qualquer trabalho de IA. A IA só acrescenta a descrição em descricoes/; ela não apaga o original nem
+// reescreve o manifesto. Tudo é criado de forma exclusiva (nunca sobrescreve) e atômica (nada pela metade).
+const ID_SEGURO = /^[A-Za-z0-9_-]{1,128}$/;
+const CLIENT_ID_SEGURO = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+const HASH_OK = /^[a-f0-9]{64}$/;
+const ARQUIVO_SEGURO = /^[a-f0-9]{64}\.[a-z0-9]{1,5}$/;
+const TIPOS_COM_ORIGINAL = new Set(['imagem', 'video', 'documento']);
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+
+// Cria `destino` com `conteudo` só se ele ainda não existir. Devolve false se já existia (não mexe no existente).
+function criarExclusivo(destino, conteudo, modo) {
+  const tmp = path.join(path.dirname(destino), '.tmp-' + process.pid + '-' + randomBytes(6).toString('hex'));
+  const fd = fs.openSync(tmp, 'wx', 0o600);
+  try { fs.writeSync(fd, typeof conteudo === 'string' ? Buffer.from(conteudo) : conteudo); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.chmodSync(tmp, modo); fs.linkSync(tmp, destino); return true; }
+  catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+  finally { try { fs.unlinkSync(tmp); } catch { /* já saiu */ } }
+}
+// Troca atômica (só para o próprio item da fila-midia).
+function gravarAtomico(destino, conteudo, modo) {
+  const tmp = path.join(path.dirname(destino), '.tmp-' + process.pid + '-' + randomBytes(6).toString('hex'));
+  fs.writeFileSync(tmp, conteudo, { mode: modo, flag: 'wx' });
+  fs.renameSync(tmp, destino);
+}
+// Arquivo comum (não link, não pasta). null = não existe; false = existe mas não é arquivo comum.
+function arquivoComum(p) {
+  let s; try { s = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  return s.isFile() && !s.isSymbolicLink() ? s : false;
+}
+function pastaComum(p) { try { const s = fs.lstatSync(p); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } }
+
+// Confere o que vem da fila-midia antes de tocar no disco. Devolve { grupo } ou { motivo }.
+export function validarItemMidia(item, grupos) {
+  if (!item || typeof item !== 'object') return { motivo: 'item_invalido' };
+  const grupo = typeof item.grupo === 'string' ? grupos.get(item.grupo) : null;
+  if (!grupo) return { motivo: 'grupo_desconhecido' };
+  if (typeof grupo.client_id !== 'string' || !CLIENT_ID_SEGURO.test(grupo.client_id)) return { motivo: 'client_id_invalido' };
+  if (typeof item.mensagem_id !== 'string' || !ID_SEGURO.test(item.mensagem_id)) return { motivo: 'id_inseguro' };
+  if (!TIPOS_COM_ORIGINAL.has(item.tipo)) return { motivo: 'tipo_invalido' };
+  if (typeof item.hash !== 'string' || !HASH_OK.test(item.hash)) return { motivo: 'hash_invalido' };
+  if (typeof item.arquivo !== 'string' || !ARQUIVO_SEGURO.test(item.arquivo) || !item.arquivo.startsWith(item.hash + '.')) return { motivo: 'nome_inseguro' };
+  if (!Number.isSafeInteger(item.bytes) || item.bytes < 0) return { motivo: 'bytes_invalido' };
+  // Fila nova grava o client_id: tem de bater com o mapa atual (grupo trocado de cliente = recusa).
+  if (item.client_id !== undefined && item.client_id !== grupo.client_id) return { motivo: 'client_id_diverge' };
+  return { grupo };
+}
+
+// Mesmos campos do manifesto que o bloco `resp.guardar` gravava; o que vinha da IA agora vem da lista e da mensagem.
+export function montarManifesto(item, grupo) {
+  return { mensagem_id: item.mensagem_id, arquivo: item.arquivo, tipo: item.tipo, mime: item.mime, nome: item.nome || null,
+    bytes: item.bytes, hash: item.hash, client_id: grupo.client_id, cliente: grupo.cliente || grupo.nome || null, project_id: grupo.project_id || null,
+    quando: item.quando || null, de: item.de || null, legenda: item.legenda || null, descricao: null };
+}
+
+// Mensagens antigas da fila não guardaram quando/autor/legenda: procura no diário (os 10 dias mais novos).
+function buscarNoDiario(id) {
+  let dias = [];
+  try { dias = fs.readdirSync(pDiario()).filter((n) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(n)).sort().reverse().slice(0, 10); } catch { return null; }
+  for (const d of dias) {
+    let linhas; try { linhas = fs.readFileSync(path.join(pDiario(), d), 'utf8').split('\n'); } catch { continue; }
+    for (const l of linhas) {
+      if (!l.includes(id)) continue;
+      try { const r = JSON.parse(l); if (r.id === id) return r; } catch { /* linha quebrada */ }
+    }
+  }
+  return null;
+}
+
+// Garante original conferido + manifesto. Devolve { ok, criado?, duplicado?, motivo? }. Nunca sobrescreve nada.
+export function garantirManifesto(item, grupos, { shaConferido = false } = {}) {
+  const v = validarItemMidia(item, grupos);
+  if (v.motivo) return { ok: false, motivo: v.motivo };
+  if (!pastaComum(pMidia())) return { ok: false, motivo: 'pasta_midia_insegura' };
+  const original = path.join(pMidia(), item.arquivo);
+  const manifestoArq = path.join(pMidia(), item.mensagem_id + '.json');
+  const st = arquivoComum(original);
+  if (st === null) return { ok: false, motivo: 'original_ausente' };
+  if (st === false) return { ok: false, motivo: 'original_nao_regular' };
+  if (st.size !== item.bytes) return { ok: false, motivo: 'bytes_divergem' };
+  const conferirExistente = () => {
+    const sm = arquivoComum(manifestoArq);
+    if (sm === null) return null;
+    if (sm === false) return { ok: false, motivo: 'manifesto_conflito' };
+    let m; try { m = JSON.parse(fs.readFileSync(manifestoArq, 'utf8')); } catch { return { ok: false, motivo: 'manifesto_conflito' }; }
+    const igual = m && m.mensagem_id === item.mensagem_id && m.hash === item.hash && m.arquivo === item.arquivo && m.client_id === v.grupo.client_id;
+    return igual ? { ok: true, duplicado: true } : { ok: false, motivo: 'manifesto_conflito' };
+  };
+  // Item antigo (sem client_id) ou sem metadados: diário do mesmo id que diverge de grupo ou cliente do mapa
+  // recusa (mesmo com manifesto já feito) e nada dele é copiado.
+  const antigo = item.client_id === undefined;
+  const r = antigo || !item.quando ? buscarNoDiario(item.mensagem_id) : null;
+  if (r && (r.grupo !== item.grupo || r.client_id !== v.grupo.client_id)) return { ok: false, motivo: 'diario_diverge' };
+  const ja = conferirExistente();
+  if (ja) return ja;
+  // Sem diário, item antigo não ganha manifesto: o cliente não é inferido só pelo mapa atual.
+  if (antigo && !r) return { ok: false, motivo: 'cliente_nao_confirmado' };
+  if (!shaConferido && sha256(fs.readFileSync(original)) !== item.hash) return { ok: false, motivo: 'sha_diverge' };
+  const base = item.quando ? item : { ...item, quando: r?.em || new Date(st.mtimeMs).toISOString(), de: r?.nome || null, legenda: r?.texto || null };
+  if (!criarExclusivo(manifestoArq, JSON.stringify(montarManifesto(base, v.grupo)), 0o640)) return conferirExistente() || { ok: false, motivo: 'manifesto_conflito' };
+  try { fs.chmodSync(original, 0o640); } catch { /* segue */ }
+  return { ok: true, criado: true };
+}
+
+// Grava o original baixado (nome = SHA dos bytes) e o manifesto, nessa ordem. Devolve { ok, arquivo, hash, motivo? }.
+export function persistirMidia(reg, dados, grupos) {
+  const hash = sha256(dados);
+  const arquivo = hash + '.' + extensaoDe(reg);
+  const item = { mensagem_id: reg.id, grupo: reg.grupo, client_id: grupos.get(reg.grupo)?.client_id ?? null, tipo: reg.tipo, mime: reg.mime, nome: reg.arquivo_nome || null, hash, bytes: dados.length,
+    quando: reg.em, de: reg.nome || null, legenda: reg.texto || null };
+  const v = validarItemMidia({ ...item, arquivo }, grupos);
+  if (v.motivo) return { ok: false, hash, arquivo, motivo: v.motivo };
+  if (!pastaComum(pMidia())) return { ok: false, hash, arquivo, motivo: 'pasta_midia_insegura' };
+  const destino = path.join(pMidia(), arquivo);
+  const conferirOriginal = () => {
+    const st = arquivoComum(destino);
+    if (st === false) return 'original_nao_regular';
+    if (st && sha256(fs.readFileSync(destino)) !== hash) return 'original_conflito';
+    return st ? 'ok' : null;
+  };
+  let estado = conferirOriginal();
+  if (estado === null) estado = criarExclusivo(destino, dados, 0o600) ? 'ok' : conferirOriginal();
+  if (estado !== 'ok') return { ok: false, hash, arquivo, motivo: estado || 'original_ausente' };
+  const m = garantirManifesto({ ...item, arquivo }, grupos, { shaConferido: true });
+  return { ...m, hash, arquivo };
+}
+
+// Na partida: todo item antigo da fila-midia ganha o manifesto que ainda não tem. Não apaga nem descarta nada.
+export function recuperarPendentes(grupos) {
+  const resumo = { conferidos: 0, criados: 0, ja_tinham: 0, problemas: 0 };
+  if (!pastaComum(pFilaMidia())) { registro({ evento: 'recuperacao_pasta_insegura' }); return resumo; }
+  for (const nome of fs.readdirSync(pFilaMidia()).filter((n) => n.endsWith('.json')).sort()) {
+    resumo.conferidos += 1;
+    try {
+      if (!arquivoComum(path.join(pFilaMidia(), nome))) throw new Error('item_nao_regular');
+      const item = JSON.parse(fs.readFileSync(path.join(pFilaMidia(), nome), 'utf8'));
+      const r = garantirManifesto(item, grupos);
+      if (r.criado) resumo.criados += 1;
+      else if (r.duplicado) resumo.ja_tinham += 1;
+      else { resumo.problemas += 1; registro({ evento: 'recuperacao_pendente', item: nome.slice(0, 80), motivo: r.motivo }); }
+    } catch (e) { resumo.problemas += 1; registro({ evento: 'recuperacao_pendente', item: nome.slice(0, 80), motivo: String(e.code || e.message || 'erro').slice(0, 60) }); }
+  }
+  registro({ evento: 'recuperacao_midia', ...resumo });
+  return resumo;
+}
+
+export function proximaEspera(tentativas) {
+  return Math.min(ESPERA_MIDIA_TETO_MS, ESPERA_MIDIA_BASE_MS * 2 ** Math.min(20, Math.max(0, tentativas - 1)));
+}
+export function porNaFilaMidia(item) {
+  gravarAtomico(path.join(pFilaMidia(), Date.now() + '-' + limpo(item.mensagem_id) + '.json'), JSON.stringify(item), 0o600);
 }
 
 // ------------------------------------------------------------------ transcrição (uma por vez, prioridade baixa)
@@ -225,42 +410,69 @@ async function prepararVisuais(reg, arquivo, hash) {
 }
 
 // ------------------------------------------------------------------ entrega da mídia ao n8n (ACQ-12)
-async function entregarFilaMidia() {
+// A descrição é um extra: o original e o manifesto já existem antes daqui. Falha num item adia só aquele item
+// (espera crescente com teto); 400, 409, 503 ou rede nunca apagam o original, o manifesto ou a pendência.
+function gravarDescricao(item, resp) {
+  const destino = path.join(pDescricoes(), item.mensagem_id + '.json');
+  const conteudo = JSON.stringify({ mensagem_id: item.mensagem_id, hash: item.hash, arquivo: item.arquivo, guardar: resp.guardar === true,
+    descricao: typeof resp.descricao === 'string' ? resp.descricao : null, project_id: resp.project_id || null, descrito_em: new Date().toISOString() });
+  return criarExclusivo(destino, conteudo, 0o640);
+}
+
+export async function entregarFilaMidia(grupos, agoraMs = Date.now()) {
   if (!WEBHOOK_MIDIA) return;
   let segredo;
-  try { segredo = fs.readFileSync(SEGREDO_ARQ, 'utf8').trim(); } catch { return; }
-  const arquivos = fs.readdirSync(pFilaMidia()).filter((n) => n.endsWith('.json')).sort().slice(0, 6);
-  for (const nome of arquivos) {
+  try { segredo = fs.readFileSync(SEGREDO_ARQ, 'utf8').trim(); } catch { registro({ evento: 'midia_sem_segredo' }); return; }
+  if (!pastaComum(pFilaMidia())) { registro({ evento: 'midia_pasta_insegura' }); return; }
+  let tentados = 0;
+  for (const nome of fs.readdirSync(pFilaMidia()).filter((n) => n.endsWith('.json')).sort()) {
+    if (tentados >= 6) break;
     const arq = path.join(pFilaMidia(), nome);
     let item;
-    try { item = JSON.parse(fs.readFileSync(arq, 'utf8')); } catch { fs.unlinkSync(arq); continue; }
-    const apagarQuadros = () => { for (const q of item.quadros || []) { try { fs.unlinkSync(path.join(pMidia(), q)); } catch { /* já saiu */ } } };
     try {
-      const imagens = (item.quadros || []).filter((q) => fs.existsSync(path.join(pMidia(), q))).map((q) => fs.readFileSync(path.join(pMidia(), q)).toString('base64'));
+      if (!arquivoComum(arq)) throw new Error('nao_regular');
+      item = JSON.parse(fs.readFileSync(arq, 'utf8'));
+      if (!item || typeof item !== 'object') throw new Error('formato');
+    } catch {
+      // Ilegível: sai do caminho dos outros sem ser apagado.
+      try { fs.renameSync(arq, arq + '.invalido'); } catch { /* segue */ }
+      registro({ evento: 'midia_item_invalido', item: nome.slice(0, 80) });
+      continue;
+    }
+    if (Number(item.proximo_em) > agoraMs) continue;
+    tentados += 1;
+    const adiar = (o) => {
+      item.tentativas = (item.tentativas || 0) + 1;
+      item.proximo_em = agoraMs + proximaEspera(item.tentativas);
+      try { gravarAtomico(arq, JSON.stringify(item), 0o600); } catch (e) { registro({ evento: 'midia_adiada_sem_gravar', motivo: String(e.code || 'erro') }); }
+      registro({ evento: 'midia_adiada', ...o, tentativas: item.tentativas, proxima_em: new Date(item.proximo_em).toISOString() });
+      if (item.tentativas === MAX_TENTATIVAS_MIDIA) registro({ evento: 'midia_insistente', tentativas: item.tentativas, ref: String(item.hash || '').slice(0, 12) });
+    };
+    // O original vai para a Clio antes da descrição: sem manifesto válido, a descrição espera.
+    let man;
+    try { man = garantirManifesto(item, grupos); } catch (e) { man = { ok: false, motivo: String(e.code || 'erro_disco') }; }
+    if (!man.ok) { adiar({ motivo: 'manifesto_' + man.motivo }); continue; }
+    try {
+      const quadros = (item.quadros || []).filter((q) => typeof q === 'string' && /^[a-f0-9]{64}\.v\d\.jpg$/.test(q) && arquivoComum(path.join(pMidia(), q)));
+      const imagens = quadros.map((q) => fs.readFileSync(path.join(pMidia(), q)).toString('base64'));
       const r = await fetch(WEBHOOK_MIDIA, { method: 'POST', signal: AbortSignal.timeout(120000),
         headers: { 'content-type': 'application/json', [CABECALHO]: segredo, 'x-acq-carimbo': String(Math.floor(Date.now() / 1000)), 'x-provedor': PROVEDOR },
         body: JSON.stringify(corpoDaMidia(item, imagens)) });
-      if (r.ok) {
-        const resp = await r.json().catch(() => ({}));
-        const original = path.join(pMidia(), item.arquivo);
-        // Só fica guardado o que é material do cliente (a Clio leva para o painel); o resto sai do servidor na hora.
-        if (resp && resp.ok === true && resp.guardar === true) {
-          fs.writeFileSync(path.join(pMidia(), limpo(item.mensagem_id) + '.json'), JSON.stringify({ mensagem_id: item.mensagem_id, arquivo: item.arquivo, tipo: item.tipo, mime: item.mime, nome: item.nome || null,
-            bytes: item.bytes, hash: item.hash, client_id: resp.client_id, cliente: resp.cliente, project_id: resp.project_id || null, quando: resp.quando, de: resp.nome || null, legenda: resp.legenda || null,
-            descricao: resp.descricao || null }), { mode: 0o640 });
-          try { fs.chmodSync(original, 0o640); } catch { /* segue */ }
-        } else { try { fs.unlinkSync(original); } catch { /* já saiu */ } }
-        apagarQuadros(); fs.unlinkSync(arq);
-        registro({ evento: 'midia_entregue', tipo: item.tipo, descrita: !!(resp && resp.descricao), guardar: !!(resp && resp.guardar) });
-        continue;
-      }
-      item.tentativas = (item.tentativas || 0) + 1;
-      // 400 = formato recusado; 409 = a mensagem ainda não foi gravada (chega em instantes); 503 = modelo fora do ar.
-      if (r.status === 400 || item.tentativas > MAX_TENTATIVAS_MIDIA) {
-        apagarQuadros(); try { fs.unlinkSync(path.join(pMidia(), item.arquivo)); } catch { /* já saiu */ }
-        fs.unlinkSync(arq); registro({ evento: 'midia_desistiu', status: r.status, tentativas: item.tentativas });
-      } else { fs.writeFileSync(arq, JSON.stringify(item), { mode: 0o600 }); registro({ evento: 'midia_adiada', status: r.status }); if (r.status !== 409) break; }
-    } catch (e) { registro({ evento: 'midia_adiada', motivo: String(e.name || 'rede') }); break; }
+      if (!r.ok) { adiar({ status: r.status }); continue; }
+      const resp = await r.json().catch(() => ({}));
+      // Resposta sem ok:true = a descrição não veio: a pendência continua.
+      if (!resp || resp.ok !== true) { adiar({ status: r.status, motivo: 'resposta_sem_ok' }); continue; }
+      // 202, confirmado:false, pendente:true ou descrição vazia = ainda não descrita, mesmo com ok:true.
+      if (r.status === 202 || resp.confirmado === false || resp.pendente === true) { adiar({ status: r.status, motivo: 'descricao_nao_confirmada' }); continue; }
+      if (typeof resp.descricao !== 'string' || !resp.descricao.trim()) { adiar({ status: r.status, motivo: 'descricao_vazia' }); continue; }
+      let descrita;
+      try { descrita = gravarDescricao(item, resp); if (!descrita) registro({ evento: 'descricao_ja_existia', ref: item.hash.slice(0, 12) }); }
+      catch (e) { adiar({ motivo: 'descricao_' + String(e.code || 'erro') }); continue; }
+      // Só os quadros reduzidos saem; o original e o manifesto ficam para a Clio.
+      for (const q of quadros) { try { fs.unlinkSync(path.join(pMidia(), q)); } catch { /* já saiu */ } }
+      fs.unlinkSync(arq);
+      registro({ evento: 'midia_entregue', tipo: item.tipo, descrita, guardar: !!(resp && resp.guardar === true) });
+    } catch (e) { adiar({ motivo: String(e.name || 'rede') }); }
   }
 }
 
@@ -290,6 +502,8 @@ async function principal() {
   prepararPastas();
   const grupos = carregarGrupos(fs.readFileSync(LISTA, 'utf8'));
   if (grupos.size < 1) throw new Error('lista de grupos vazia');
+  // Pendências antigas da fila-midia ganham o manifesto antes de qualquer conexão (não depende da IA).
+  // A recuperação de filas antigas exige operação separada, nunca na partida.
   const baileys = await import('@whiskeysockets/baileys');
   const makeWASocket = baileys.default?.default || baileys.default || baileys.makeWASocket;
   const { useMultiFileAuthState, DisconnectReason, downloadMediaMessage, Browsers, fetchLatestBaileysVersion } = baileys;
@@ -341,9 +555,30 @@ async function principal() {
         // Aparelho removido no celular: não insiste (77 = não reiniciar; precisa parear de novo).
         if (cod === DisconnectReason.loggedOut) process.exit(77);
         tentativas += 1;
+        // 02/12/2026: o WhatsApp passou a recusar a conexão (405) e o leitor ficou 36 horas tentando com a mesma
+        // versão do WhatsApp Web, que só é buscada ao iniciar. Depois de 6 quedas seguidas sem conectar, sai com
+        // erro: o systemd inicia de novo em 20 s e a versão nova é buscada. A sessão do aparelho não é tocada.
+        if (tentativas >= 6) { registro({ evento: 'reinicio_por_quedas', quedas: tentativas, codigo: cod || null }); setTimeout(() => process.exit(1), 500); return; }
         setTimeout(ligar, Math.min(60000, 3000 * tentativas));
       }
     });
+
+    // Atraso em lotes (02/12/2026): depois de horas fora do ar, o WhatsApp entrega o atraso um lote por conexão.
+    // Se esta conexão trouxe mensagens e a mais nova ainda é antiga, 45 s depois da última o leitor fecha e abre
+    // a conexão (sem sair do processo: as mídias na fila continuam) para o próximo lote vir. Para sozinho quando
+    // a conexão não traz nada ou a mais nova já é de agora.
+    let recebidasNestaConexao = 0;
+    let maisNovaMs = 0;
+    let timerDoLote = null;
+    const talvezProximoLote = () => {
+      clearTimeout(timerDoLote);
+      timerDoLote = setTimeout(() => {
+        if (recebidasNestaConexao > 0 && Date.now() - maisNovaMs > ATRASO_QUE_PEDE_LOTE_MS) {
+          registro({ evento: 'proximo_lote', recebidas: recebidasNestaConexao });
+          try { sock.end(new Error('proximo lote')); } catch { /* a conexão já caiu: o religar cuida */ }
+        }
+      }, 45000);
+    };
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (pareando || (type !== 'notify' && type !== 'append')) return;
@@ -351,6 +586,7 @@ async function principal() {
         try {
           const reg = normalizar(msg, grupos, Date.now());
           if (!reg || jaVisto(reg.id)) continue;
+          recebidasNestaConexao += 1; maisNovaMs = Math.max(maisNovaMs, Date.parse(reg.em)); talvezProximoLote();
           marcarVisto(reg.id);
           const grupo = grupos.get(reg.grupo);
           gravarEstado({ ultima_mensagem_em: reg.em });
@@ -397,10 +633,16 @@ async function principal() {
       const { msg, reg, sock } = filaMidia.shift();
       try {
         const dados = await downloadMediaMessage(msg, 'buffer', {}, { logger: log, reuploadRequest: sock.updateMediaMessage });
-        if (dados.length > MAX_MIDIA_BYTES[reg.tipo]) throw new Error('midia_grande_demais');
-        const hash = createHash('sha256').update(dados).digest('hex');
-        const arquivo = hash + '.' + extensaoDe(reg);
-        fs.writeFileSync(path.join(pMidia(), arquivo), dados, { mode: 0o600 });
+        const motivo = midiaCabe({ ...reg, bytes: dados.length });
+        if (motivo) throw new Error(motivo);
+        // Original + manifesto da Clio primeiro (antes de qualquer IA); só depois os quadros e a fala.
+        const gravado = persistirMidia(reg, dados, grupos);
+        const { hash, arquivo } = gravado;
+        if (!gravado.ok) {
+          registro({ evento: 'manifesto_pendente', tipo: reg.tipo, motivo: gravado.motivo });
+          // Só segue para a descrição se o original conferido está gravado (o manifesto é refeito na entrega/partida).
+          if (gravado.motivo !== 'manifesto_conflito') continue;
+        }
         const quadros = await prepararVisuais(reg, path.join(pMidia(), arquivo), hash);
         let fala = null;
         if (reg.tipo === 'video' && reg.segundos <= MAX_AUDIO_SEG) {
@@ -409,9 +651,10 @@ async function principal() {
           transcrevendo = true;
           try { fala = await transcrever(path.join(pMidia(), arquivo)); } finally { transcrevendo = false; void tocarFilaDeAudio(); }
         }
-        const item = { mensagem_id: reg.id, grupo: reg.grupo, tipo: reg.tipo, mime: reg.mime, nome: reg.arquivo_nome || null, hash, bytes: dados.length, segundos: reg.segundos || 0,
-          arquivo, quadros, transcricao: fala && fala.status === 'ok' ? { status: 'ok', texto: fala.texto } : null, tentativas: 0 };
-        fs.writeFileSync(path.join(pFilaMidia(), Date.now() + '-' + limpo(reg.id) + '.json'), JSON.stringify(item), { mode: 0o600 });
+        const item = { mensagem_id: reg.id, grupo: reg.grupo, client_id: grupos.get(reg.grupo)?.client_id ?? null, tipo: reg.tipo, mime: reg.mime, nome: reg.arquivo_nome || null, hash, bytes: dados.length, segundos: reg.segundos || 0,
+          arquivo, quadros, transcricao: fala && fala.status === 'ok' ? { status: 'ok', texto: fala.texto } : null, tentativas: 0,
+          quando: reg.em, de: reg.nome || null, legenda: reg.texto || null };
+        porNaFilaMidia(item);
         registro({ evento: 'midia', tipo: reg.tipo, quadros: quadros.length, fala: !!item.transcricao });
       } catch (e) { registro({ evento: 'midia_falhou', tipo: reg.tipo, motivo: String(e.message).slice(0, 80) }); }
     }
@@ -422,7 +665,7 @@ async function principal() {
   if (!pareando) {
     setInterval(() => { entregarFila().catch(() => {}); }, 20000);
     let entregandoMidia = false;
-    setInterval(() => { if (entregandoMidia) return; entregandoMidia = true; entregarFilaMidia().catch(() => {}).finally(() => { entregandoMidia = false; }); }, 30000);
+    setInterval(() => { if (entregandoMidia) return; entregandoMidia = true; entregarFilaMidia(grupos).catch((e) => registro({ evento: 'midia_rodada_falhou', motivo: String(e.code || e.name || 'erro') })).finally(() => { entregandoMidia = false; }); }, 30000);
     setInterval(() => { try { faxina(); } catch (e) { registro({ evento: 'faxina_falhou', motivo: e.message }); } }, 3600000);
     setInterval(() => gravarEstado({ vivo_em: new Date().toISOString() }), 60000);
   }
