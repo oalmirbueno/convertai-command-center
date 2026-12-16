@@ -1,0 +1,196 @@
+import { readFileSync, statSync } from "node:fs";
+import type { Page } from "@playwright/test";
+import { CI_E2E_API_ORIGIN, CI_E2E_APP_ORIGIN } from "../config/ci-e2e-environment";
+import { readCiFixture, type UserRole } from "./support/ci-fixture";
+import { test, expect } from "./support/network";
+
+// Explicit PNG evidence of real screens, using the same guarded contexts and
+// real password login as access-matrix.spec.ts. Only disposable seed data is
+// rendered; no session, storage state, trace or HAR is written.
+//
+// Order matters: playwright.config.ts runs one worker, not fully parallel,
+// with maxFailures 1, so tests run in this file's order and the first failure
+// stops the run. Seed/fixture gaps are therefore recorded as pendências and
+// asserted only by the LAST test, after every screenshot has been saved.
+const VIEWPORTS = {
+  desktop: { width: 1440, height: 900 },
+  celular: { width: 390, height: 844 },
+} as const;
+type Device = keyof typeof VIEWPORTS;
+const DEVICES = Object.keys(VIEWPORTS) as Device[];
+
+// clientA first, then admin.
+const ROLES = ["clientA", "admin"] as const satisfies readonly UserRole[];
+type EvidenceRole = typeof ROLES[number];
+
+// relatorios -> financeiro -> agenda. Exact h1 per role, as rendered by
+// PageHeader/CabecalhoDePagina (h1 unless nivel 2):
+// - Relatórios: src/pages/ClientReports.tsx / AdminReports.tsx (PageHeader title)
+// - Financeiro: src/pages/ClientFinanceiro.tsx / AdminFinanceiro.tsx
+// - Agenda: src/pages/EditorialCalendar.tsx (client: "Calendário de conteúdo";
+//   staff default view is month on desktop and week on celular -> "Agenda editorial")
+const SCREENS: ReadonlyArray<{ slug: string; path: string; title: Record<EvidenceRole, string> }> = [
+  { slug: "relatorios", path: "/relatorios", title: { clientA: "Relatórios", admin: "Relatórios" } },
+  { slug: "financeiro", path: "/financeiro", title: { clientA: "Financeiro", admin: "Financeiro" } },
+  { slug: "agenda", path: "/calendario", title: { clientA: "Calendário de conteúdo", admin: "Agenda editorial" } },
+];
+// ClientJourneyDashboard: "Bem-vindo de volta, <nome>" (or "Olá, <nome>" when narrow).
+const CLIENT_DASHBOARD_TITLE = /^(Bem-vindo de volta|Olá),/;
+
+// clientA's published report from the seed (being edited in a separate lote):
+// title "Campanha de teste" with metrics.clicks = null. ClientReports must
+// show the Cliques metric as "sem dado" (src/lib/semDado.ts), never 0/null/NaN.
+const CAMPANHA = { title: "Campanha de teste", metric: "Cliques", semDado: "sem dado" } as const;
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// Shared by the tests of this file in the single worker (see the order note).
+const pendencias: string[] = [];
+const concluidos = new Set<string>();
+const ESPERADOS = [
+  ...ROLES.flatMap((role) => DEVICES.map((device) => `telas-${role}-${device}`)),
+  ...DEVICES.map((device) => `realizado-admin-${device}`),
+];
+
+async function login(page: Page, role: UserRole) {
+  const user = readCiFixture().users[role];
+  await page.goto("/login?next=%2Fprojetos");
+  await expect(page.getByRole("heading", { name: "Bem-vindo de volta" })).toBeVisible();
+  await page.getByPlaceholder("seu@email.com").fill(user.email);
+  await page.locator('input[autocomplete="current-password"]').fill(user.password);
+  const authentication = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.origin === CI_E2E_API_ORIGIN && url.pathname === "/auth/v1/token"
+      && url.searchParams.get("grant_type") === "password";
+  });
+  await page.locator('form button[type="submit"]').click();
+  expect((await authentication).status(), "Real password login must succeed").toBe(200);
+  await expect(page).toHaveURL(CI_E2E_APP_ORIGIN + "/projetos");
+  await expect(page.getByRole("heading", { name: "Projetos", exact: true, level: 1 })).toBeVisible();
+}
+
+// Render wait without networkidle (polling/realtime keep the network busy):
+// the screen's own h1 is on screen and no loading indicator remains. The h1 is
+// matched by role, level and name, so a hidden/sr-only or second h1 elsewhere
+// never satisfies or breaks it. Empty and blocked-data states are valid
+// evidence; they must be the final UI, not a spinner.
+async function waitForRenderedScreen(page: Page, title: string | RegExp) {
+  await expect(page.getByRole("heading", {
+    level: 1, name: title, ...(typeof title === "string" ? { exact: true } : {}),
+  })).toBeVisible();
+  await expect(page.getByText(/^(Carregando|carregando)(…|\.\.\.)?$/)).toHaveCount(0);
+  await expect(page.locator(".animate-spin:visible")).toHaveCount(0);
+  await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
+}
+
+async function capture(page: Page, file: string) {
+  // Password field is never on these screens; assert anyway before capturing.
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await page.screenshot({ path: file, fullPage: true });
+  const bytes = readFileSync(file);
+  expect(bytes.subarray(0, 8).equals(PNG_MAGIC), `${file} must be a PNG`).toBe(true);
+  expect(statSync(file).size, `${file} must not be empty`).toBeGreaterThan(1_000);
+}
+
+// Non-fatal here (recorded, asserted at the end): the seed is still being edited.
+async function conferirCampanhaDeTeste(page: Page, device: Device) {
+  // ClientReports card: <button aria-label="Abrir o relatório <title>">, each
+  // metric = <span><span>icon + <span>label</span></span><span>value</span></span>.
+  const card = page.getByRole("button", { name: `Abrir o relatório ${CAMPANHA.title}`, exact: true });
+  try {
+    await expect(card).toBeVisible();
+  } catch {
+    pendencias.push(`clientA ${device}: relatório "${CAMPANHA.title}" não apareceu em /relatorios (seed).`);
+    return;
+  }
+  // On celular only the first two metrics are visible (max-sm:hidden); the
+  // value is still asserted from the DOM text, which does not depend on that.
+  const valor = card.getByText(CAMPANHA.metric, { exact: true }).locator("xpath=../../span[2]");
+  try {
+    await expect(valor).toHaveText(CAMPANHA.semDado);
+  } catch {
+    pendencias.push(`clientA ${device}: "${CAMPANHA.title}" sem ${CAMPANHA.metric} = "${CAMPANHA.semDado}" (clicks null na seed).`);
+  }
+}
+
+for (const role of ROLES) {
+  for (const device of DEVICES) {
+    test(`evidência visual ${role} ${device}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(VIEWPORTS[device]);
+      await login(page, role);
+      for (const screen of SCREENS) {
+        await page.goto(screen.path);
+        await expect(page).toHaveURL(CI_E2E_APP_ORIGIN + screen.path);
+        await waitForRenderedScreen(page, screen.title[role]);
+        if (role === "clientA" && screen.slug === "relatorios") await conferirCampanhaDeTeste(page, device);
+        await capture(page, testInfo.outputPath(`evidencia-${role}-${device}-${screen.slug}.png`));
+      }
+      await page.goto("/metricas");
+      if (role === "clientA") {
+        // StaffRoute (src/App.tsx) sends a non-staff profile to /dashboard with replace.
+        await expect(page).toHaveURL(CI_E2E_APP_ORIGIN + "/dashboard");
+        await expect(page.getByRole("heading", { name: "Métricas", exact: true })).toHaveCount(0);
+        await waitForRenderedScreen(page, CLIENT_DASHBOARD_TITLE);
+        await capture(page, testInfo.outputPath(`evidencia-${role}-${device}-metricas-restrita.png`));
+      } else {
+        await expect(page).toHaveURL(CI_E2E_APP_ORIGIN + "/metricas");
+        await waitForRenderedScreen(page, "Métricas");
+        await capture(page, testInfo.outputPath(`evidencia-${role}-${device}-metricas.png`));
+      }
+      concluidos.add(`telas-${role}-${device}`);
+    });
+  }
+}
+
+// Realizado (how the published post actually went out) in the real editorial
+// detail, admin only, desktop and celular. Requires the seed's synthetic
+// published publication (with permalink: the line only renders with one, see
+// EditorialDetailSheet.tsx) with a done worker job and publish_dispatched in
+// the same generation/client. Without the fixture nothing can be opened: the
+// gap is recorded and the final test fails, after all screenshots above.
+for (const device of DEVICES) {
+  test(`evidência visual admin ${device} Realizado Automático no detalhe editorial`, async ({ page }, testInfo) => {
+    const editorial = readCiFixture().editorial;
+    if (!editorial) {
+      const motivo = `admin ${device}: seed sem publicação editorial sintética (fixture.editorial); Realizado não comprovado.`;
+      pendencias.push(motivo);
+      testInfo.annotations.push({ type: "pendência", description: motivo });
+      concluidos.add(`realizado-admin-${device}`);
+      return;
+    }
+    const auto = editorial.automatico;
+    await page.setViewportSize(VIEWPORTS[device]);
+    await login(page, "admin");
+    const realized = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return response.request().method() === "POST" && url.origin === CI_E2E_API_ORIGIN
+        && url.pathname === "/rest/v1/rpc/editorial_publication_realized";
+    });
+    const query = new URLSearchParams({ client: auto.clientId, content: auto.postId });
+    await page.goto("/calendario?" + query.toString());
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(auto.title, { exact: true }).first()).toBeVisible();
+    // /calendario drops ?content= only when the detail query settles WITHOUT
+    // the post (src/pages/EditorialCalendar.tsx, effect after selectedPost).
+    // Checked after the detail is open: the post was found, the param stays.
+    await expect(page).toHaveURL(new RegExp("/calendario\\?.*content=" + auto.postId));
+    const response = await realized;
+    expect(response.status(), "Realizado RPC must be the real local read").toBe(200);
+    expect(await response.json()).toEqual({
+      publication_id: auto.publicationId, realizado: "automatico", motivo: "worker_confirmado",
+    });
+    const line = dialog.getByTestId("realizado-da-publicacao");
+    await expect(line).toHaveText("Realizado: Automático");
+    await expect(line).not.toContainText("conferindo");
+    await line.scrollIntoViewIfNeeded();
+    await capture(page, testInfo.outputPath(`evidencia-admin-${device}-realizado-automatico.png`));
+    concluidos.add(`realizado-admin-${device}`);
+  });
+}
+
+// Last test of the file: fails here, never earlier, so all PNGs above exist.
+test("evidência visual: pendências de seed e fixture conferidas ao final", async () => {
+  expect([...concluidos].sort(), "Rode o arquivo inteiro: todas as evidências precisam ter rodado antes")
+    .toEqual([...ESPERADOS].sort());
+  expect(pendencias, "Pendências de seed/fixture (as capturas acima já foram salvas)").toEqual([]);
+});
