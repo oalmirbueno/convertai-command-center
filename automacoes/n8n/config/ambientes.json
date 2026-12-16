@@ -1,0 +1,334 @@
+{
+  "_doc": "Ambientes do ACQ n8n. O ambiente ativo é escolhido no gerador (--ambiente) e embutido no nó 'Proteger chamada' do ACQ-00. dry_run é verdadeiro por padrão; o adaptador força dry_run no piloto e só libera escrita listada em escritas_liberadas. Nenhum segredo aqui: credenciais ficam no cofre do n8n, referidas por nome. ACQ-06/ACQ-07 (comercial pelo WhatsApp oficial) têm dry-run próprio em dry_run_por_workflow: enquanto for true, não chamam a Meta e as escritas no painel viram simulação, mesmo em produção. O bloco 'comercial' guarda só identificadores públicos (phone_number_id, waba_id, nome dos modelos); tokens e chaves ficam nas credenciais do n8n.",
+  "padrao": "pilot",
+  "ambientes": {
+    "test": {
+      "rotulo": "TESTE LOCAL (dados de fixture, nada real)",
+      "dry_run": false,
+      "exige_loopback": true,
+      "mcp_url": "http://127.0.0.1:8791/mcp",
+      "transporte": "teste",
+      "transporte_url": "http://127.0.0.1:8792",
+      "clientes_permitidos": [
+        "eb1270a5-4d9e-4c67-bb17-e25fa12ada34",
+        "39ebda82-637c-498b-a23a-b622f645e852",
+        "6a847578-ba39-44cd-be61-08e34e18e4c9",
+        "20c96cea-6ada-4db5-a408-25a3b0c978ba",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "escritas_liberadas": [
+        "aceleriq_upsert_current_dossier",
+        "aceleriq_create_report_draft",
+        "aceleriq_central_review_preparar",
+        "aceleriq_central_review_marcar_enviado",
+        "aceleriq_upsert_project_memory",
+        "aceleriq_agent_handoff",
+        "aceleriq_upload_file_inline",
+        "aceleriq_browser_act",
+        "aceleriq_comercial_registrar_mensagem",
+        "aceleriq_comercial_avisar_caixa",
+        "aceleriq_update_opportunity",
+        "aceleriq_comercial_entrada_nova",
+        "aceleriq_comercial_cobrar",
+        "aceleriq_comercial_repasse_marcar",
+        "aceleriq_comercial_marcar_reuniao",
+        "aceleriq_comercial_registrar_fato"
+      ],
+      "operador": "n8n-teste",
+      "lote_clientes": 2,
+      "max_paginas": 20,
+      "jev_url": "http://127.0.0.1:8791/jev",
+      "provedor_mensagens": "teste",
+      "dry_run_por_workflow": {
+        "ACQ-06": true,
+        "ACQ-07": true,
+        "ACQ-08": true
+      },
+      "comercial": {
+        "operador": "mercurio",
+        "graph_url": "http://127.0.0.1:8792/graph/v21.0",
+        "phone_number_id": null,
+        "waba_id": null,
+        "modelos": {
+          "primeiro_contato": {
+            "nome": "aceleriq_contato_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}, tudo bem? Aqui é o Rafael, da Aceleriq. Dei uma olhada na {{2}} na internet e reparei que {{3}}. A gente faz um diagnóstico gratuito da presença online, mostrando o que dá para melhorar para atrair mais clientes. Quer que eu prepare o de vocês?"
+          },
+          "retomada": {
+            "nome": "aceleriq_retomada_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}! Rafael da Aceleriq de novo. Ainda faz sentido aquele diagnóstico gratuito da presença online de vocês? Se agora não for o momento, sem problema, é só me falar."
+          },
+          "repasse_equipe": {
+            "nome": "aceleriq_repasse_equipe",
+            "idioma": "pt_BR",
+            "categoria": "UTILITY",
+            "aprovado": false,
+            "corpo": "Repasse do executivo: {{1}}.\n\nLead: {{2}}\nContexto: {{3}}\nPróximo passo: {{4}}\nWhatsApp do lead: {{5}}\n\nDetalhes na Caixa do comercial."
+          },
+          "despedida": {
+            "nome": "aceleriq_despedida_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}! Última mensagem por aqui, prometo. Se em algum momento fizer sentido olhar com calma o site e a presença online de vocês, o diagnóstico continua gratuito, é só me chamar aqui. Abraço, Rafael da Aceleriq."
+          }
+        },
+        "max_por_rodada": 5,
+        "retomada": {
+          "ativa": false,
+          "dias_sem_resposta": 4
+        },
+        "llm_url": "http://127.0.0.1:8791/llm",
+        "llm_modelo": "anthropic/claude-sonnet-5.5",
+        "resposta_max_caracteres": 1400,
+        "janela_horas": 24,
+        "limiar_pare": 0.4,
+        "exigir_assinatura": true,
+        "transcricao_modelo": "google/gemini-2.5-flash",
+        "numero_equipe": "5541997483429",
+        "executivo": {
+          "nome": "Rafael",
+          "cargo": "executivo de negócios"
+        },
+        "voz_id": "FB9t7w9dj2IYiysoM5p6",
+        "voz_modelo": "eleven_v4",
+        "google_url": "http://127.0.0.1:8793/google"
+      }
+    },
+    "pilot": {
+      "rotulo": "PILOTO INTERNO MIRANTE (leitura real, saídas locais)",
+      "dry_run": true,
+      "forcar_dry_run": true,
+      "mcp_url": "https://jjjtkowvxemvituvywvf.supabase.co/functions/v1/mcp-server",
+      "transporte": "nenhum",
+      "transporte_url": null,
+      "clientes_permitidos": [
+        "eb1270a5-4d9e-4c67-bb17-e25fa12ada34"
+      ],
+      "escritas_liberadas": [],
+      "operador": "default",
+      "lote_clientes": 2,
+      "max_paginas": 20,
+      "jev_url": "https://api.typesafe.ai/v1/systemone",
+      "provedor_mensagens": "oficial_pendente",
+      "dry_run_por_workflow": {
+        "ACQ-06": true,
+        "ACQ-07": true,
+        "ACQ-08": true
+      },
+      "comercial": {
+        "operador": "mercurio",
+        "graph_url": "https://graph.facebook.com/v21.0",
+        "phone_number_id": null,
+        "waba_id": null,
+        "modelos": {
+          "primeiro_contato": {
+            "nome": "aceleriq_contato_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}, tudo bem? Aqui é o Rafael, da Aceleriq. Dei uma olhada na {{2}} na internet e reparei que {{3}}. A gente faz um diagnóstico gratuito da presença online, mostrando o que dá para melhorar para atrair mais clientes. Quer que eu prepare o de vocês?"
+          },
+          "retomada": {
+            "nome": "aceleriq_retomada_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}! Rafael da Aceleriq de novo. Ainda faz sentido aquele diagnóstico gratuito da presença online de vocês? Se agora não for o momento, sem problema, é só me falar."
+          },
+          "repasse_equipe": {
+            "nome": "aceleriq_repasse_equipe",
+            "idioma": "pt_BR",
+            "categoria": "UTILITY",
+            "aprovado": false,
+            "corpo": "Repasse do executivo: {{1}}.\n\nLead: {{2}}\nContexto: {{3}}\nPróximo passo: {{4}}\nWhatsApp do lead: {{5}}\n\nDetalhes na Caixa do comercial."
+          },
+          "despedida": {
+            "nome": "aceleriq_despedida_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}! Última mensagem por aqui, prometo. Se em algum momento fizer sentido olhar com calma o site e a presença online de vocês, o diagnóstico continua gratuito, é só me chamar aqui. Abraço, Rafael da Aceleriq."
+          }
+        },
+        "max_por_rodada": 5,
+        "retomada": {
+          "ativa": false,
+          "dias_sem_resposta": 4
+        },
+        "llm_url": "https://openrouter.ai/api/v1/chat/completions",
+        "llm_modelo": "anthropic/claude-sonnet-5.5",
+        "resposta_max_caracteres": 1400,
+        "janela_horas": 24,
+        "limiar_pare": 0.4,
+        "exigir_assinatura": true,
+        "transcricao_modelo": "google/gemini-2.5-flash",
+        "numero_equipe": "5541997483429",
+        "executivo": {
+          "nome": "Rafael",
+          "cargo": "executivo de negócios"
+        },
+        "voz_id": "FB9t7w9dj2IYiysoM5p6",
+        "voz_modelo": "eleven_v4"
+      }
+    },
+    "production": {
+      "rotulo": "PRODUÇÃO (15/10/2026: ACQ-01, ACQ-03 e ACQ-05 ligados; ACQ-02 e ACQ-04 esperam o WhatsApp oficial)",
+      "dry_run": false,
+      "mcp_url": "https://jjjtkowvxemvituvywvf.supabase.co/functions/v1/mcp-server",
+      "transporte": "oficial_pendente",
+      "transporte_url": null,
+      "clientes_permitidos": null,
+      "escritas_liberadas": [
+        "aceleriq_upsert_current_dossier",
+        "aceleriq_create_report_draft",
+        "aceleriq_central_review_preparar",
+        "aceleriq_aviso_publicacao_preparar"
+      ],
+      "operador": "default",
+      "lote_clientes": 2,
+      "max_paginas": 20,
+      "jev_url": "https://api.typesafe.ai/v1/systemone",
+      "provedor_mensagens": "oficial_pendente",
+      "dry_run_por_workflow": {
+        "ACQ-06": true,
+        "ACQ-07": true,
+        "ACQ-08": true,
+        "ACQ-09": true
+      },
+      "comercial": {
+        "operador": "mercurio",
+        "graph_url": "https://graph.facebook.com/v21.0",
+        "phone_number_id": "1382841941586124",
+        "waba_id": "2522709858221533",
+        "modelos": {
+          "primeiro_contato": {
+            "nome": "aceleriq_primeiro_contato_executivo",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": true,
+            "corpo": "Oi, {{1}}, tudo bem? Aqui é o Rafael, executivo de negócios da Aceleriq, de marketing e tecnologia. Olhei a presença da {{2}} na internet e reparei que {{3}}. Fazemos um diagnóstico gratuito do site e da presença online, mostrando o que pode melhorar para atrair mais clientes. Posso preparar o de vocês?",
+            "rodape": "Para não receber mais, toque em Não tenho interesse.",
+            "botoes": [
+              "Quero o diagnóstico",
+              "Não tenho interesse"
+            ],
+            "proximo_sem_botoes": "aceleriq_contato_rafael (em análise na Meta desde 05/11)"
+          },
+          "retomada": {
+            "nome": "aceleriq_retomada_executivo",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": true,
+            "corpo": "Oi, {{1}}! Aqui é o Rafael, da Aceleriq. Falei com vocês há alguns dias sobre o diagnóstico gratuito do site e da presença online. Ainda faz sentido para vocês? Se não for o momento, tudo bem, é só me avisar.",
+            "rodape": "Para não receber mais, toque em Não tenho interesse.",
+            "botoes": [
+              "Quero o diagnóstico",
+              "Não tenho interesse"
+            ],
+            "proximo_sem_botoes": "aceleriq_retomada_rafael (em análise na Meta desde 05/11)"
+          },
+          "repasse_equipe": {
+            "nome": "aceleriq_repasse_equipe",
+            "idioma": "pt_BR",
+            "categoria": "UTILITY",
+            "aprovado": false,
+            "corpo": "Repasse do executivo: {{1}}.\n\nLead: {{2}}\nContexto: {{3}}\nPróximo passo: {{4}}\nWhatsApp do lead: {{5}}\n\nDetalhes na Caixa do comercial."
+          },
+          "despedida": {
+            "nome": "aceleriq_despedida_rafael",
+            "idioma": "pt_BR",
+            "categoria": "MARKETING",
+            "aprovado": false,
+            "corpo": "Oi, {{1}}! Última mensagem por aqui, prometo. Se em algum momento fizer sentido olhar com calma o site e a presença online de vocês, o diagnóstico continua gratuito, é só me chamar aqui. Abraço, Rafael da Aceleriq."
+          }
+        },
+        "max_por_rodada": 5,
+        "retomada": {
+          "ativa": false,
+          "dias_sem_resposta": 4
+        },
+        "llm_url": "https://openrouter.ai/api/v1/chat/completions",
+        "llm_modelo": "anthropic/claude-sonnet-5.5",
+        "resposta_max_caracteres": 1400,
+        "janela_horas": 24,
+        "limiar_pare": 0.4,
+        "exigir_assinatura": true,
+        "transcricao_modelo": "google/gemini-2.5-flash",
+        "numero_equipe": "5541997483429",
+        "executivo": {
+          "nome": "Rafael",
+          "cargo": "executivo de negócios"
+        },
+        "voz_id": "FB9t7w9dj2IYiysoM5p6",
+        "voz_modelo": "eleven_v4",
+        "cadencia": {
+          "ativa": true,
+          "dias_uteis": [
+            3,
+            4
+          ]
+        },
+        "continuar": {
+          "ativa": true,
+          "horas_silencio": 2,
+          "janela_max_horas": 23,
+          "minutos_resposta": 30
+        }
+      },
+      "leitura_grupos": {
+        "ativo": true,
+        "llm_url": "https://openrouter.ai/api/v1/chat/completions",
+        "llm_modelo": "anthropic/claude-sonnet-5.5",
+        "dias_no_dossie": 7
+      },
+      "relatorio_anuncios": {
+        "ativo": true,
+        "preparar_envio": true,
+        "clientes_ensaio": [
+          "bad69252-05ad-4b80-ab76-4a0e9fd3c314",
+          "3d08338c-0c3b-453f-a64f-79a55c5711e8",
+          "3ba9540c-bc09-4026-b575-05fd0df4195f"
+        ],
+        "clientes_fora": []
+      },
+      "radar_anuncios": {
+        "ativo": true,
+        "tetos_semanais": {},
+        "clientes_fora": []
+      },
+      "mensagem_semana": {
+        "ativo": true,
+        "cliente_ensaio": "6a847578-ba39-44cd-be61-08e34e18e4c9",
+        "clientes_fora": []
+      },
+      "post_no_ar": {
+        "ativo": true,
+        "so_com_grupo": true,
+        "llm_url": "https://openrouter.ai/api/v1/chat/completions",
+        "llm_modelo": "anthropic/claude-sonnet-5.5",
+        "grupos": {
+          "39ebda82-637c-498b-a23a-b622f645e852": "Acerbi (CME) - MKT - Aceleriq",
+          "eb1270a5-4d9e-4c67-bb17-e25fa12ada34": "Mirante Luz Floripa - MKT - Aceleriq",
+          "5ae0705e-6f8c-40f1-b076-867fd2ab3178": "Preserva Eco - MKT - Aceleriq",
+          "52f2efb6-9928-4074-b8e2-bc972baf1f6a": "Rd Ar - MKT - Aceleriq",
+          "bad69252-05ad-4b80-ab76-4a0e9fd3c314": "SKC CONTABIL  - MKT - ACELERIQ",
+          "6a847578-ba39-44cd-be61-08e34e18e4c9": "Stop - MKT - Aceleriq",
+          "8801caa5-7505-44c9-9c14-e3019eace772": "Terra Arte - MKT - Aceleriq",
+          "3ba9540c-bc09-4026-b575-05fd0df4195f": "Thainá Rosa - MKT - Aceleriq",
+          "e590497e-f985-47be-b8f2-493bae1da7df": "Verzelo - MKT - Aceleriq",
+          "3d08338c-0c3b-453f-a64f-79a55c5711e8": "Softy - MKT - Aceleriq",
+          "d3dacbac-0da6-49eb-8322-31ae22bd79b4": "Casa dos Assados - MKT - Aceleriq",
+          "213848fc-5a01-400b-8896-ddde03ba33ec": "Skyfleet - MKT - Aceleriq",
+          "9b8e605b-8fba-4e57-9bfb-a2b6f9f311c0": "Aceleriq - MKT VD IA - Viauto.com.br"
+        }
+      }
+    }
+  }
+}
