@@ -11,6 +11,8 @@ import {
   sanitizeClientText,
 } from "@/lib/projectPresentation";
 import { daysUntil, formatDateShort } from "../dashboardHelpers";
+import { exibirValor } from "@/lib/semDado";
+import { progressoOuNulo } from "@/lib/clientes/financeiroSemDado";
 import { espaco, juntar, texto } from "@/components/sistema";
 import { Card, CardSurface, List, ListRow, ProgressBar, StatusPill, type Tone } from "@/components/ds";
 
@@ -157,7 +159,7 @@ export default function TabOverview({ project }: { project: any }) {
             {[
               { rotulo: "Início", valor: formatDateShort(project.start_date) || "A definir" },
               { rotulo: "Previsão", valor: formatDateShort(project.deadline) || "A definir" },
-              { rotulo: "Progresso", valor: <span className="tabular-nums">{project.progress || 0}%</span> },
+              { rotulo: "Progresso", valor: <span className="tabular-nums">{exibirValor(progressoOuNulo(project), (n) => `${n}%`)}</span> },
               {
                 rotulo: "Status",
                 valor: <StatusPill tone={statusTone[project.status] || "neutral"}>{statusLabels[project.status] || project.status}</StatusPill>,

@@ -13,6 +13,12 @@ export interface CiFixture {
   users: Record<UserRole, { id: string; email: string; password: string }>;
   projects: Record<ClientKey, { id: string; clientId: string; name: string }>;
   tasks: Record<ClientKey, { id: string; projectId: string; title: string }>;
+  // Optional until the seed creates the synthetic published post whose
+  // Realizado is "automatico" (worker job done + publish_dispatched).
+  editorial?: { automatico: { clientId: string; postId: string; publicationId: string; title: string } };
+  // Written by the seed together with editorial; only read (and required)
+  // when editorial exists. Other internal keys are not consumed here.
+  internal?: { fileId: string };
 }
 
 export function readCiFixture(): CiFixture {
@@ -49,6 +55,17 @@ export function readCiFixture(): CiFixture {
   if (fixture.projects.clientA.id === fixture.projects.clientB.id
     || fixture.tasks.clientA.id === fixture.tasks.clientB.id) {
     throw new Error("Cross-client fixtures must be distinct.");
+  }
+  const auto = fixture.editorial?.automatico;
+  if (fixture.editorial !== undefined && (!auto || auto.clientId !== fixture.users.clientA.id
+    || !uuid.test(auto.postId) || !uuid.test(auto.publicationId) || !auto.title)) {
+    throw new Error("E2E editorial fixture must belong to clientA with valid ids.");
+  }
+  if (fixture.editorial !== undefined) {
+    const fileId = fixture.internal?.fileId;
+    if (typeof fileId !== "string" || !uuid.test(fileId)) {
+      throw new Error("E2E editorial fixture requires a valid internal.fileId.");
+    }
   }
   return fixture;
 }

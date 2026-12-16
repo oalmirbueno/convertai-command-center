@@ -5,6 +5,8 @@ import { useProjectPayments, usePaymentInstallments } from "@/hooks/usePayments"
 import { supabase } from "@/integrations/supabase/client";
 import { todayBR, toBRDateKey } from "@/lib/dateBR";
 import { cobrancaAtrasada, dataDoPortal } from "@/lib/clientes/cobrancaDoPortal";
+import { SEM_DADO, exibirValor } from "@/lib/semDado";
+import { resumoDoProjetoAvulso } from "@/lib/clientes/financeiroSemDado";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Carregando, EstadoVazio, botao, juntar, superficie, texto } from "@/components/sistema";
@@ -38,8 +40,8 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
   const { profile } = useAuth();
   const { isImpersonating } = useClientIdentity();
   const isAdmin = profile?.role === "admin" && !isImpersonating;
-  const { data: payment, isLoading: loadingPayment } = useProjectPayments(projectId);
-  const { data: installments, isLoading: loadingInstallments } = usePaymentInstallments(payment?.id);
+  const { data: payment, isLoading: loadingPayment, isError: erroNoPlano } = useProjectPayments(projectId);
+  const { data: installments, isLoading: loadingInstallments, isError: erroNasParcelas } = usePaymentInstallments(payment?.id);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -296,6 +298,11 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
 
   if (loadingPayment) return <Carregando linhas={3} rotulo="Carregando pagamentos" />;
 
+  // 16/12: a leitura do plano falhou sem dado anterior: não é "nenhum plano configurado".
+  if (erroNoPlano && payment === undefined) {
+    return <p className={texto.auxiliar} data-sem-dado="plano-de-pagamento">{SEM_DADO}</p>;
+  }
+
   if (!payment) {
     return (
       <>
@@ -314,12 +321,16 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
   }
 
   // Calculate paid total using paid_amount when available
-  const paidTotal = (installments || []).reduce((sum: number, i: any) => {
-    if (i.status === "paid") return sum + Number(i.amount);
-    if (i.status === "partial") return sum + Number(i.paid_amount || 0);
-    return sum;
-  }, 0);
-  const progressPct = payment.total_value > 0 ? Math.round((paidTotal / payment.total_value) * 100) : 0;
+  // 16/12: parcelas não lidas, total ausente ou parcela paga sem valor → pago, falta e barras "sem dado".
+  // Com dado válido, o cálculo é o mesmo de antes (pago soma o valor; parcial, o valor pago).
+  const parcelasSemDado = erroNasParcelas && installments === undefined;
+  const resumo = parcelasSemDado
+    ? { ...resumoDoProjetoAvulso(payment.total_value, []), pago: null, pct: null, restante: null }
+    : resumoDoProjetoAvulso(payment.total_value, installments);
+  const valorTotal = resumo.total;
+  const paidTotal = resumo.pago;
+  const progressPct = resumo.pct;
+  const falta = resumo.restante;
 
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
@@ -339,24 +350,24 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
             variant="ink"
             size="xl"
             label="Valor total"
-            value={formatCurrency(payment.total_value)}
-            hint={`Entrada: ${payment.entry_percentage}% (${formatCurrency(payment.entry_amount)}) · ${payment.installments_count}x restante`}
+            value={exibirValor(valorTotal, formatCurrency)}
+            hint={`Entrada: ${exibirValor(payment.entry_percentage, (n) => `${n}%`)} (${exibirValor(payment.entry_amount, formatCurrency)}) · ${exibirValor(payment.installments_count, (n) => `${n}x`)} restante`}
           />
           <StatCard
             variant="accent"
             size="xl"
             label="Pago"
-            value={formatCurrency(paidTotal)}
-            deltaLabel={`${progressPct}% do total`}
-            chart={<ProgressBar value={paidTotal} max={Number(payment.total_value)} height={10} label={`Pago do total: ${progressPct}%`} />}
+            value={exibirValor(paidTotal, formatCurrency)}
+            deltaLabel={progressPct === null ? undefined : `${progressPct}% do total`}
+            chart={progressPct === null || paidTotal === null || valorTotal === null ? undefined : <ProgressBar value={paidTotal} max={valorTotal} height={10} label={`Pago do total: ${progressPct}%`} />}
           />
           <StatCard
             size="xl"
             className="max-lg:col-span-2"
             label="Falta"
-            value={formatCurrency(payment.total_value - paidTotal)}
+            value={exibirValor(falta, formatCurrency)}
             hint={payment.notes ? <span className="italic">{payment.notes}</span> : undefined}
-            chart={<ProgressBar value={Math.max(0, payment.total_value - paidTotal)} max={Number(payment.total_value)} tone="muted" striped height={10} label="Parte que falta do total" />}
+            chart={falta === null || valorTotal === null ? undefined : <ProgressBar value={Math.max(0, falta)} max={valorTotal} tone="muted" striped height={10} label="Parte que falta do total" />}
           />
         </StatGrid>
       </section>
@@ -365,6 +376,8 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
       <Card title="Parcelas" subtitle={installments && installments.length ? `${installments.length} no total` : undefined}>
         {loadingInstallments ? (
           <Carregando linhas={2} rotulo="Carregando parcelas" />
+        ) : parcelasSemDado ? (
+          <p className={texto.auxiliar} data-sem-dado="parcelas">{SEM_DADO}</p>
         ) : (
           <List label="Parcelas">
           {(installments || []).map((inst: any) => {
@@ -388,11 +401,11 @@ export default function TabPayments({ projectId, clientId, projectName }: TabPay
                     Vencimento: {formatDate(inst.due_date)}
                     {inst.paid_date && ` · Pago em ${formatDate(inst.paid_date)}`}
                     {isPartial && paidAmt > 0 && (
-                      <span className="text-foreground">{` · Pago parcial: ${formatCurrency(paidAmt)} de ${formatCurrency(inst.amount)}`}</span>
+                      <span className="text-foreground">{` · Pago parcial: ${formatCurrency(paidAmt)} de ${exibirValor(inst.amount, formatCurrency)}`}</span>
                     )}
                   </>
                 }
-                value={<span className="whitespace-nowrap">{formatCurrency(inst.amount)}</span>}
+                value={<span className="whitespace-nowrap">{exibirValor(inst.amount, formatCurrency)}</span>}
                 valueHint={<span className="mt-1 inline-flex"><StatusPill tone={config.tone}>{config.label}</StatusPill></span>}
                 action={isAdmin ? (
                   <button type="button" className={botao.icone} onClick={() => openEditInstallment(inst)} aria-label={`Editar ${inst.description}`}>

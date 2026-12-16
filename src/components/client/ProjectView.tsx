@@ -20,6 +20,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useClientIdentity } from "@/hooks/useClientIdentity";
 import { daysUntil, formatDateShort } from "./dashboardHelpers";
 import { summarizeProjectText } from "@/lib/projectPresentation";
+import { exibirValor } from "@/lib/semDado";
+import { progressoOuNulo } from "@/lib/clientes/financeiroSemDado";
 
 const statusLabels: Record<string, string> = {
   active: "Em andamento",
@@ -96,6 +98,8 @@ export default function ProjectView({ project, onBack }: ProjectViewProps) {
   });
   const aba = abas.some((a) => a.valor === abaGuardada) ? abaGuardada : "overview";
 
+  // 16/12: sem progresso informado → "sem dado" e sem barra (antes aparecia 0%).
+  const progresso = progressoOuNulo(project);
   const previsao = project.deadline
     ? `Previsão ${formatDateShort(project.deadline)}${
         deadlineDistance !== null && deadlineDistance >= 0 ? `, ${deadlineDistance} dia(s)` : ", em atualização"
@@ -130,9 +134,9 @@ export default function ProjectView({ project, onBack }: ProjectViewProps) {
             variant="accent"
             size="xl"
             label="Progresso"
-            value={`${project.progress || 0}%`}
+            value={exibirValor(progresso, (n) => `${n}%`)}
             hint={previsao || undefined}
-            chart={<ProgressBar value={project.progress || 0} max={100} label={`${project.progress || 0}% concluído`} />}
+            chart={progresso === null ? undefined : <ProgressBar value={progresso} max={100} label={`${progresso}% concluído`} />}
           />
           <StatCard
             variant="ink"

@@ -20,6 +20,16 @@ BEGIN
      OR EXISTS(SELECT 1 FROM public.operator_approvals) OR EXISTS(SELECT 1 FROM public.operator_participations)
      OR EXISTS(SELECT 1 FROM public.assignment_proposals) OR EXISTS(SELECT 1 FROM public.operator_deliveries)
      OR EXISTS(SELECT 1 FROM social_private.autopublish_jobs)
+     -- The editorial/report fixtures start from the same empty state.
+     OR EXISTS(SELECT 1 FROM public.reports) OR EXISTS(SELECT 1 FROM public.files)
+     OR EXISTS(SELECT 1 FROM public.external_accounts) OR EXISTS(SELECT 1 FROM public.project_external_accounts)
+     OR EXISTS(SELECT 1 FROM public.social_account_events) OR EXISTS(SELECT 1 FROM public.editorial_events)
+     OR EXISTS(SELECT 1 FROM public.editorial_post_internal) OR EXISTS(SELECT 1 FROM public.editorial_publication_internal)
+     OR EXISTS(SELECT 1 FROM social_private.autopublish_job_events) OR EXISTS(SELECT 1 FROM app_private.dossie_fila)
+     -- Migration 20260813190000 turns the autopublish singleton on. Require
+     -- exactly that singleton; its enabled flag is recorded and paused below.
+     OR (SELECT count(*) FROM social_private.autopublish_settings)<>1
+     OR NOT EXISTS(SELECT 1 FROM social_private.autopublish_settings WHERE id)
      -- The canonical render and ponte migrations each generate one local
      -- callback secret. Accept only their metadata, with rendering
      -- disconnected. Never read a value, allow provider credentials, or
@@ -144,11 +154,20 @@ BEGIN
     id boolean PRIMARY KEY DEFAULT true CHECK(id), run_id uuid NOT NULL,
     hook_state jsonb NOT NULL, http_sequence oid NOT NULL, http_state jsonb NOT NULL, vault_state jsonb NOT NULL,
     restored boolean NOT NULL DEFAULT false, seeded boolean NOT NULL DEFAULT false,
-    business_state jsonb
+    business_state jsonb, autopublish_enabled_original boolean NOT NULL
   );
   REVOKE ALL ON aceleriq_ci_replay.e2e_seed_guard FROM PUBLIC,anon,authenticated,service_role;
-  INSERT INTO aceleriq_ci_replay.e2e_seed_guard(run_id,hook_state,http_sequence,http_state,vault_state)
-    VALUES('__RUN_ID__',hook_state,http_sequence,http_state,vault_state);
+  INSERT INTO aceleriq_ci_replay.e2e_seed_guard(run_id,hook_state,http_sequence,http_state,vault_state,
+    autopublish_enabled_original)
+    VALUES('__RUN_ID__',hook_state,http_sequence,http_state,vault_state,
+      (SELECT s.enabled FROM social_private.autopublish_settings s WHERE s.id));
+  -- Ephemeral stack only: pause the autopublish switch (this boolean alone)
+  -- before any fixture exists. It stays false for the whole navigation and is
+  -- never re-enabled with synthetic data present; the workflow discards the stack.
+  UPDATE social_private.autopublish_settings SET enabled=false WHERE id AND enabled;
+  IF EXISTS(SELECT 1 FROM social_private.autopublish_settings WHERE enabled) THEN
+    RAISE EXCEPTION 'E2E_AUTOPUBLISH_PAUSE_FAILED';
+  END IF;
   FOR item IN SELECT * FROM jsonb_to_recordset(hook_state)
     AS h(table_oid oid,trigger_oid oid,function_oid oid,name text,enabled text) LOOP
     EXECUTE format('ALTER TABLE %s DISABLE TRIGGER %I',item.table_oid::regclass,item.name);

@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access, readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -8,17 +8,90 @@ import assert from 'node:assert/strict';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const fixturePath=path.join(root,'e2e/.auth/ci-fixture.json');
+const realizedSqlPath=path.join(root,'docs/preview/2026-12-16-realizado-da-publicacao.sql');
+const migrationsDir=path.join(root,'supabase/migrations');
 const authOrigin='http://127.0.0.1:54321';
 const appOrigin='http://127.0.0.1:4173';
 const keys=['admin','assignedStaff','unassignedStaff','clientA','clientB'];
 const roles={admin:'admin',assignedStaff:'design',unassignedStaff:'design',clientA:'client',clientB:'client'};
 const literal=value=>"'"+String(value).replaceAll("'","''")+"'";
 const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+
+// No report is created: the local API refused the admin publish with 403 (#233)
+// and that refusal stands. public.reports must stay empty for the whole run.
+export const EDITORIAL_TITLE='CI E2E Realizado automático';
+
+// Every trigger on a table the editorial/report fixtures write, reviewed
+// against supabase/migrations (see README). Exact set, all enabled ('O').
+// The fixtures only INSERT; UPDATE/DELETE/TRUNCATE-only guards stay bound.
+export const REVIEWED_FIXTURE_TRIGGERS=[
+  ['public.reports','reports_secure_guard_trg','public.reports_secure_guard'],
+  ['public.reports','central_review_report_version','app_private.central_review_report_version'],
+  ['public.reports','reports_sem_texto_interno_trg','public.reports_sem_texto_interno'],
+  ['public.files','files_secure_guard_trg','public.files_secure_guard'],
+  ['public.files','files_contract_signed_event_trg','public.files_contract_signed_event'],
+  ['public.files','movimento_atualiza_dossie','public.movimento_atualiza_dossie'],
+  ['public.files','trg_files_updated_at','public.update_updated_at_column'],
+  ['public.external_accounts','external_accounts_guard_trg','public.external_accounts_guard'],
+  ['public.project_external_accounts','project_external_accounts_guard_trg','public.project_external_accounts_guard'],
+  ['public.project_external_accounts','project_external_accounts_audit_trg','social_private.log_project_account_routing_event'],
+  ['public.editorial_posts','editorial_posts_sync_lock_insert_trg','public.editorial_lock_task_sync_trigger'],
+  ['public.editorial_posts','editorial_posts_sync_lock_update_trg','public.editorial_lock_task_sync_trigger'],
+  ['public.editorial_posts','editorial_posts_guard_trg','public.editorial_posts_guard'],
+  ['public.editorial_posts','editorial_posts_sync_task_trg','public.editorial_sync_task_from_post_trigger'],
+  ['public.editorial_posts','editorial_post_delivery_type_guard_trg','public.editorial_post_delivery_type_guard'],
+  ['public.editorial_publications','editorial_publications_sync_lock_insert_trg','public.editorial_lock_task_sync_trigger'],
+  ['public.editorial_publications','editorial_publications_sync_lock_update_trg','public.editorial_lock_task_sync_trigger'],
+  ['public.editorial_publications','editorial_publications_guard_trg','public.editorial_publications_guard'],
+  ['public.editorial_publications','editorial_publications_sync_task_trg','public.editorial_sync_task_from_publication_trigger'],
+  ['public.editorial_publications','editorial_publication_client_approval_waiver_trg','public.editorial_publication_record_client_approval_waiver'],
+  ['public.editorial_publications','mesa_avisos_da_publicacao_trg','public.mesa_avisos_da_publicacao'],
+  ['public.editorial_publications','autopublish_publication_transition_trg','social_private.autopublish_publication_transition'],
+  ['public.editorial_events','editorial_events_no_update_delete','public.editorial_events_immutable'],
+  ['public.editorial_events','editorial_events_no_truncate','public.editorial_events_immutable'],
+  ['public.editorial_events','editorial_events_scope_guard_trg','public.editorial_events_scope_guard'],
+  ['public.editorial_events','movimento_atualiza_dossie','public.movimento_atualiza_dossie'],
+  ['social_private.autopublish_job_events','autopublish_history_immutable_trg','social_private.autopublish_history_immutable'],
+];
+export const FIXTURE_TABLES=['public.reports','public.files','public.external_accounts','public.project_external_accounts',
+  'public.editorial_posts','public.editorial_publications','public.editorial_events',
+  'social_private.autopublish_jobs','social_private.autopublish_job_events'];
+
 const businessStateSql=`jsonb_build_object(
   'projects',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.projects p),
   'tasks',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM public.tasks t),
   'roles',(SELECT jsonb_agg(jsonb_build_object('user_id',user_id,'role',role) ORDER BY user_id,role) FROM public.user_roles),
-  'assignments',(SELECT jsonb_agg(jsonb_build_object('user_id',user_id,'client_id',client_id) ORDER BY user_id,client_id) FROM public.team_client_assignments))`;
+  'assignments',(SELECT jsonb_agg(jsonb_build_object('user_id',user_id,'client_id',client_id) ORDER BY user_id,client_id) FROM public.team_client_assignments),
+  'reports',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.reports r),
+  'files',(SELECT jsonb_agg(to_jsonb(f) ORDER BY id) FROM public.files f),
+  'external_accounts',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM public.external_accounts a),
+  'project_external_accounts',(SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM public.project_external_accounts l),
+  'social_account_events',(SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.social_account_events s),
+  'editorial_posts',(SELECT jsonb_agg(to_jsonb(ep) ORDER BY id) FROM public.editorial_posts ep),
+  'editorial_publications',(SELECT jsonb_agg(to_jsonb(pub) ORDER BY id) FROM public.editorial_publications pub),
+  'editorial_events',(SELECT jsonb_agg(to_jsonb(ev) ORDER BY id) FROM public.editorial_events ev),
+  'autopublish_jobs',(SELECT jsonb_agg(to_jsonb(j) ORDER BY publication_id) FROM social_private.autopublish_jobs j),
+  'autopublish_job_events',(SELECT jsonb_agg(to_jsonb(je) ORDER BY id) FROM social_private.autopublish_job_events je),
+  'autopublish_enabled',(SELECT jsonb_agg(enabled) FROM social_private.autopublish_settings),
+  'dossie_fila',(SELECT jsonb_agg(to_jsonb(q) ORDER BY client_id) FROM app_private.dossie_fila q),
+  'realized_function',(SELECT jsonb_build_object('src_md5',md5(p.prosrc),'volatile',p.provolatile,'secdef',p.prosecdef,
+      'config',p.proconfig,'acl',p.proacl::text,'owner',p.proowner::regrole::text)
+    FROM pg_proc p WHERE p.oid=to_regprocedure('public.editorial_publication_realized(uuid)')))`;
+
+// The exact synthetic rows; anything more, less or pending fails closed.
+const syntheticRowsSql=()=>`EXISTS(SELECT 1 FROM public.reports)
+    OR (SELECT count(*) FROM public.files)<>1 OR (SELECT count(*) FROM public.external_accounts)<>1
+    OR (SELECT count(*) FROM public.project_external_accounts)<>1 OR (SELECT count(*) FROM public.social_account_events)<>1
+    OR (SELECT count(*) FROM public.editorial_posts)<>1 OR (SELECT count(*) FROM public.editorial_publications)<>1
+    OR (SELECT count(*) FROM public.editorial_events)<>1 OR EXISTS(SELECT 1 FROM public.editorial_post_internal)
+    OR EXISTS(SELECT 1 FROM public.editorial_publication_internal)
+    OR (SELECT count(*) FROM social_private.autopublish_jobs)<>1
+    OR EXISTS(SELECT 1 FROM social_private.autopublish_jobs WHERE stage<>'done' OR NOT publish_dispatched OR cancelled_at IS NOT NULL)
+    OR (SELECT count(*) FROM social_private.autopublish_job_events)<>1
+    OR EXISTS(SELECT 1 FROM social_private.autopublish_settings WHERE enabled)
+    OR (SELECT count(*) FROM app_private.dossie_fila)>1
+    OR to_regprocedure('public.editorial_publication_realized(uuid)') IS NULL`;
+
 const verifySql=`DO $ci$ DECLARE g record; actual jsonb; BEGIN
   IF session_user<>'postgres' OR current_database()<>'postgres'
     OR to_regclass('aceleriq_ci_replay.e2e_seed_guard') IS NULL
@@ -55,11 +128,10 @@ const verifySql=`DO $ci$ DECLARE g record; actual jsonb; BEGIN
   END IF;
   IF g.business_state IS DISTINCT FROM ${businessStateSql}
     OR (SELECT count(*) FROM auth.users)<>5 OR (SELECT count(*) FROM public.profiles)<>5
-    OR EXISTS(SELECT 1 FROM public.editorial_posts) OR EXISTS(SELECT 1 FROM public.editorial_publications)
+    OR ${syntheticRowsSql()}
     OR EXISTS(SELECT 1 FROM public.operator_runs) OR EXISTS(SELECT 1 FROM public.operator_task_links)
     OR EXISTS(SELECT 1 FROM public.operator_approvals) OR EXISTS(SELECT 1 FROM public.operator_participations)
-    OR EXISTS(SELECT 1 FROM public.assignment_proposals) OR EXISTS(SELECT 1 FROM public.operator_deliveries)
-    OR EXISTS(SELECT 1 FROM social_private.autopublish_jobs) THEN
+    OR EXISTS(SELECT 1 FROM public.assignment_proposals) OR EXISTS(SELECT 1 FROM public.operator_deliveries) THEN
     RAISE EXCEPTION 'E2E_BUSINESS_DATA_OR_QUEUE_CHANGED';
   END IF;
 END $ci$;`;
@@ -93,6 +165,45 @@ export function postconditionDiagnostic(stderr) {
     ||booleans.some(key=>typeof flags[key]!=='boolean')
     ||counts.some(key=>!Number.isSafeInteger(flags[key])||flags[key]<0))return null;
   return Object.fromEntries([...booleans,...counts].map(key=>[key,flags[key]]));
+}
+/** Read-only preview function from docs/preview, installed only in this disposable database. */
+export function realizedFunctionSql(source) {
+  const sql=String(source).replace(/^\s*--.*$/gm,'').trim();
+  assert.equal((sql.match(/CREATE\s+(OR\s+REPLACE\s+)?FUNCTION/gi)||[]).length,1,'Realized preview must define one function.');
+  assert(sql.includes('CREATE OR REPLACE FUNCTION public.editorial_publication_realized(_publication_id uuid)'));
+  assert(/\nSTABLE\n/.test(sql) && /\nSECURITY DEFINER\n/.test(sql) && sql.includes("SET search_path = ''"));
+  assert(!/\b(INSERT|UPDATE|DELETE|TRUNCATE|ALTER|DROP|COPY|http|net\.|request\.jwt|delivery_mode|set_config)\b/i.test(sql),
+    'Realized preview must stay read-only and never read the plan.');
+  assert(!sql.includes('$ci$'));
+  assert(sql.endsWith('REVOKE ALL ON FUNCTION public.editorial_publication_realized(uuid) FROM PUBLIC, anon;\n'
+    +'GRANT EXECUTE ON FUNCTION public.editorial_publication_realized(uuid) TO authenticated;'));
+  return sql;
+}
+function normalizeIdentifier(identifier) {
+  const plain=identifier.replaceAll('"','').toLowerCase();
+  return plain.includes('.')?plain:'public.'+plain;
+}
+/** Static review: every CREATE TRIGGER on a fixture table in the migrations is exactly the reviewed set. */
+export function migrationTriggerBindings(sources) {
+  const bindings=new Set();
+  const pattern=/CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+("?\w+"?)\s+(?:BEFORE|AFTER|INSTEAD\s+OF)\s[^;]*?\bON\s+((?:"?\w+"?\.)?"?\w+"?)[^;]*?EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+((?:"?\w+"?\.)?"?\w+"?)\s*\(/gi;
+  for(const source of sources) {
+    const sql=source.replace(/--[^\n]*/g,'');
+    for(const match of sql.matchAll(pattern)) {
+      const table=normalizeIdentifier(match[2]);
+      if(FIXTURE_TABLES.includes(table))bindings.add([table,match[1].replaceAll('"','').toLowerCase(),normalizeIdentifier(match[3])].join(' '));
+    }
+  }
+  return bindings;
+}
+export function assertReviewedTriggers(bindings) {
+  const expected=new Set(REVIEWED_FIXTURE_TRIGGERS.map(item=>item.join(' ')));
+  for(const binding of bindings)assert(expected.has(binding),'E2E_UNREVIEWED_FIXTURE_TRIGGER_IN_MIGRATIONS: '+binding);
+  for(const binding of expected)assert(bindings.has(binding),'E2E_REVIEWED_TRIGGER_MISSING_FROM_MIGRATIONS: '+binding);
+}
+async function readMigrations() {
+  const names=(await readdir(migrationsDir)).filter(name=>name.endsWith('.sql')).sort();
+  return Promise.all(names.map(name=>readFile(path.join(migrationsDir,name),'utf8')));
 }
 function databaseSql(source) {
   const env={...process.env,PGHOST:'127.0.0.1',PGHOSTADDR:'127.0.0.1',PGPORT:'54322',PGUSER:'postgres',PGDATABASE:'postgres',PGCONNECT_TIMEOUT:'5'};
@@ -131,9 +242,52 @@ function validateFixture(fixture) {
     assert.match(fixture.tasks[key].id,uuidPattern);
     assert.equal(fixture.tasks[key].projectId,fixture.projects[key].id);
   }
+  const auto=fixture.editorial.automatico;
+  assert.deepEqual(Object.keys(auto),['clientId','postId','publicationId','title']);
+  assert.equal(auto.clientId,fixture.users.clientA.id);
+  assert.match(auto.postId,uuidPattern);
+  assert.match(auto.publicationId,uuidPattern);
+  assert.equal(auto.title,EDITORIAL_TITLE);
+  assert.equal(Object.hasOwn(fixture,'reports'),false,'E2E fixture must not carry a report.');
+  const internal=fixture.internal;
+  for(const key of ['fileId','accountId','externalPostId','permalink'])assert(typeof internal[key]==='string'&&internal[key]);
+  assert.match(internal.fileId,uuidPattern);
+  assert.match(internal.accountId,uuidPattern);
+  assert.match(internal.externalPostId,/^ci-e2e-media-[a-f0-9]{12}$/);
+  assert.match(internal.permalink,/^https:\/\/www\.instagram\.com\/p\/CIE2E[a-f0-9]{12}\/$/);
+  assert.equal(new Set([fixture.runId,auto.postId,auto.publicationId,internal.fileId,internal.accountId,
+    ...keys.map(key=>fixture.users[key].id),fixture.projects.clientA.id,fixture.projects.clientB.id]).size,12);
   assert(!/access_token|refresh_token|service_role_key|anon_key/.test(JSON.stringify(fixture)));
 }
-function seedDataSql(fixture) {
+function reviewedTriggerGuardSql() {
+  const expected=REVIEWED_FIXTURE_TRIGGERS.map(([table,name,fn])=>{
+    const [ts,tn]=table.split('.'),[fs,fnName]=fn.split('.');
+    return `(${literal(ts)},${literal(tn)},${literal(name)},${literal(fs)},${literal(fnName)})`;
+  }).join(',\n      ');
+  const tables=FIXTURE_TABLES.map(table=>`(${table.split('.').map(literal).join(',')})`).join(',');
+  // Fail closed on any added, removed, rebound or disabled trigger. Nothing is disabled here.
+  return `DO $ci$ BEGIN
+    IF EXISTS(WITH expected(ts,tn,trg,fs,fn) AS (VALUES
+      ${expected}),
+    actual AS (SELECT n.nspname::text ts,c.relname::text tn,t.tgname::text trg,pn.nspname::text fs,p.proname::text fn,t.tgenabled::text en
+      FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+      JOIN pg_proc p ON p.oid=t.tgfoid JOIN pg_namespace pn ON pn.oid=p.pronamespace
+      WHERE NOT t.tgisinternal AND (n.nspname::text,c.relname::text) IN (${tables}))
+    SELECT 1 FROM ((SELECT ts,tn,trg,fs,fn FROM actual EXCEPT SELECT * FROM expected)
+      UNION ALL (SELECT * FROM expected EXCEPT SELECT ts,tn,trg,fs,fn FROM actual)
+      UNION ALL (SELECT ts,tn,trg,fs,fn FROM actual WHERE en<>'O')) AS drift) THEN
+      RAISE EXCEPTION 'E2E_UNREVIEWED_FIXTURE_TRIGGER';
+    END IF;
+  END $ci$;`;
+}
+const realizedContractSql=`DO $ci$ BEGIN
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('public.editorial_publication_realized(uuid)')
+      AND p.provolatile='s' AND p.prosecdef AND p.proconfig=ARRAY['search_path=""']::text[]
+      AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND has_function_privilege('authenticated',p.oid,'EXECUTE')) THEN
+      RAISE EXCEPTION 'E2E_REALIZED_FUNCTION_CONTRACT';
+    END IF;
+  END $ci$;`;
+function seedDataSql(fixture,realizedSql) {
   validateFixture(fixture);
   const ids=keys.map(key=>literal(fixture.users[key].id)+'::uuid').join(',');
   const parts=['BEGIN;'];
@@ -167,20 +321,103 @@ function seedDataSql(fixture) {
       OR (SELECT count(*) FROM public.team_client_assignments)<>1 THEN
       RAISE EXCEPTION 'E2E_SYNTHETIC_RELATIONS_MISMATCH';
     END IF;
-  END $ci$; UPDATE aceleriq_ci_replay.e2e_seed_guard SET seeded=true,business_state=${businessStateSql}; COMMIT;`);
+  END $ci$;`);
+
+  // Realizado Automático (case 101 of docs/preview/2026-12-16-ensaio-realizado.mjs):
+  // published from 'scheduled' with link and external id, one done worker job of
+  // the same client whose media_id is that id, and publish_dispatched in the
+  // job's generation. Insert-only through every reviewed guard; nothing is
+  // dispatched: no request id, kill switch off, scheduled jobs paused.
+  const auto=fixture.editorial.automatico,internal=fixture.internal;
+  const clientA=literal(fixture.users.clientA.id)+'::uuid',projectA=literal(fixture.projects.clientA.id)+'::uuid';
+  const post=literal(auto.postId)+'::uuid',publication=literal(auto.publicationId)+'::uuid';
+  const file=literal(internal.fileId)+'::uuid',account=literal(internal.accountId)+'::uuid';
+  const storagePath=fixture.users.clientA.id+'/ci-e2e/'+internal.fileId+'.png';
+  parts.push(reviewedTriggerGuardSql());
+  parts.push(`DO $ci$ BEGIN
+    IF EXISTS(SELECT 1 FROM public.reports) OR EXISTS(SELECT 1 FROM public.files)
+      OR EXISTS(SELECT 1 FROM public.external_accounts) OR EXISTS(SELECT 1 FROM public.project_external_accounts)
+      OR EXISTS(SELECT 1 FROM public.social_account_events) OR EXISTS(SELECT 1 FROM public.editorial_posts)
+      OR EXISTS(SELECT 1 FROM public.editorial_publications) OR EXISTS(SELECT 1 FROM public.editorial_events)
+      OR EXISTS(SELECT 1 FROM social_private.autopublish_jobs) OR EXISTS(SELECT 1 FROM social_private.autopublish_job_events)
+      OR EXISTS(SELECT 1 FROM app_private.dossie_fila)
+      OR NOT EXISTS(SELECT 1 FROM social_private.autopublish_settings) OR EXISTS(SELECT 1 FROM social_private.autopublish_settings WHERE enabled)
+      OR EXISTS(SELECT 1 FROM net.http_request_queue) OR EXISTS(SELECT 1 FROM cron.job WHERE active)
+      OR (to_regprocedure('public.editorial_publication_realized(uuid)') IS NULL)<>${realizedSql?'true':'false'} THEN
+      RAISE EXCEPTION 'E2E_EDITORIAL_PRECONDITION_FAILED';
+    END IF;
+  END $ci$;`);
+  if(realizedSql)parts.push(realizedSql);
+  parts.push(realizedContractSql);
+  parts.push(`INSERT INTO public.files(id,project_id,client_id,uploaded_by,file_name,file_url,file_type,mime_type,extension,storage_bucket,storage_path,status)
+    VALUES(${file},${projectA},${clientA},${literal(fixture.users.admin.id)}::uuid,'ci-e2e-realizado.png',${literal('files://'+storagePath)},
+    'image','image/png','png','files',${literal(storagePath)},'ready');`);
+  parts.push(`INSERT INTO public.external_accounts(id,client_id,platform,display_name,handle,status)
+    VALUES(${account},${clientA},'instagram','CI E2E Instagram clientA','ci_e2e_clienta','active');`);
+  parts.push(`INSERT INTO public.project_external_accounts(project_id,client_id,external_account_id) VALUES(${projectA},${clientA},${account});`);
+  parts.push(`INSERT INTO public.editorial_posts(id,client_id,project_id,primary_file_id,title,content_type,production_status,default_caption)
+    VALUES(${post},${clientA},${projectA},${file},${literal(auto.title)},'static','ready','Legenda sintética de teste.');`);
+  parts.push(`INSERT INTO public.editorial_publications(id,post_id,client_id,project_id,external_account_id,file_id,platform,caption,
+      scheduled_at,status,published_at,permalink,external_post_id,delivery_mode)
+    VALUES(${publication},${post},${clientA},${projectA},${account},${file},'instagram','Legenda sintética de teste.',
+      now()-interval '2 hours','published',now()-interval '110 minutes',${literal(internal.permalink)},${literal(internal.externalPostId)},'automatic');`);
+  parts.push(`INSERT INTO public.editorial_events(client_id,post_id,publication_id,actor_id,event_type,from_status,to_status,metadata)
+    VALUES(${clientA},${post},${publication},NULL,'publication_published','scheduled','published',
+      jsonb_build_object('permalink',${literal(internal.permalink)}::text));`);
+  parts.push(`INSERT INTO social_private.autopublish_jobs(publication_id,client_id,stage,attempts,media_id,permalink,generation,publish_dispatched)
+    VALUES(${publication},${clientA},'done',1,${literal(internal.externalPostId)},${literal(internal.permalink)},1,true);`);
+  parts.push(`INSERT INTO social_private.autopublish_job_events(publication_id,client_id,generation,event,stage)
+    VALUES(${publication},${clientA},1,'publish_dispatched','publish');`);
+  parts.push(`DO $ci$ BEGIN
+    IF ${syntheticRowsSql()}
+      OR NOT EXISTS(SELECT 1 FROM app_private.dossie_fila WHERE client_id=${clientA})
+      OR NOT EXISTS(SELECT 1 FROM public.editorial_posts WHERE id=${post} AND primary_file_id=${file})
+      OR NOT EXISTS(SELECT 1 FROM public.editorial_publications WHERE id=${publication} AND file_id=${file})
+      OR NOT EXISTS(SELECT 1 FROM public.editorial_publications p
+        JOIN public.editorial_events e ON e.publication_id=p.id AND e.event_type='publication_published'
+        JOIN social_private.autopublish_jobs j ON j.publication_id=p.id
+        JOIN social_private.autopublish_job_events d ON d.publication_id=p.id AND d.event='publish_dispatched'
+        WHERE p.id=${publication} AND p.client_id=${clientA} AND p.status='published'
+          AND btrim(p.permalink)<>'' AND btrim(p.external_post_id)<>''
+          AND e.client_id=p.client_id AND e.from_status='scheduled' AND e.to_status='published'
+          AND btrim(e.metadata->>'permalink')=btrim(p.permalink)
+          AND j.client_id=p.client_id AND j.stage='done' AND btrim(j.media_id)=btrim(p.external_post_id)
+          AND d.client_id=p.client_id AND d.generation=j.generation) THEN
+      RAISE EXCEPTION 'E2E_REALIZADO_AUTOMATICO_FIXTURE_MISMATCH';
+    END IF;
+  END $ci$; COMMIT;`);
   return parts.join('\n');
+}
+/** Exact rows (reports still empty), then freeze the full snapshot. */
+function finalizeSql(fixture) {
+  validateFixture(fixture);
+  return `BEGIN;
+  DO $ci$ BEGIN
+    IF NOT EXISTS(SELECT 1 FROM aceleriq_ci_replay.e2e_seed_guard WHERE run_id=${literal(fixture.runId)}::uuid AND NOT restored AND NOT seeded)
+      OR ${syntheticRowsSql()}
+      OR (SELECT count(*) FROM app_private.dossie_fila)<>1 THEN
+      RAISE EXCEPTION 'E2E_FINAL_ROWS_MISMATCH';
+    END IF;
+  END $ci$;
+  UPDATE aceleriq_ci_replay.e2e_seed_guard SET seeded=true,business_state=${businessStateSql}; COMMIT;`;
+}
+function guardedAuthFetch(input,init) {
+  validateRequest(input);
+  return fetch(input,{...init,redirect:'error',signal:init?.signal||AbortSignal.timeout(15000)});
 }
 async function seed() {
   assert(process.env.ACELERIQ_E2E_SERVICE_ROLE_KEY,'E2E seed needs the ephemeral local service role key.');
   assert(process.env.ACELERIQ_E2E_ANON_KEY,'E2E tests need the ephemeral local anonymous key.');
   try {await access(fixturePath);throw new Error('E2E refuses to overwrite an existing credentials fixture.');}
   catch(error){if(error.code!=='ENOENT')throw error;}
+  assertReviewedTriggers(migrationTriggerBindings(await readMigrations()));
+  const realizedPreview=realizedFunctionSql(await readFile(realizedSqlPath,'utf8'));
   const runId=randomUUID();
   databaseSql((await readFile(path.join(root,'e2e/fixtures/seed-prepare.sql'),'utf8')).replaceAll('__RUN_ID__',runId));
   const fixture={version:1,runId,appUrl:appOrigin,supabaseUrl:authOrigin,users:{},projects:{},tasks:{}};
   try {
     const client=createClient(authOrigin,process.env.ACELERIQ_E2E_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-      global:{fetch:(input,init)=>{validateRequest(input);return fetch(input,{...init,redirect:'error',signal:init?.signal||AbortSignal.timeout(15000)});}}});
+      global:{fetch:guardedAuthFetch}});
     for(const key of keys) {
       const email='ci-e2e.'+key.toLowerCase()+'+'+runId.replaceAll('-','').slice(0,12)+'@example.test';
       const password='CiOnly!'+randomBytes(24).toString('base64url');
@@ -193,13 +430,20 @@ async function seed() {
       fixture.projects[key]={id:randomUUID(),clientId:fixture.users[key].id,name:'CI E2E Project '+key};
       fixture.tasks[key]={id:randomUUID(),projectId:fixture.projects[key].id,title:'CI E2E Schedule '+key};
     }
-    databaseSql(seedDataSql(fixture));
+    const media=randomBytes(6).toString('hex');
+    fixture.editorial={automatico:{clientId:fixture.users.clientA.id,postId:randomUUID(),publicationId:randomUUID(),title:EDITORIAL_TITLE}};
+    fixture.internal={fileId:randomUUID(),accountId:randomUUID(),externalPostId:'ci-e2e-media-'+media,
+      permalink:'https://www.instagram.com/p/CIE2E'+media+'/'};
+    // Install the preview only when the replayed schema does not already have it.
+    const installRealized=databaseSql("SELECT to_regprocedure('public.editorial_publication_realized(uuid)') IS NULL;")==='t';
+    databaseSql(seedDataSql(fixture,installRealized?realizedPreview:null));
+    databaseSql(finalizeSql(fixture));
   } finally {await restore();}
   // Sequence inspection detects even a queued request already consumed by pg_net.
   databaseSql(verifySql);
   await mkdir(path.dirname(fixturePath),{recursive:true,mode:0o700});
   await writeFile(fixturePath,JSON.stringify(fixture,null,2),{flag:'wx',mode:0o600});
-  console.log('CI E2E: five real Auth users, two projects and two tasks created; hooks restored; zero outbound HTTP. Private synthetic fixture is ready.');
+  console.log('CI E2E: five real Auth users, two projects, two tasks, no report and one automatic published post created; hooks restored; zero outbound HTTP. Private synthetic fixture is ready.');
 }
 async function selfTest() {
   const valid={CI:'true',GITHUB_ACTIONS:'true'};
@@ -208,19 +452,53 @@ async function selfTest() {
     {ACELERIQ_E2E_SUPABASE_URL:'http://127.0.0.1:54321/redirect'},{PGHOST:'localhost'},{PGHOSTADDR:'192.0.2.1'},
     {PGPORT:'5432'},{PGUSER:'service_role'},{PGDATABASE:'customer_database'}])assert.throws(()=>validateEnvironment({...valid,...patch}));
   validateRequest(authOrigin+'/auth/v1/admin/users');
+  validateRequest(authOrigin+'/auth/v1/token?grant_type=password');
   for(const url of ['https://remote.supabase.co/auth/v1/admin/users','http://127.0.0.1:1234/auth/v1/admin/users',
-    authOrigin+'/rest/v1/profiles','http://user:pass@127.0.0.1:54321/auth/v1/admin/users','http://localhost:54321/auth/v1/admin/users'])assert.throws(()=>validateRequest(url));
+    authOrigin+'/rest/v1/profiles',authOrigin+'/rest/v1/reports','http://user:pass@127.0.0.1:54321/auth/v1/admin/users','http://localhost:54321/auth/v1/admin/users'])assert.throws(()=>validateRequest(url));
+  // No data write through the API: every REST path (reports included) is refused.
+  for(const url of [authOrigin+'/rest/v1/reports?id=eq.1',authOrigin+'/rest/v1/reports?on_conflict=id',
+    authOrigin+'/rest/v1/rpc/editorial_publication_realized',authOrigin+'/rest/v1/editorial_publications'])assert.throws(()=>validateRequest(url));
+  const source=await readFile(fileURLToPath(import.meta.url),'utf8');
+  for(const gone of ['validate'+'ReportWrite','publish'+'Report','report'+'Body','report'+'WritePath','REPORT'+'_TITLE','fixture.'+'reports','report'+'s_secure_insert'])
+    assert(!source.includes(gone),'Report write path must stay removed: '+gone);
+  assert(!/method:\s*'(POST|PATCH|PUT|DELETE)'/.test(source),'Seed performs no direct HTTP write.');
+  const realized=realizedFunctionSql(await readFile(realizedSqlPath,'utf8'));
+  for(const tamper of ['INSERT INTO public.x VALUES(1);','SELECT net.http_post(1);',"SELECT set_config('a','b',true);",
+    'SELECT delivery_mode FROM public.editorial_publications;'])
+    assert.throws(()=>realizedFunctionSql(realized.replace('REVOKE ALL ON FUNCTION',tamper+'\nREVOKE ALL ON FUNCTION')));
+  assert.throws(()=>realizedFunctionSql(realized.replace('\nSTABLE\n','\nVOLATILE\n')));
+  assert.throws(()=>realizedFunctionSql(realized.replace('FROM PUBLIC, anon;','FROM PUBLIC;')));
+  const bindings=migrationTriggerBindings(await readMigrations());
+  assertReviewedTriggers(bindings);
+  assert.throws(()=>assertReviewedTriggers(new Set([...bindings,
+    'public.editorial_publications unreviewed_trg public.notify_ops_sync'])));
   const fixture={runId:randomUUID(),supabaseUrl:authOrigin,appUrl:appOrigin,users:{},projects:{},tasks:{}};
   for(const key of keys)fixture.users[key]={id:randomUUID(),role:roles[key],email:'ci-e2e.'+key.toLowerCase()+'+0123456789ab@example.test',password:'CiOnly!SyntheticPasswordForSelfTest'};
   for(const key of ['clientA','clientB']) {fixture.projects[key]={id:randomUUID(),clientId:fixture.users[key].id,name:'Synthetic project'};fixture.tasks[key]={id:randomUUID(),projectId:fixture.projects[key].id,title:'Synthetic task'};}
-  const sql=seedDataSql(fixture);
-  assert(!/\bDELETE\b|\bTRUNCATE\b|DISABLE TRIGGER|request.jwt/i.test(sql));
-  assert(!sql.includes(fixture.users.admin.password));
-  assert.equal((sql.match(/INSERT INTO public.user_roles/g)||[]).length,5);
-  assert(!sql.includes('UPDATE public.user_roles'));
-  assert(sql.includes('OR EXISTS(SELECT 1 FROM public.user_roles)'));
+  fixture.editorial={automatico:{clientId:fixture.users.clientA.id,postId:randomUUID(),publicationId:randomUUID(),title:EDITORIAL_TITLE}};
+  fixture.internal={fileId:randomUUID(),accountId:randomUUID(),externalPostId:'ci-e2e-media-0123456789ab',permalink:'https://www.instagram.com/p/CIE2E0123456789ab/'};
+  for(const realizedSql of [realized,null]) {
+    const sql=seedDataSql(fixture,realizedSql)+'\n'+finalizeSql(fixture);
+    assert(!/\bDELETE\b|\bTRUNCATE\b|DISABLE TRIGGER|request.jwt|set_config|SET ROLE|session_replication_role|purge_in_progress/i.test(sql));
+    assert(!sql.includes(fixture.users.admin.password));
+    assert.equal((sql.match(/INSERT INTO public.user_roles/g)||[]).length,5);
+    assert(!sql.includes('UPDATE public.user_roles'));
+    assert(sql.includes('OR EXISTS(SELECT 1 FROM public.user_roles)'));
+    assert(!/INTO public\.reports|UPDATE public\.(editorial|reports|files)|UPDATE social_private/i.test(sql));
+    assert.equal((sql.match(/INSERT INTO social_private\.autopublish_jobs\(/g)||[]).length,1);
+    assert(sql.includes("'done',1,"));
+    assert(sql.includes('E2E_UNREVIEWED_FIXTURE_TRIGGER') && sql.includes('E2E_REALIZED_FUNCTION_CONTRACT'));
+    assert.equal(sql.includes('CREATE OR REPLACE FUNCTION public.editorial_publication_realized'),Boolean(realizedSql));
+    assert.equal((sql.match(/SET seeded=true/g)||[]).length,1);
+    assert(sql.indexOf('SET seeded=true')>sql.indexOf('E2E_FINAL_ROWS_MISMATCH'));
+    // reports empty in the precondition, after the editorial insert and at finalize; no count tolerance.
+    assert.equal((sql.match(/EXISTS\(SELECT 1 FROM public\.reports\)/g)||[]).length,3);
+    assert(!/count\(\*\) FROM public\.reports/.test(sql));
+  }
   assert.throws(()=>validateFixture({...fixture,supabaseUrl:'https://remote.supabase.co'}));
-  console.log('CI E2E seed self-test passed: CI, loopback, redirect, synthetic identity, no credential SQL and data-preserving role guards.');
+  assert.throws(()=>validateFixture({...fixture,editorial:{automatico:{...fixture.editorial.automatico,clientId:fixture.users.clientB.id}}}));
+  assert.throws(()=>validateFixture({...fixture,reports:{clientA:{id:randomUUID(),clientId:fixture.users.clientA.id}}}));
+  console.log('CI E2E seed self-test passed: CI, loopback, redirect, synthetic identity, no report write (reports empty throughout), reviewed triggers, read-only Realizado preview, no credential SQL and data-preserving role guards.');
 }
 async function main() {
   if(process.argv[2]==='--self-test'){await selfTest();return;}

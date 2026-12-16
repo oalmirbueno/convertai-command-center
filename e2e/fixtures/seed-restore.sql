@@ -18,6 +18,12 @@ BEGIN
     IF mode IS NULL THEN RAISE EXCEPTION 'E2E_UNKNOWN_ORIGINAL_HOOK_MODE'; END IF;
     EXECUTE format('ALTER TABLE %s %s TRIGGER %I',item.table_oid::regclass,mode,item.name);
   END LOOP;
+  -- autopublish_settings.enabled is intentionally NOT restored: synthetic
+  -- fixtures remain and the ephemeral stack is discarded by the workflow.
+  -- The original value stays recorded in e2e_seed_guard.autopublish_enabled_original.
+  IF EXISTS(SELECT 1 FROM social_private.autopublish_settings WHERE enabled) THEN
+    RAISE EXCEPTION 'E2E_AUTOPUBLISH_MUST_STAY_PAUSED';
+  END IF;
   UPDATE aceleriq_ci_replay.e2e_seed_guard SET restored=true;
 END
 $ci$;

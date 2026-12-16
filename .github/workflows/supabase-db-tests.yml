@@ -334,6 +334,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+      - name: Keep only explicit synthetic evidence screenshots
+        if: ${{ !cancelled() && (steps.profile_e2e.outcome == 'success' || steps.profile_e2e.outcome == 'failure') }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-visual-evidence
+          path: test-results/e2e/**/evidencia-*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Verify Corte MP4 immutability in disposable Supabase Storage
         if: ${{ !cancelled() && steps.db_reset.outcome == 'success' && steps.npm_dependencies.outcome == 'success' }}
         env:
