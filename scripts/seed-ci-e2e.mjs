@@ -356,10 +356,10 @@ function seedDataSql(fixture,realizedSql) {
     VALUES(${account},${clientA},'instagram','CI E2E Instagram clientA','ci_e2e_clienta','active');`);
   parts.push(`INSERT INTO public.project_external_accounts(project_id,client_id,external_account_id) VALUES(${projectA},${clientA},${account});`);
   parts.push(`INSERT INTO public.editorial_posts(id,client_id,project_id,primary_file_id,title,content_type,production_status,default_caption)
-    VALUES(${post},${clientA},${projectA},${file},${literal(auto.title)},'static','ready','Legenda sintética de teste.');`);
+    VALUES(${post},${clientA},${projectA},NULL,${literal(auto.title)},'static','ready','Legenda sintética de teste.');`);
   parts.push(`INSERT INTO public.editorial_publications(id,post_id,client_id,project_id,external_account_id,file_id,platform,caption,
       scheduled_at,status,published_at,permalink,external_post_id,delivery_mode)
-    VALUES(${publication},${post},${clientA},${projectA},${account},${file},'instagram','Legenda sintética de teste.',
+    VALUES(${publication},${post},${clientA},${projectA},${account},NULL,'instagram','Legenda sintética de teste.',
       now()-interval '2 hours','published',now()-interval '110 minutes',${literal(internal.permalink)},${literal(internal.externalPostId)},'automatic');`);
   parts.push(`INSERT INTO public.editorial_events(client_id,post_id,publication_id,actor_id,event_type,from_status,to_status,metadata)
     VALUES(${clientA},${post},${publication},NULL,'publication_published','scheduled','published',
@@ -371,6 +371,8 @@ function seedDataSql(fixture,realizedSql) {
   parts.push(`DO $ci$ BEGIN
     IF ${syntheticRowsSql()}
       OR NOT EXISTS(SELECT 1 FROM app_private.dossie_fila WHERE client_id=${clientA})
+      OR NOT EXISTS(SELECT 1 FROM public.editorial_posts WHERE id=${post} AND primary_file_id IS NULL)
+      OR NOT EXISTS(SELECT 1 FROM public.editorial_publications WHERE id=${publication} AND file_id IS NULL)
       OR NOT EXISTS(SELECT 1 FROM public.editorial_publications p
         JOIN public.editorial_events e ON e.publication_id=p.id AND e.event_type='publication_published'
         JOIN social_private.autopublish_jobs j ON j.publication_id=p.id
