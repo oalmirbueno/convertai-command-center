@@ -14,6 +14,14 @@ import { getProjectBrand } from "@/lib/brandHelpers";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { parseAppDate } from "@/lib/dateBR";
 import { cobrancaAtrasada, dataDoPortal } from "@/lib/clientes/cobrancaDoPortal";
+import { SEM_DADO, exibirValor, numeroOuNulo } from "@/lib/semDado";
+import {
+  faltaDaCobrancaOuNula,
+  resumoDoProjetoAvulso,
+  serieCompletaOuNula,
+  situacaoDoSaldo,
+  valorDaLinhaOuNulo,
+} from "@/lib/clientes/financeiroSemDado";
 
 const platformLabels: Record<string, string> = {
   meta: "Meta Ads",
@@ -34,13 +42,8 @@ function formatCurrency(val: number) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val);
 }
 
-function receivedOf(row: any) {
-  const total = Number(row?.amount) || 0;
-  const paid = Number(row?.paid_amount) || 0;
-  if (row?.status === "partial") return Math.min(paid, total);
-  if (row?.status === "paid") return paid > 0 && paid < total ? paid : total;
-  return 0;
-}
+/** Valor em reais ou "sem dado" (16/12: ausência ou falha nunca vira R$ 0,00 nem R$ NaN). */
+const moedaOuSemDado = (v: unknown) => exibirValor(v, formatCurrency);
 
 // DATE ("AAAA-MM-DD") lido como dia de calendário: `new Date(d)` mostrava o vencimento um dia antes em UTC-3.
 const formatDate = (d: string) => dataDoPortal(d);
@@ -48,7 +51,8 @@ const formatDate = (d: string) => dataDoPortal(d);
 const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /** Valor em reais com os centavos apagados e menores (o número que importa fica na frente). */
-function Dinheiro({ valor }: { valor: number }) {
+function Dinheiro({ valor }: { valor: number | null }) {
+  if (valor === null) return <>{SEM_DADO}</>;
   const escrito = formatCurrency(valor);
   const virgula = escrito.lastIndexOf(",");
   if (virgula < 0) return <>{escrito}</>;
@@ -257,6 +261,12 @@ export default function ClientFinanceiro() {
     .filter((b: any) => b.status === "pending" || b.status === "partial")
     .sort((a: any, b: any) => String(a.due_date).localeCompare(String(b.due_date)))[0] as any;
   const ultimasCobrancas = [...(billing || [])].sort((a: any, b: any) => String(a.due_date).localeCompare(String(b.due_date))).slice(-6);
+  // Barra de valor ausente desenhada como zero mentia: sem todos os valores, o minigráfico some.
+  const serieDasCobrancas = serieCompletaOuNula(ultimasCobrancas.map((b: any) => b.amount));
+  // Consulta falhou sem nenhum dado anterior: "nenhum" seria mentira, então a tela diz "sem dado".
+  const semCobrancas = erroNoBilling && !billing;
+  const semCarteiras = erroNasWallets && !wallets;
+  const semRecargas = erroNasRecargas && !rechargeRequests;
   const mostrarProxima = !temRecargaPendente && !!proximaCobranca;
   const aoLadoDoPlano = temRecargaPendente || mostrarProxima;
   const corDoPlano = planStatus === "active" ? "text-primary" : planStatus === "warning" ? "text-warning" : "text-destructive";
@@ -280,7 +290,7 @@ export default function ClientFinanceiro() {
         }
       />
 
-      {(erroNoBilling || erroNasWallets || erroNasRecargas) && (
+      {(erroNoBilling || erroNasWallets || erroNasRecargas || erroProjetos) && (
         <EstadoDeErro
           titulo="Não consegui carregar parte do seu financeiro."
           descricao="Os dados abaixo podem estar incompletos. A página tenta de novo sozinha em alguns segundos."
@@ -303,7 +313,7 @@ export default function ClientFinanceiro() {
                 <div className="mr-4 min-w-0">
                   <p className={juntar(texto.rotulo, "truncate")}>{latestPlan.description || "Plano Mensal"}</p>
                   <p className="mt-2 text-[48px] font-semibold leading-[52px] tracking-[-0.04em] tabular-nums text-foreground max-sm:text-[32px] max-sm:leading-10">
-                    <Dinheiro valor={Number(latestPlan.amount)} />
+                    <Dinheiro valor={numeroOuNulo(latestPlan.amount)} />
                     <span className="ml-1.5 text-[15px] font-normal tracking-normal text-muted-foreground">/mês</span>
                   </p>
                 </div>
@@ -330,13 +340,14 @@ export default function ClientFinanceiro() {
               )}
             </>
           ) : (
-            <p className={texto.auxiliar}>Nenhum plano encontrado</p>
+            // Sem a leitura das cobranças não dá para dizer que não há plano.
+            <p className={texto.auxiliar}>{semCobrancas ? SEM_DADO : "Nenhum plano encontrado"}</p>
           )}
         </Card>
 
         {mostrarProxima && (() => {
           const st = statusDoPagamento(proximaCobranca.status, proximaCobranca.due_date);
-          const falta = proximaCobranca.status === "partial" ? Math.max(Number(proximaCobranca.amount) - receivedOf(proximaCobranca), 0) : Number(proximaCobranca.amount);
+          const falta = faltaDaCobrancaOuNula(proximaCobranca);
           return (
             <CardSurface variant="accent" padded className="flex flex-col lg:col-span-2" data-proxima-cobranca="">
               <div className="flex min-w-0 items-center">
@@ -352,10 +363,10 @@ export default function ClientFinanceiro() {
               <p className="mt-1.5 min-w-0 text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">
                 {proximaCobranca.description || typeLabels[proximaCobranca.type] || proximaCobranca.type} · vence em {formatDate(proximaCobranca.due_date)}
               </p>
-              {ultimasCobrancas.length >= 3 && (
+              {ultimasCobrancas.length >= 3 && serieDasCobrancas && (
                 <div className="mt-auto min-w-0 pt-5">
                   <MiniBars
-                    values={ultimasCobrancas.map((b: any) => Number(b.amount) || 0)}
+                    values={serieDasCobrancas}
                     highlightIndex={ultimasCobrancas.findIndex((b: any) => b.id === proximaCobranca.id)}
                     height={56}
                     tone="current"
@@ -395,7 +406,7 @@ export default function ClientFinanceiro() {
                       {r.reason ? <span className="hidden sm:inline">{` · ${r.reason}`}</span> : ""}
                     </>
                   }
-                  value={<span className="whitespace-nowrap text-[15px]">{formatCurrency(Number(r.amount))}</span>}
+                  value={<span className="whitespace-nowrap text-[15px]">{moedaOuSemDado(r.amount)}</span>}
                   action={<ArrowRight className="pointer-events-none h-4 w-4" aria-hidden="true" />}
                 />
               ))}
@@ -405,30 +416,19 @@ export default function ClientFinanceiro() {
       </div>
 
       {/* ========== SEÇÃO 2: INVESTIMENTO EM ANÚNCIOS ========== */}
-      {showTraffic && (wallets || []).length > 0 && (
+      {showTraffic && ((wallets || []).length > 0 || semCarteiras) && (
         <Secao
           titulo="Saldo de anúncios"
-          descricao={pendingRecharges.length === 0 ? "Nenhuma recarga pendente" : undefined}
+          descricao={pendingRecharges.length === 0 && !semRecargas ? "Nenhuma recarga pendente" : undefined}
           ajuda="Quanto ainda tem de saldo em cada plataforma. A barra enche até R$ 2.000; abaixo de R$ 500 a equipe já avisa que vai precisar de recarga."
         >
+          {semCarteiras ? (
+            <p className={texto.auxiliar} data-sem-dado="carteiras">{SEM_DADO}</p>
+          ) : (
           <div className={juntar(espaco.grade, "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3")}>
             {(wallets || []).map((w: any) => {
-              const balance = Number(w.balance);
-              const gaugeColor =
-                balance > 500
-                  ? "text-success"
-                  : balance > 100
-                    ? "text-warning"
-                    : "text-destructive";
-              const statusText =
-                balance > 500
-                  ? "Saldo OK"
-                  : balance > 100
-                    ? "Saldo baixo"
-                    : balance === 0
-                      ? "Sem saldo"
-                      : "Saldo crítico";
-              const statusTone: Tone = balance > 500 ? "success" : balance > 100 ? "warning" : "danger";
+              // Saldo não lido não é "Sem saldo": mostra "sem dado" e esconde a barra e a situação.
+              const situacao = situacaoDoSaldo(w.balance);
 
               return (
                 <StatCard
@@ -436,11 +436,13 @@ export default function ClientFinanceiro() {
                   size="xl"
                   icon={<Zap className="h-4 w-4" />}
                   label={platformLabels[w.platform] || w.platform}
-                  value={formatCurrency(balance)}
-                  corner={<StatusPill tone={statusTone}>{statusText}</StatusPill>}
+                  value={situacao ? formatCurrency(situacao.saldo) : SEM_DADO}
+                  corner={situacao ? <StatusPill tone={situacao.tom}>{situacao.texto}</StatusPill> : undefined}
                   chart={
                     <>
-                      <ProgressBar value={Math.min(Math.max(balance, 0), 2000)} max={2000} height={10} striped className={gaugeColor} label={`Saldo de ${formatCurrency(balance)}; a barra enche até R$ 2.000`} />
+                      {situacao && (
+                        <ProgressBar value={Math.min(Math.max(situacao.saldo, 0), 2000)} max={2000} height={10} striped className={situacao.cor} label={`Saldo de ${formatCurrency(situacao.saldo)}; a barra enche até R$ 2.000`} />
+                      )}
                       {w.last_recharge_date && <span className={juntar(texto.auxiliar, "mt-2.5 block min-w-0 truncate")}>última recarga {formatDate(w.last_recharge_date)}</span>}
                     </>
                   }
@@ -448,6 +450,7 @@ export default function ClientFinanceiro() {
               );
             })}
           </div>
+          )}
         </Secao>
       )}
 
@@ -457,9 +460,8 @@ export default function ClientFinanceiro() {
           <div className="space-y-4 sm:space-y-5">
             {(myProjectPayments || []).map((pp: any) => {
               const installments = pp.installments || [];
-              const paid = installments.reduce((s: number, i: any) => s + (i.status === "paid" ? Number(i.amount) : i.status === "partial" ? Number(i.paid_amount || 0) : 0), 0);
-              const pct = pp.total_value > 0 ? Math.round((paid / Number(pp.total_value)) * 100) : 0;
-              const remaining = Number(pp.total_value) - paid;
+              // Total ou parcela paga sem valor: pago e restante viram "sem dado" e a barra some.
+              const { total, pago: paid, pct, restante: remaining } = resumoDoProjetoAvulso(pp.total_value, installments);
               const sortedInstallments = [...installments].sort((a: any, b: any) => a.installment_number - b.installment_number);
 
               return (
@@ -470,18 +472,20 @@ export default function ClientFinanceiro() {
                         <p className="mr-2 truncate text-[15px] font-semibold leading-5 text-foreground">{pp.project?.name || "Projeto"}</p>
                         <Chip>{getProjectBrand(pp.project?.project_type)}</Chip>
                       </div>
-                      <p className={juntar(texto.numeroGrande, "mt-2")}><Dinheiro valor={Number(pp.total_value)} /></p>
+                      <p className={juntar(texto.numeroGrande, "mt-2")}><Dinheiro valor={total} /></p>
                     </div>
                     <div className="mt-2 flex min-w-0 flex-wrap items-center tabular-nums sm:flex-col sm:items-end">
-                      <Chip tone="success" dot className="mr-2 sm:mr-0">{formatCurrency(paid)} pago</Chip>
-                      {remaining > 0 && <Chip tone="warning" dot className="sm:mt-1.5">{formatCurrency(remaining)} restante</Chip>}
+                      <Chip tone={paid === null ? "neutral" : "success"} dot className="mr-2 sm:mr-0">{paid === null ? `pago: ${SEM_DADO}` : `${formatCurrency(paid)} pago`}</Chip>
+                      {remaining !== null && remaining > 0 && <Chip tone="warning" dot className="sm:mt-1.5">{formatCurrency(remaining)} restante</Chip>}
                     </div>
                   </div>
 
-                  <div className="mt-5">
-                    <ProgressBar value={paid} max={Number(pp.total_value)} height={10} tone={1} striped label={`${pct}% pago`} />
-                    <p className={juntar(texto.auxiliar, "mt-2")}>{pct}% pago</p>
-                  </div>
+                  {pct !== null && paid !== null && total !== null && (
+                    <div className="mt-5">
+                      <ProgressBar value={paid} max={total} height={10} tone={1} striped label={`${pct}% pago`} />
+                      <p className={juntar(texto.auxiliar, "mt-2")}>{pct}% pago</p>
+                    </div>
+                  )}
 
                   <List className="mt-3" label={`Parcelas de ${pp.project?.name || "Projeto"}`}>
                     {sortedInstallments.map((inst: any) => {
@@ -494,8 +498,8 @@ export default function ClientFinanceiro() {
                           title={inst.installment_number === 0 ? "Entrada" : `Parcela ${inst.installment_number}`}
                           subtitle={formatDate(inst.due_date)}
                           status={<StatusPill tone={st.tone}>{st.label}</StatusPill>}
-                          value={<span className={juntar("whitespace-nowrap", inst.status === "partial" && "text-info")}>{formatCurrency(inst.status === "pending" ? Number(inst.amount) : receivedOf(inst))}</span>}
-                          valueHint={inst.status === "partial" ? `de ${formatCurrency(Number(inst.amount))}` : undefined}
+                          value={<span className={juntar("whitespace-nowrap", inst.status === "partial" && "text-info")}>{moedaOuSemDado(valorDaLinhaOuNulo(inst))}</span>}
+                          valueHint={inst.status === "partial" ? `de ${moedaOuSemDado(inst.amount)}` : undefined}
                         />
                       );
                     })}
@@ -509,7 +513,9 @@ export default function ClientFinanceiro() {
 
       {/* ========== SEÇÃO 4: HISTÓRICO ========== */}
       <Card title="Pagamentos" subtitle={billing && billing.length ? `${billing.length} ${billing.length === 1 ? "registro" : "registros"}` : undefined}>
-        {(!billing || billing.length === 0) ? (
+        {semCobrancas ? (
+          <p className={texto.auxiliar} data-sem-dado="pagamentos">{SEM_DADO}</p>
+        ) : (!billing || billing.length === 0) ? (
           <EstadoVazio compacto titulo="Nenhum pagamento registrado." />
         ) : (
           <List label="Pagamentos">
@@ -522,8 +528,8 @@ export default function ClientFinanceiro() {
                   title={b.description || typeLabels[b.type] || b.type}
                   subtitle={formatDate(b.due_date)}
                   status={<StatusPill tone={st.tone}>{st.label}</StatusPill>}
-                  value={<span className={juntar("whitespace-nowrap", b.status === "partial" && "text-info")}>{formatCurrency(b.status === "pending" ? Number(b.amount) : receivedOf(b))}</span>}
-                  valueHint={b.status === "partial" ? `de ${formatCurrency(Number(b.amount))}` : undefined}
+                  value={<span className={juntar("whitespace-nowrap", b.status === "partial" && "text-info")}>{moedaOuSemDado(valorDaLinhaOuNulo(b))}</span>}
+                  valueHint={b.status === "partial" ? `de ${moedaOuSemDado(b.amount)}` : undefined}
                 />
               );
             })}
@@ -563,7 +569,7 @@ export default function ClientFinanceiro() {
 
                 <div className="space-y-4 px-5 py-5">
                   <div className="text-center">
-                    <p className="text-[40px] font-semibold leading-[44px] tracking-[-0.035em] tabular-nums text-foreground">{formatCurrency(Number(r.amount))}</p>
+                    <p className="text-[40px] font-semibold leading-[44px] tracking-[-0.035em] tabular-nums text-foreground">{moedaOuSemDado(r.amount)}</p>
                     {isPeriodic && <p className={juntar(texto.auxiliar, "mt-1")}>Investimento {period} em anúncios</p>}
                   </div>
 
@@ -598,7 +604,7 @@ export default function ClientFinanceiro() {
                           type="button"
                           onClick={() => {
                             openWhatsApp(
-                              `Olá! Sobre a recarga de ${formatCurrency(Number(r.amount))} para ${platform}, gostaria de conversar antes de confirmar.`
+                              `Olá! Sobre a recarga de ${moedaOuSemDado(r.amount)} para ${platform}, gostaria de conversar antes de confirmar.`
                             );
                           }}
                           className={botao.secundario}

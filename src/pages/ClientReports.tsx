@@ -14,6 +14,8 @@ import ClientLiveCampaigns from "@/components/reports/ClientLiveCampaigns";
 import { useNavigate } from "react-router-dom";
 import { getPeriodModel, PERIOD_ORDER } from "@/lib/reportGrouping";
 import { semTextoInterno } from "@/lib/textoInterno";
+import { exibirValor } from "@/lib/semDado";
+import { serieCompletaOuNula } from "@/lib/clientes/financeiroSemDado";
 
 const metricConfig: Record<string, { label: string; format: (v: number) => string; icon: any; color: string }> = {
   reach:            { label: "Alcance",      format: v => v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(v), icon: Eye,               color: "hsl(200, 100%, 50%)" },
@@ -144,7 +146,8 @@ function ClientReportsGrouped({ reports, navigate }: { reports: any[]; navigate:
                 const m = (r.metrics || {}) as Record<string, any>;
                 const visibleMetrics = Object.entries(m)
                   .filter(([k]) => k !== "custom" && metricConfig[k] && m[k] !== undefined && m[k] !== 0)
-                  .map(([k, v]) => ({ key: k, value: v as number, ...metricConfig[k] }));
+                  // Valor gravado vazio ou ilegível aparece como "sem dado" (antes: "null", "NaN" ou erro no toFixed).
+                  .map(([k, v]) => ({ key: k, ...metricConfig[k], texto: exibirValor(v, metricConfig[k].format) }));
 
                 const chartData = ((r.chart_data || []) as Array<Record<string, any>>);
                 const chartColumns = chartData.length > 0
@@ -152,8 +155,9 @@ function ClientReportsGrouped({ reports, navigate }: { reports: any[]; navigate:
                   : [];
 
                 // Série do minigráfico: a primeira coluna do gráfico que o relatório já traz.
+                // 16/12: ponto ausente desenhado como zero inventava queda; sem a série inteira, o minigráfico some.
                 const sparklineData = chartData.length > 0 && chartColumns.length > 0
-                  ? chartData.map(row => Number(row[chartColumns[0]]) || 0)
+                  ? serieCompletaOuNula(chartData.map(row => row?.[chartColumns[0]]))
                   : null;
                 const kind = reportKind(r);
                 // O mais recente do primeiro grupo é o cartão de tinta da tela.
@@ -207,7 +211,7 @@ function ClientReportsGrouped({ reports, navigate }: { reports: any[]; navigate:
                                   <Icon className="mr-1.5 h-3.5 w-3.5 shrink-0" style={{ color: metric.color }} aria-hidden="true" />
                                   <span className="truncate">{metric.label}</span>
                                 </span>
-                                <span className="mt-1 block truncate text-[24px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-foreground max-sm:text-[20px] max-sm:leading-7">{metric.format(metric.value)}</span>
+                                <span className="mt-1 block truncate text-[24px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-foreground max-sm:text-[20px] max-sm:leading-7">{metric.texto}</span>
                               </span>
                             );
                           })}
