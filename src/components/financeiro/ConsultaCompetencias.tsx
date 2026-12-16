@@ -2,6 +2,19 @@ import { campo, juntar, superficie, texto } from "@/components/sistema/estilos";
 import { useState } from "react";
 import { saldoDaCobranca, saldoDaParcela } from "@/lib/clientes/situacaoDaCobranca";
 import { todayBR } from "@/lib/dateBR";
+import { numeroOuNulo, SEM_DADO } from "@/lib/semDado";
+
+/**
+ * Em aberto (pending; parcela também partial) sem valor legível, ou parcial sem o pago:
+ * o saldo é desconhecido. Antes o `Number(x) || 0` o tratava como 0 e ele sumia dos totais.
+ */
+export function saldoDesconhecido(s: {status: string; amount?: unknown; paid_amount?: unknown}, parcela: boolean): boolean {
+  const status = String(s.status || "").toLowerCase();
+  const aberta = status === "pending" || (parcela && status === "partial");
+  if (!aberta) return false;
+  if (numeroOuNulo(s.amount) === null) return true;
+  return parcela && status === "partial" && numeroOuNulo(s.paid_amount) === null;
+}
 
 type Saldo = {
   id: string; amount: number; paid_amount?: number | null; status: string;
@@ -17,7 +30,8 @@ type Dados = {
 const dinheiro = (c: number) => (c / 100).toLocaleString("pt-BR", {style:"currency",currency:"BRL"});
 const mes = (s: string) => s.slice(5,7) + "/" + s.slice(0,4);
 const grupos = ["Mensalidades", "Adicionais", "Avulsos e parcelas"] as const;
-type Linha = { id:string; nome:string; grupo:typeof grupos[number]; competencia:string; vence:string; valor:number };
+/** valor null: lançamento em aberto cujo valor (ou o pago de uma parcial) não veio. Nunca vira 0. */
+type Linha = { id:string; nome:string; grupo:typeof grupos[number]; competencia:string; vence:string; valor:number|null };
 
 export default function ConsultaCompetencias(props: Dados) {
   const {contas, projetos, hoje = todayBR()} = props;
@@ -36,10 +50,15 @@ export default function ConsultaCompetencias(props: Dados) {
   function incluir(s:Saldo, parcela:boolean, grupo:Linha["grupo"], nome:string) {
     // Uma baixa parcial em billing deixa um sucessor pendente. Na parcela, o saldo fica na própria linha.
     if (s.perdao_id || (s.currency && s.currency !== "BRL")) return;
+    const id = (parcela ? "p:" : "b:") + s.id;
+    const competencia = (s.competencia || s.due_date).slice(0,7);
+    if (saldoDesconhecido(s, parcela)) {
+      linhas.set(id,{id,nome,grupo,valor:null,vence:s.due_date,competencia});
+      return;
+    }
     const valor = Math.round(100 * (parcela ? saldoDaParcela(s) : saldoDaCobranca(s)));
     if (!(valor > 0)) return;
-    const id = (parcela ? "p:" : "b:") + s.id;
-    linhas.set(id,{id,nome,grupo,valor,vence:s.due_date,competencia:(s.competencia || s.due_date).slice(0,7)});
+    linhas.set(id,{id,nome,grupo,valor,vence:s.due_date,competencia});
   }
   if (cliente) {
     for (const c of contas) {
@@ -54,7 +73,8 @@ export default function ConsultaCompetencias(props: Dados) {
   const todas = [...linhas.values()].sort((a,b)=>a.competencia.localeCompare(b.competencia)||a.vence.localeCompare(b.vence));
   const vencidas = todas.filter(l=>l.vence < hoje);
   const visiveis = atrasos ? vencidas : todas;
-  const soma = (itens: Linha[]) => dinheiro(itens.reduce((n,l)=>n+l.valor,0));
+  // Um item sem valor torna o total desconhecido; lista vazia de verdade continua R$ 0,00.
+  const soma = (itens: Linha[]) => itens.some(l=>l.valor===null) ? SEM_DADO : dinheiro(itens.reduce((n,l)=>n+(l.valor as number),0));
   const noMes = (m: string) => todas.filter(l=>l.vence >= hoje && l.vence.startsWith(m));
   return <details className={juntar(superficie.divisoria, "py-4")}>
     <summary className="cursor-pointer font-semibold">Saldos por competência</summary>
@@ -88,7 +108,7 @@ export default function ConsultaCompetencias(props: Dados) {
             <h4 className={texto.rotulo}>{g}</h4>
             {itens.map(l=><div key={l.id} className={juntar(texto.corpo,"flex flex-wrap justify-between py-1")}>
               <span className="mr-2 min-w-0 break-words">{l.nome} · {l.vence<hoje?"Vencido":l.vence===hoje?"Vence hoje":"A vencer"} · {l.vence.slice(0,10).split("-").reverse().join("/")}</span>
-              <strong className="tabular-nums">{dinheiro(l.valor)}</strong>
+              <strong className="tabular-nums">{l.valor === null ? SEM_DADO : dinheiro(l.valor)}</strong>
             </div>)}
           </div> : null;
         })}

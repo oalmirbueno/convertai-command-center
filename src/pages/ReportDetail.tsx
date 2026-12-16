@@ -43,6 +43,8 @@ import {
 import { useResolvedFileUrl } from "@/lib/fileUrls";
 import { supportWhatsAppUrl } from "@/lib/supportContact";
 import { ehTextoInterno } from "@/lib/textoInterno";
+import { numeroOuNulo, SEM_DADO } from "@/lib/semDado";
+import { colunasDaSerie, estatisticaDaColuna, formatarOuSemDado, serieCompleta, somaCompletaOuNulo, valorDaDica } from "@/lib/metricasSemDado";
 
 const fmtInt   = (v: number) => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "K" : String(Math.round(v));
 const fmtMoney = (v: number) => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -232,68 +234,31 @@ export default function ReportDetail() {
     const rawChartData = ((report as any).chart_data || []) as Array<Record<string, any>>;
     const chartType = ((report as any).chart_type || "area") as string;
 
-    // Auto-generate chart data from metrics if none exists
-    let chartData = rawChartData;
+    // Exibir somente períodos registrados
+    const chartData = rawChartData;
     let chartColumns: string[] = [];
 
     if (rawChartData.length > 0) {
-      chartColumns = Object.keys(rawChartData[0]).filter((k) => {
-        if (k === "label") return false;
-        // Serie sem valor no periodo nao entra: zero espalhado passa imagem ruim.
-        return rawChartData.some((row) => Number(row[k]) > 0);
-      });
-    } else if (volumeMetrics.length >= 2 && report.period_start && report.period_end) {
-      const start = new Date(report.period_start);
-      const end = new Date(report.period_end);
-      const totalDays = Math.max(1, daysBetween(report.period_start, report.period_end));
-
-      let intervals: Date[] = [];
-      if (totalDays <= 7) {
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) intervals.push(new Date(d));
-      } else if (totalDays <= 31) {
-        const step = Math.max(1, Math.floor(totalDays / 7));
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + step)) intervals.push(new Date(d));
-        if (intervals[intervals.length - 1].getTime() < end.getTime()) intervals.push(new Date(end));
-      } else {
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 7)) intervals.push(new Date(d));
-        if (intervals[intervals.length - 1].getTime() < end.getTime()) intervals.push(new Date(end));
-      }
-
-      const topVolume = volumeMetrics.slice(0, 4);
-      const n = intervals.length;
-      chartData = intervals.map((date, i) => {
-        const label = date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-        const row: Record<string, any> = { label };
-        topVolume.forEach(metric => {
-          const weight = 0.6 + (i / (n - 1 || 1)) * 0.8;
-          const base = (metric.value / n) * weight;
-          row[metric.shortLabel] = Math.round(Math.max(0, base));
-        });
-        return row;
-      });
-
-      topVolume.forEach(metric => {
-        const currentTotal = chartData.reduce((s, r) => s + (Number(r[metric.shortLabel]) || 0), 0);
-        const diff = metric.value - currentTotal;
-        if (chartData.length > 0) {
-          chartData[chartData.length - 1][metric.shortLabel] = Math.max(0, (chartData[chartData.length - 1][metric.shortLabel] || 0) + diff);
-        }
-      });
-
-      chartColumns = topVolume.map(m => m.shortLabel);
+      // 16/12: união das colunas de todas as linhas; entra com ao menos um valor real (0 é real).
+      chartColumns = colunasDaSerie(rawChartData);
     }
+    // 16/12: sem chart_data não se fabrica série (antes: pesos 0,6→1,4 sobre o total).
+    // Só há totais → "Evolução" mostra "sem dado"; os totais seguem nas métricas.
+    const evolucaoSemDado = chartColumns.length === 0 && volumeMetrics.length > 0;
 
     // Column stats
     const colStats = chartColumns.map((col, i) => {
-      const values = chartData.map(r => Number(r[col]) || 0);
-      const total = values.reduce((a, b) => a + b, 0);
-      const avg = values.length > 0 ? total / values.length : 0;
-      const max = Math.max(...values, 1);
-      const min = Math.min(...values);
-      const first = values[0] ?? 0;
-      const last = values[values.length - 1] ?? 0;
-      const trend = first > 0 ? ((last - first) / first) * 100 : 0;
-      return { col, total, avg, max, min, trend, color: CHART_COLORS[i % CHART_COLORS.length] };
+      // 16/12: só valores reais (numeroOuNulo); pico 0 real é 0, escala de barra usa piso 1 à parte.
+      const est = estatisticaDaColuna(chartData.map(r => r[col]));
+      const total = est.total ?? 0;
+      const avg = est.media ?? 0;
+      const pico = est.pico;
+      const max = Math.max(pico ?? 0, 1);
+      const min = est.minimo ?? 0;
+      const trend = est.tendencia;
+      // Aditivo: com algum período ausente, total/média/tendência não são confiáveis (ausência ≠ 0).
+      const completa = serieCompleta(chartData.map(r => r[col])) !== null;
+      return { col, total, avg, max, pico, min, trend, completa, color: CHART_COLORS[i % CHART_COLORS.length] };
     });
 
     // Pie data from volume metrics
@@ -463,7 +428,7 @@ export default function ReportDetail() {
 
     const periodDays = report.period_start && report.period_end ? daysBetween(report.period_start, report.period_end) : 0;
 
-    return { standardMetrics, customMetrics, chartData, chartType, chartColumns, colStats, pieData, radarData, efficiencyData, funnelData, kpis, insights, periodDays, categories, spend, contact, traffic, reach: reachVal };
+    return { standardMetrics, customMetrics, chartData, chartType, chartColumns, colStats, pieData, radarData, efficiencyData, funnelData, kpis, insights, periodDays, categories, spend, contact, traffic, reach: reachVal, evolucaoSemDado };
   }, [report, previousReport]);
 
   // Documento: a página rola normal (nada de área com altura fixa, que
@@ -600,7 +565,7 @@ export default function ReportDetail() {
         contentStyle={estiloDaDica}
         itemStyle={{ color: "hsl(var(--foreground))" }}
         labelStyle={{ color: "hsl(var(--muted-foreground))", fontSize: 11, marginBottom: 4 }}
-        formatter={(value: any, name: string) => [Number(value).toLocaleString("pt-BR"), name]}
+        formatter={(value: any, name: string) => [valorDaDica(value), name]}
       />
     );
     const legenda = <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 12 }} />;
@@ -809,6 +774,15 @@ export default function ReportDetail() {
         </Secao>
       )}
 
+      {/* Sem série por período: não se inventa curva a partir dos totais. */}
+      {!temGraficos && analysis.evolucaoSemDado && (
+        <Secao titulo="Evolução" divisoria>
+          <p className="text-sm text-muted-foreground" data-testid="evolucao-sem-dado">
+            Evolução {SEM_DADO}: este relatório traz só os totais do período, sem a série por data.
+          </p>
+        </Secao>
+      )}
+
       {/* Evolução e análise visual */}
       {temGraficos && (
         <Secao
@@ -845,11 +819,11 @@ export default function ReportDetail() {
                           {cs.col}
                         </>
                       }
-                      value={fmtContagem(cs.total)}
-                      delta={Math.abs(cs.trend) > 3 ? Math.round(cs.trend) : 0}
-                      deltaLabel={`${Math.abs(cs.trend).toFixed(0)}%`}
-                      hint={`total · média ${fmtContagem(cs.avg)} · pico ${fmtContagem(cs.max)}`}
-                      chart={series.length > 2 ? <span className="block" style={{ color: cs.color }}><Sparkline values={series} tone="current" height={44} /></span> : undefined}
+                      value={cs.completa ? fmtContagem(cs.total) : SEM_DADO}
+                      delta={cs.completa && cs.trend !== null ? (Math.abs(cs.trend) > 3 ? Math.round(cs.trend) : 0) : undefined}
+                      deltaLabel={cs.completa && cs.trend !== null ? `${Math.abs(cs.trend).toFixed(0)}%` : undefined}
+                      hint={cs.completa ? `total · média ${fmtContagem(cs.avg)} · pico ${fmtContagem(cs.pico ?? 0)}` : "algum período sem dado"}
+                      chart={cs.completa && series.length > 2 ?<span className="block" style={{ color: cs.color }}><Sparkline values={series} tone="current" height={44} /></span> : undefined}
                     />
                   );
                 })}
@@ -1106,7 +1080,7 @@ export default function ReportDetail() {
                       <li key={col} className="flex min-w-0 items-center text-[13px] leading-5">
                         <span className="mr-2 h-2 w-2 shrink-0 rounded-full" style={{ background: CHART_COLORS[ci % CHART_COLORS.length] }} aria-hidden="true" />
                         <span className="mr-3 min-w-0 flex-1 truncate text-muted-foreground">{col}</span>
-                        <span className="shrink-0 tabular-nums text-foreground">{(Number(row[col]) || 0).toLocaleString("pt-BR")}</span>
+                        <span className="shrink-0 tabular-nums text-foreground">{formatarOuSemDado(row[col], (n) => n.toLocaleString("pt-BR"))}</span>
                       </li>
                     ))}
                   </ul>
@@ -1119,7 +1093,7 @@ export default function ReportDetail() {
                     <li key={col} className="flex min-w-0 items-center text-[13px] leading-5">
                       <span className="mr-3 min-w-0 flex-1 truncate text-muted-foreground">{col}</span>
                       <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                        {chartData.reduce((s, r) => s + (Number(r[col]) || 0), 0).toLocaleString("pt-BR")}
+                        {formatarOuSemDado(somaCompletaOuNulo(chartData.map((r) => r[col])), (n) => n.toLocaleString("pt-BR"))}
                       </span>
                     </li>
                   ))}
@@ -1144,16 +1118,19 @@ export default function ReportDetail() {
                     <tr key={i}>
                       <td className="whitespace-nowrap px-2 py-2.5 first:pl-4 last:pr-4 sm:px-4 text-foreground">{row.label}</td>
                       {chartColumns.map((col, ci) => {
-                        const val = Number(row[col]) || 0;
+                        // Célula ausente: "sem dado" e sem barra (antes virava 0 e barra vazia).
+                        const val = numeroOuNulo(row[col]);
                         const maxVal = colStats[ci]?.max || 1;
-                        const pct = (val / maxVal) * 100;
+                        const pct = val === null ? 0 : (val / maxVal) * 100;
                         return (
                           <td key={col} className="px-2 py-2.5 first:pl-4 last:pr-4 sm:px-4 text-right">
                             <div className="flex items-center justify-end">
-                              <div className="mr-2 hidden h-1 w-16 overflow-hidden rounded-full bg-muted sm:block">
-                                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: CHART_COLORS[ci % CHART_COLORS.length] }} />
-                              </div>
-                              <span className="tabular-nums text-foreground">{val.toLocaleString("pt-BR")}</span>
+                              {val !== null && (
+                                <div className="mr-2 hidden h-1 w-16 overflow-hidden rounded-full bg-muted sm:block">
+                                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: CHART_COLORS[ci % CHART_COLORS.length] }} />
+                                </div>
+                              )}
+                              <span className="tabular-nums text-foreground">{val === null ? SEM_DADO : val.toLocaleString("pt-BR")}</span>
                             </div>
                           </td>
                         );
@@ -1163,10 +1140,10 @@ export default function ReportDetail() {
                   <tr className="font-semibold">
                     <td className="px-2 py-2.5 first:pl-4 last:pr-4 sm:px-4 text-foreground">Total</td>
                     {chartColumns.map(col => {
-                      const total = chartData.reduce((s, r) => s + (Number(r[col]) || 0), 0);
+                      const total = somaCompletaOuNulo(chartData.map((r) => r[col]));
                       return (
                         <td key={col} className="px-2 py-2.5 first:pl-4 last:pr-4 sm:px-4 text-right tabular-nums text-foreground">
-                          {total.toLocaleString("pt-BR")}
+                          {formatarOuSemDado(total, (n) => n.toLocaleString("pt-BR"))}
                         </td>
                       );
                     })}

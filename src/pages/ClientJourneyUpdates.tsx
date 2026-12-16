@@ -13,6 +13,8 @@ import { buildJourneyNarrative } from "@/lib/clientJourneyNarrative";
 import { readMemory } from "@/lib/clientMemory";
 import RitualEstruturado from "@/components/client/RitualEstruturado";
 import { estruturaDoRitual } from "@/lib/ritualTexto";
+import { numeroOuNulo, SEM_DADO } from "@/lib/semDado";
+import { exigirConsultasSemErro, formatarOuSemDado, maiorOuNulo, serieCompleta } from "@/lib/metricasSemDado";
 import {
   formatMetricNumber,
   useSocialMetricsWeekly,
@@ -224,7 +226,7 @@ function ClientHistory({ clientId, recolhida = false }: { clientId: string; reco
 
 import ProjectJournal from "@/components/shared/ProjectJournal";
 import { buildProgressView, cycleFillPercent } from "@/lib/projectProgress";
-import { buildGrowthSeries } from "@/lib/reportGrowth";
+import { buildGrowthSeriesPortal, totalPortal } from "@/lib/reportGrowth";
 import { semTextoInterno } from "@/lib/textoInterno";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -301,7 +303,8 @@ function InstagramContaBlock({
     { label: "Visitas ao perfil", campo: "profile_views", value: latest.profile_views, delta: weekDeltaPct(rows, "profile_views") },
   ].filter((card) => card.value != null);
   if (cards.length === 0) return null;
-  const maxReach = Math.max(...rows.map((row) => row.reach || 0), 1);
+  // Semana sem alcance não vira barra vazia (0): mostra "sem dado" e fica fora da escala.
+  const maxReach = maiorOuNulo(rows.map((row) => row.reach)) ?? 1;
   return (
     <Secao
       divisoria
@@ -318,7 +321,8 @@ function InstagramContaBlock({
       <StatGrid cols={4} label="Instagram em números reais">
         {cards.map((card, i) => {
           // A série de cada número: as semanas que a tela já tem, da mais antiga à mais recente.
-          const serie = rows.map((row) => Number((row as any)[card.campo])).filter((v) => isFinite(v)).reverse();
+          // Ponto ausente (null) não entra como 0: série incompleta → sem minigráfico.
+          const serie = (serieCompleta(rows.map((row) => (row as any)[card.campo])) ?? []).reverse();
           return (
             <StatCard
               key={card.label}
@@ -342,10 +346,12 @@ function InstagramContaBlock({
                   {weekLabel(row.week_start)} a {weekLabel(row.week_end)}
                 </span>
                 <span className="block min-w-0 flex-1">
-                  <ProgressBar value={row.reach || 0} max={maxReach} height={12} tone={i === 0 ? 1 : 2} label={`Alcance de ${formatMetricNumber(row.reach)}`} />
+                  {numeroOuNulo(row.reach) !== null ? (
+                    <ProgressBar value={numeroOuNulo(row.reach) as number} max={maxReach} height={12} tone={i === 0 ? 1 : 2} label={`Alcance de ${formatMetricNumber(numeroOuNulo(row.reach))}`} />
+                  ) : null}
                 </span>
                 <span className="ml-3 w-14 shrink-0 text-right text-[13px] font-semibold tabular-nums text-foreground">
-                  {formatMetricNumber(row.reach)}
+                  {formatarOuSemDado(row.reach, (n) => formatMetricNumber(n))}
                 </span>
               </li>
             ))}
@@ -435,6 +441,10 @@ export default function ClientJourneyUpdates() {
             .order("created_at", { ascending: false })
             .limit(40),
         ]);
+
+      // 16/12: uma consulta que falha não pode virar lista vazia (indicador 0).
+      // Lança: o React Query mantém o último retrato e a tela mostra "Tentar de novo".
+      exigirConsultasSemErro([projects, tasks, milestones, approvals, allFiles, publications, reports]);
 
       // Tarefas e marcos vem sem filtro de cliente no banco; recorta aqui
       // pelos projetos DESTE cliente. Sem isso, um admin abrindo a pagina
@@ -536,7 +546,7 @@ export default function ClientJourneyUpdates() {
       {isError && (
         <EstadoDeErro
           titulo="Não conseguimos carregar as informações agora."
-          descricao={snapshot ? "Mostrando o último retrato carregado." : undefined}
+          descricao={snapshot ? "Mostrando o último retrato carregado." : "Indicadores sem dado até a próxima tentativa."}
           acao={<button type="button" className={botao.secundario} onClick={() => refetch()}>Tentar de novo</button>}
         />
       )}
@@ -716,11 +726,11 @@ export default function ClientJourneyUpdates() {
         const materials = (snapshot?.allFiles || []).length;
         const postsLive = (snapshot?.publications || []).filter((p: any) => p.status === "published").length;
         const reportsCount = (snapshot?.reports || []).length;
-        const series = buildGrowthSeries((snapshot?.reports || []) as any[]);
+        const series = buildGrowthSeriesPortal((snapshot?.reports || []) as any[]);
         const firstPoint = series[0];
         const lastPoint = series[series.length - 1];
         const contactsGrowth =
-          firstPoint && lastPoint && firstPoint !== lastPoint && firstPoint.contacts > 0
+          firstPoint && lastPoint && firstPoint !== lastPoint && firstPoint.contacts !== null && lastPoint.contacts !== null && firstPoint.contacts > 0
             ? Math.round(((lastPoint.contacts - firstPoint.contacts) / firstPoint.contacts) * 100)
             : null;
         if (materials === 0 && postsLive === 0 && reportsCount === 0) return null;
@@ -768,11 +778,12 @@ export default function ClientJourneyUpdates() {
 
       {/* ── Crescimento do negócio: contatos e alcance dos relatórios reais ── */}
       {(() => {
-        const series = buildGrowthSeries((snapshot?.reports || []) as any[]);
+        // 16/12: variante do portal; balde ausente é null (sem dado), nunca 0; total incompleto → null.
+        const series = buildGrowthSeriesPortal((snapshot?.reports || []) as any[]);
         if (series.length < 2) return null;
-        const totalSpend = series.reduce((sum, point) => sum + point.spend, 0);
-        const totalContacts = series.reduce((sum, point) => sum + point.contacts, 0);
-        const totalRevenue = series.reduce((sum, point) => sum + point.revenue, 0);
+        const totalSpend = totalPortal(series, "spend");
+        const totalContacts = totalPortal(series, "contacts");
+        const totalRevenue = totalPortal(series, "revenue");
         const money = (value: number) =>
           new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
         return (
@@ -782,11 +793,13 @@ export default function ClientJourneyUpdates() {
             recolhidaDeInicio={pequena}
             descricao={
               <span className="block truncate">
-                {totalContacts > 0
-                  ? `${totalContacts.toLocaleString("pt-BR")} pessoa(s) chegaram até vocês nos períodos medidos`
-                  : "A resposta do público ao longo do tempo"}
-                {totalSpend > 0 && ` · ${money(totalSpend)} investidos`}
-                {totalRevenue > 0 && ` · ${money(totalRevenue)} em retorno`}
+                {totalContacts === null
+                  ? `Contatos: ${SEM_DADO} em algum período`
+                  : totalContacts > 0
+                    ? `${totalContacts.toLocaleString("pt-BR")} pessoa(s) chegaram até vocês nos períodos medidos`
+                    : "A resposta do público ao longo do tempo"}
+                {totalSpend === null ? ` · investido: ${SEM_DADO}` : totalSpend > 0 && ` · ${money(totalSpend)} investidos`}
+                {totalRevenue !== null && totalRevenue > 0 && ` · ${money(totalRevenue)} em retorno`}
               </span>
             }
           >
@@ -801,7 +814,7 @@ export default function ClientJourneyUpdates() {
                     contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12, color: "hsl(var(--foreground))" }}
                     itemStyle={{ color: "hsl(var(--foreground))" }}
                     labelStyle={{ color: "hsl(var(--primary))", fontSize: 10 }}
-                    formatter={(value: any, name: string) => [Number(value).toLocaleString("pt-BR"), name === "contacts" ? "Contatos" : "Alcance"]}
+                    formatter={(value: any, name: string) => [value === null || value === undefined ? SEM_DADO : Number(value).toLocaleString("pt-BR"), name === "contacts" ? "Contatos" : "Alcance"]}
                   />
                   <Bar yAxisId="contacts" dataKey="contacts" fill="hsl(var(--chart-1))" radius={[10, 10, 10, 10]} maxBarSize={36} isAnimationActive={false} />
                   <Line yAxisId="reach" type="monotone" dataKey="reach" stroke="hsl(var(--chart-2))" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
