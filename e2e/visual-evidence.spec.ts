@@ -37,10 +37,12 @@ const SCREENS: ReadonlyArray<{ slug: string; path: string; title: Record<Evidenc
 // ClientJourneyDashboard: "Bem-vindo de volta, <nome>" (or "Olá, <nome>" when narrow).
 const CLIENT_DASHBOARD_TITLE = /^(Bem-vindo de volta|Olá),/;
 
-// clientA's published report from the seed (being edited in a separate lote):
-// title "Campanha de teste" with metrics.clicks = null. ClientReports must
-// show the Cliques metric as "sem dado" (src/lib/semDado.ts), never 0/null/NaN.
-const CAMPANHA = { title: "Campanha de teste", metric: "Cliques", semDado: "sem dado" } as const;
+// Real unavailable-data case (no mocks; confirmed in the desktop and celular
+// PNGs): clientA's /financeiro shows the "Pagamentos" card with "sem dado"
+// (src/pages/ClientFinanceiro.tsx, <p data-sem-dado="pagamentos">{SEM_DADO}</p>,
+// src/lib/semDado.ts), never "Nenhum pagamento registrado."/R$ 0,00. The seed
+// creates no report (local API refused it with 403), so /relatorios is empty.
+const PAGAMENTOS = { card: "Pagamentos", semDado: "sem dado" } as const;
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -92,24 +94,29 @@ async function capture(page: Page, file: string) {
   expect(statSync(file).size, `${file} must not be empty`).toBeGreaterThan(1_000);
 }
 
-// Non-fatal here (recorded, asserted at the end): the seed is still being edited.
-async function conferirCampanhaDeTeste(page: Page, device: Device) {
-  // ClientReports card: <button aria-label="Abrir o relatório <title>">, each
-  // metric = <span><span>icon + <span>label</span></span><span>value</span></span>.
-  const card = page.getByRole("button", { name: `Abrir o relatório ${CAMPANHA.title}`, exact: true });
+// Non-fatal here (recorded, asserted at the end) so every PNG is still captured.
+// Scoped to the Pagamentos card itself: the "sem dado" marker must be inside the
+// nearest ancestor that carries the card title, and the card must not claim
+// "Nenhum pagamento registrado." or list any payment.
+async function conferirPagamentosSemDado(page: Page, device: Device) {
+  const marcador = page.locator('[data-sem-dado="pagamentos"]');
   try {
-    await expect(card).toBeVisible();
+    await expect(marcador).toHaveCount(1);
+    await expect(marcador).toBeVisible();
+    await expect(marcador).toHaveText(PAGAMENTOS.semDado);
   } catch {
-    pendencias.push(`clientA ${device}: relatório "${CAMPANHA.title}" não apareceu em /relatorios (seed).`);
+    pendencias.push(`clientA ${device}: /financeiro sem "${PAGAMENTOS.semDado}" em ${PAGAMENTOS.card}.`);
     return;
   }
-  // On celular only the first two metrics are visible (max-sm:hidden); the
-  // value is still asserted from the DOM text, which does not depend on that.
-  const valor = card.getByText(CAMPANHA.metric, { exact: true }).locator("xpath=../../span[2]");
+  const card = marcador.locator(
+    `xpath=ancestor::*[.//*[normalize-space(text())="${PAGAMENTOS.card}"]][1]`,
+  );
   try {
-    await expect(valor).toHaveText(CAMPANHA.semDado);
+    await expect(card.getByText(PAGAMENTOS.card, { exact: true }).first()).toBeVisible();
+    await expect(card.getByText("Nenhum pagamento registrado.")).toHaveCount(0);
+    await expect(card.getByRole("list", { name: PAGAMENTOS.card })).toHaveCount(0);
   } catch {
-    pendencias.push(`clientA ${device}: "${CAMPANHA.title}" sem ${CAMPANHA.metric} = "${CAMPANHA.semDado}" (clicks null na seed).`);
+    pendencias.push(`clientA ${device}: "${PAGAMENTOS.semDado}" não está no card ${PAGAMENTOS.card} de /financeiro.`);
   }
 }
 
@@ -122,8 +129,9 @@ for (const role of ROLES) {
         await page.goto(screen.path);
         await expect(page).toHaveURL(CI_E2E_APP_ORIGIN + screen.path);
         await waitForRenderedScreen(page, screen.title[role]);
-        if (role === "clientA" && screen.slug === "relatorios") await conferirCampanhaDeTeste(page, device);
+        // PNG first (evidence even when the check fails), then the check.
         await capture(page, testInfo.outputPath(`evidencia-${role}-${device}-${screen.slug}.png`));
+        if (role === "clientA" && screen.slug === "financeiro") await conferirPagamentosSemDado(page, device);
       }
       await page.goto("/metricas");
       if (role === "clientA") {
@@ -175,15 +183,19 @@ for (const device of DEVICES) {
     // Checked after the detail is open: the post was found, the param stays.
     await expect(page).toHaveURL(new RegExp("/calendario\\?.*content=" + auto.postId));
     const response = await realized;
+    // Evidence first: as soon as the real RPC answered and the line is on
+    // screen, save the PNG of whatever it shows. Only the assertions below
+    // decide success; the PNG alone never marks this case as done.
+    const line = dialog.getByTestId("realizado-da-publicacao");
+    await expect(line).toBeVisible();
+    await expect(line).not.toContainText("conferindo");
+    await line.scrollIntoViewIfNeeded();
+    await capture(page, testInfo.outputPath(`evidencia-admin-${device}-realizado-automatico.png`));
     expect(response.status(), "Realizado RPC must be the real local read").toBe(200);
     expect(await response.json()).toEqual({
       publication_id: auto.publicationId, realizado: "automatico", motivo: "worker_confirmado",
     });
-    const line = dialog.getByTestId("realizado-da-publicacao");
     await expect(line).toHaveText("Realizado: Automático");
-    await expect(line).not.toContainText("conferindo");
-    await line.scrollIntoViewIfNeeded();
-    await capture(page, testInfo.outputPath(`evidencia-admin-${device}-realizado-automatico.png`));
     concluidos.add(`realizado-admin-${device}`);
   });
 }

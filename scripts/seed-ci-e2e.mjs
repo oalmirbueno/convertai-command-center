@@ -17,13 +17,8 @@ const roles={admin:'admin',assignedStaff:'design',unassignedStaff:'design',clien
 const literal=value=>"'"+String(value).replaceAll("'","''")+"'";
 const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
-// Published report of clientA. clicks is "not measured" (null) and engagement
-// is a measured zero written as 0.0; reach is the second, nonzero indicator.
-export const REPORT_TITLE='Campanha de teste';
-export const REPORT_METRICS_JSON='{"clicks":null,"engagement":0.0,"reach":1250}';
-const REPORT_SUMMARY='Relatório sintético do portal: cliques sem medição, engajamento medido em zero e alcance medido.';
-// Only write the seed may perform through the API, as the real synthetic admin.
-const reportWritePath='/rest/v1/reports';
+// No report is created: the local API refused the admin publish with 403 (#233)
+// and that refusal stands. public.reports must stay empty for the whole run.
 export const EDITORIAL_TITLE='CI E2E Realizado automático';
 
 // Every trigger on a table the editorial/report fixtures write, reviewed
@@ -84,7 +79,7 @@ const businessStateSql=`jsonb_build_object(
     FROM pg_proc p WHERE p.oid=to_regprocedure('public.editorial_publication_realized(uuid)')))`;
 
 // The exact synthetic rows; anything more, less or pending fails closed.
-const syntheticRowsSql=(reports)=>`(SELECT count(*) FROM public.reports)<>${reports}
+const syntheticRowsSql=()=>`EXISTS(SELECT 1 FROM public.reports)
     OR (SELECT count(*) FROM public.files)<>1 OR (SELECT count(*) FROM public.external_accounts)<>1
     OR (SELECT count(*) FROM public.project_external_accounts)<>1 OR (SELECT count(*) FROM public.social_account_events)<>1
     OR (SELECT count(*) FROM public.editorial_posts)<>1 OR (SELECT count(*) FROM public.editorial_publications)<>1
@@ -133,7 +128,7 @@ const verifySql=`DO $ci$ DECLARE g record; actual jsonb; BEGIN
   END IF;
   IF g.business_state IS DISTINCT FROM ${businessStateSql}
     OR (SELECT count(*) FROM auth.users)<>5 OR (SELECT count(*) FROM public.profiles)<>5
-    OR ${syntheticRowsSql(1)}
+    OR ${syntheticRowsSql()}
     OR EXISTS(SELECT 1 FROM public.operator_runs) OR EXISTS(SELECT 1 FROM public.operator_task_links)
     OR EXISTS(SELECT 1 FROM public.operator_approvals) OR EXISTS(SELECT 1 FROM public.operator_participations)
     OR EXISTS(SELECT 1 FROM public.assignment_proposals) OR EXISTS(SELECT 1 FROM public.operator_deliveries) THEN
@@ -154,14 +149,6 @@ export function validateRequest(input) {
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   assert(url.origin===authOrigin && !url.username && !url.password,'E2E seed blocked a nonlocal HTTP endpoint.');
   assert(url.pathname.startsWith('/auth/v1/'),'E2E seed only calls the local Auth API.');
-  return url;
-}
-/** The single data write allowed through the API: POST of the published report, no query, no redirect. */
-export function validateReportWrite(input,method) {
-  const url=new URL(input);
-  assert(url.origin===authOrigin && !url.username && !url.password,'E2E seed blocked a nonlocal report write.');
-  assert(url.pathname===reportWritePath && !url.search && !url.hash,'E2E seed only writes the synthetic report row.');
-  assert(method==='POST','E2E seed report write must be a single POST.');
   return url;
 }
 /** Only this closed scalar contract may leave psql stderr; never print its raw details or SQL. */
@@ -261,20 +248,15 @@ function validateFixture(fixture) {
   assert.match(auto.postId,uuidPattern);
   assert.match(auto.publicationId,uuidPattern);
   assert.equal(auto.title,EDITORIAL_TITLE);
-  const report=fixture.reports.clientA;
-  assert.deepEqual(Object.keys(report),['id','clientId','projectId','title']);
-  assert.match(report.id,uuidPattern);
-  assert.equal(report.clientId,fixture.users.clientA.id);
-  assert.equal(report.projectId,fixture.projects.clientA.id);
-  assert.equal(report.title,REPORT_TITLE);
+  assert.equal(Object.hasOwn(fixture,'reports'),false,'E2E fixture must not carry a report.');
   const internal=fixture.internal;
   for(const key of ['fileId','accountId','externalPostId','permalink'])assert(typeof internal[key]==='string'&&internal[key]);
   assert.match(internal.fileId,uuidPattern);
   assert.match(internal.accountId,uuidPattern);
   assert.match(internal.externalPostId,/^ci-e2e-media-[a-f0-9]{12}$/);
   assert.match(internal.permalink,/^https:\/\/www\.instagram\.com\/p\/CIE2E[a-f0-9]{12}\/$/);
-  assert.equal(new Set([fixture.runId,auto.postId,auto.publicationId,report.id,internal.fileId,internal.accountId,
-    ...keys.map(key=>fixture.users[key].id),fixture.projects.clientA.id,fixture.projects.clientB.id]).size,13);
+  assert.equal(new Set([fixture.runId,auto.postId,auto.publicationId,internal.fileId,internal.accountId,
+    ...keys.map(key=>fixture.users[key].id),fixture.projects.clientA.id,fixture.projects.clientB.id]).size,12);
   assert(!/access_token|refresh_token|service_role_key|anon_key/.test(JSON.stringify(fixture)));
 }
 function reviewedTriggerGuardSql() {
@@ -387,7 +369,7 @@ function seedDataSql(fixture,realizedSql) {
   parts.push(`INSERT INTO social_private.autopublish_job_events(publication_id,client_id,generation,event,stage)
     VALUES(${publication},${clientA},1,'publish_dispatched','publish');`);
   parts.push(`DO $ci$ BEGIN
-    IF ${syntheticRowsSql(0)}
+    IF ${syntheticRowsSql()}
       OR NOT EXISTS(SELECT 1 FROM app_private.dossie_fila WHERE client_id=${clientA})
       OR NOT EXISTS(SELECT 1 FROM public.editorial_publications p
         JOIN public.editorial_events e ON e.publication_id=p.id AND e.event_type='publication_published'
@@ -404,53 +386,22 @@ function seedDataSql(fixture,realizedSql) {
   END $ci$; COMMIT;`);
   return parts.join('\n');
 }
-/** After the real admin publishes the report: exact rows, then freeze the full snapshot. */
+/** Exact rows (reports still empty), then freeze the full snapshot. */
 function finalizeSql(fixture) {
   validateFixture(fixture);
-  const report=fixture.reports.clientA;
   return `BEGIN;
   DO $ci$ BEGIN
     IF NOT EXISTS(SELECT 1 FROM aceleriq_ci_replay.e2e_seed_guard WHERE run_id=${literal(fixture.runId)}::uuid AND NOT restored AND NOT seeded)
-      OR ${syntheticRowsSql(1)}
-      OR (SELECT count(*) FROM app_private.dossie_fila)<>1
-      OR NOT EXISTS(SELECT 1 FROM public.reports r WHERE r.id=${literal(report.id)}::uuid
-        AND r.client_id=${literal(report.clientId)}::uuid AND r.project_id=${literal(report.projectId)}::uuid
-        AND r.created_by=${literal(fixture.users.admin.id)}::uuid AND r.status='published' AND r.title=${literal(REPORT_TITLE)}
-        AND jsonb_typeof(r.metrics->'clicks')='null' AND (r.metrics->'engagement')::text='0.0'
-        AND (r.metrics->'reach')::text='1250' AND r.metrics-ARRAY['clicks','engagement','reach']='{}'::jsonb) THEN
-      RAISE EXCEPTION 'E2E_PUBLISHED_REPORT_MISMATCH';
+      OR ${syntheticRowsSql()}
+      OR (SELECT count(*) FROM app_private.dossie_fila)<>1 THEN
+      RAISE EXCEPTION 'E2E_FINAL_ROWS_MISMATCH';
     END IF;
   END $ci$;
   UPDATE aceleriq_ci_replay.e2e_seed_guard SET seeded=true,business_state=${businessStateSql}; COMMIT;`;
 }
-export function reportBody(fixture) {
-  const report=fixture.reports.clientA,end=new Date(),start=new Date(end.getTime()-29*86400000);
-  const body=JSON.stringify({id:report.id,project_id:report.projectId,client_id:report.clientId,title:REPORT_TITLE,
-    period_start:start.toISOString().slice(0,10),period_end:end.toISOString().slice(0,10),
-    summary:REPORT_SUMMARY,status:'published',created_by:fixture.users.admin.id,metrics:'__METRICS__'});
-  // JSON.stringify would turn 0.0 into 0; keep the literal measured zero.
-  return body.replace('"__METRICS__"',REPORT_METRICS_JSON);
-}
 function guardedAuthFetch(input,init) {
   validateRequest(input);
   return fetch(input,{...init,redirect:'error',signal:init?.signal||AbortSignal.timeout(15000)});
-}
-/** Real admin password login on local Auth, one guarded INSERT through RLS and every reports guard. */
-async function publishReport(fixture) {
-  const client=createClient(authOrigin,process.env.ACELERIQ_E2E_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-    global:{fetch:guardedAuthFetch}});
-  const {data,error}=await client.auth.signInWithPassword({email:fixture.users.admin.email,password:fixture.users.admin.password});
-  if(error||!data.session)throw new Error('E2E_ADMIN_LOGIN_FAILED; local Auth returned status '+(error?.status||'unknown'));
-  try {
-    const url=authOrigin+reportWritePath;
-    validateReportWrite(url,'POST');
-    const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
-      headers:{apikey:process.env.ACELERIQ_E2E_ANON_KEY,Authorization:'Bearer '+data.session.access_token,
-        'Content-Type':'application/json',Prefer:'return=minimal'},body:reportBody(fixture)});
-    if(response.status!==201)throw new Error('E2E_REPORT_PUBLISH_FAILED; local API returned status '+response.status);
-  } finally {
-    await client.auth.signOut().catch(()=>undefined);
-  }
 }
 async function seed() {
   assert(process.env.ACELERIQ_E2E_SERVICE_ROLE_KEY,'E2E seed needs the ephemeral local service role key.');
@@ -479,20 +430,18 @@ async function seed() {
     }
     const media=randomBytes(6).toString('hex');
     fixture.editorial={automatico:{clientId:fixture.users.clientA.id,postId:randomUUID(),publicationId:randomUUID(),title:EDITORIAL_TITLE}};
-    fixture.reports={clientA:{id:randomUUID(),clientId:fixture.users.clientA.id,projectId:fixture.projects.clientA.id,title:REPORT_TITLE}};
     fixture.internal={fileId:randomUUID(),accountId:randomUUID(),externalPostId:'ci-e2e-media-'+media,
       permalink:'https://www.instagram.com/p/CIE2E'+media+'/'};
     // Install the preview only when the replayed schema does not already have it.
     const installRealized=databaseSql("SELECT to_regprocedure('public.editorial_publication_realized(uuid)') IS NULL;")==='t';
     databaseSql(seedDataSql(fixture,installRealized?realizedPreview:null));
-    await publishReport(fixture);
     databaseSql(finalizeSql(fixture));
   } finally {await restore();}
   // Sequence inspection detects even a queued request already consumed by pg_net.
   databaseSql(verifySql);
   await mkdir(path.dirname(fixturePath),{recursive:true,mode:0o700});
   await writeFile(fixturePath,JSON.stringify(fixture,null,2),{flag:'wx',mode:0o600});
-  console.log('CI E2E: five real Auth users, two projects, two tasks, one published report and one automatic published post created; hooks restored; zero outbound HTTP. Private synthetic fixture is ready.');
+  console.log('CI E2E: five real Auth users, two projects, two tasks, no report and one automatic published post created; hooks restored; zero outbound HTTP. Private synthetic fixture is ready.');
 }
 async function selfTest() {
   const valid={CI:'true',GITHUB_ACTIONS:'true'};
@@ -504,12 +453,13 @@ async function selfTest() {
   validateRequest(authOrigin+'/auth/v1/token?grant_type=password');
   for(const url of ['https://remote.supabase.co/auth/v1/admin/users','http://127.0.0.1:1234/auth/v1/admin/users',
     authOrigin+'/rest/v1/profiles',authOrigin+'/rest/v1/reports','http://user:pass@127.0.0.1:54321/auth/v1/admin/users','http://localhost:54321/auth/v1/admin/users'])assert.throws(()=>validateRequest(url));
-  validateReportWrite(authOrigin+'/rest/v1/reports','POST');
-  for(const [url,method] of [[authOrigin+'/rest/v1/reports','PATCH'],[authOrigin+'/rest/v1/reports','GET'],
-    [authOrigin+'/rest/v1/reports?id=eq.1','POST'],[authOrigin+'/rest/v1/reports?on_conflict=id','POST'],[authOrigin+'/rest/v1/reports#x','POST'],
-    [authOrigin+'/rest/v1/rpc/editorial_publication_realized','POST'],[authOrigin+'/rest/v1/editorial_publications','POST'],
-    ['http://localhost:54321/rest/v1/reports','POST'],['https://remote.supabase.co/rest/v1/reports','POST'],
-    ['http://user:pass@127.0.0.1:54321/rest/v1/reports','POST']])assert.throws(()=>validateReportWrite(url,method));
+  // No data write through the API: every REST path (reports included) is refused.
+  for(const url of [authOrigin+'/rest/v1/reports?id=eq.1',authOrigin+'/rest/v1/reports?on_conflict=id',
+    authOrigin+'/rest/v1/rpc/editorial_publication_realized',authOrigin+'/rest/v1/editorial_publications'])assert.throws(()=>validateRequest(url));
+  const source=await readFile(fileURLToPath(import.meta.url),'utf8');
+  for(const gone of ['validate'+'ReportWrite','publish'+'Report','report'+'Body','report'+'WritePath','REPORT'+'_TITLE','fixture.'+'reports','report'+'s_secure_insert'])
+    assert(!source.includes(gone),'Report write path must stay removed: '+gone);
+  assert(!/method:\s*'(POST|PATCH|PUT|DELETE)'/.test(source),'Seed performs no direct HTTP write.');
   const realized=realizedFunctionSql(await readFile(realizedSqlPath,'utf8'));
   for(const tamper of ['INSERT INTO public.x VALUES(1);','SELECT net.http_post(1);',"SELECT set_config('a','b',true);",
     'SELECT delivery_mode FROM public.editorial_publications;'])
@@ -524,7 +474,6 @@ async function selfTest() {
   for(const key of keys)fixture.users[key]={id:randomUUID(),role:roles[key],email:'ci-e2e.'+key.toLowerCase()+'+0123456789ab@example.test',password:'CiOnly!SyntheticPasswordForSelfTest'};
   for(const key of ['clientA','clientB']) {fixture.projects[key]={id:randomUUID(),clientId:fixture.users[key].id,name:'Synthetic project'};fixture.tasks[key]={id:randomUUID(),projectId:fixture.projects[key].id,title:'Synthetic task'};}
   fixture.editorial={automatico:{clientId:fixture.users.clientA.id,postId:randomUUID(),publicationId:randomUUID(),title:EDITORIAL_TITLE}};
-  fixture.reports={clientA:{id:randomUUID(),clientId:fixture.users.clientA.id,projectId:fixture.projects.clientA.id,title:REPORT_TITLE}};
   fixture.internal={fileId:randomUUID(),accountId:randomUUID(),externalPostId:'ci-e2e-media-0123456789ab',permalink:'https://www.instagram.com/p/CIE2E0123456789ab/'};
   for(const realizedSql of [realized,null]) {
     const sql=seedDataSql(fixture,realizedSql)+'\n'+finalizeSql(fixture);
@@ -533,23 +482,21 @@ async function selfTest() {
     assert.equal((sql.match(/INSERT INTO public.user_roles/g)||[]).length,5);
     assert(!sql.includes('UPDATE public.user_roles'));
     assert(sql.includes('OR EXISTS(SELECT 1 FROM public.user_roles)'));
-    assert(!/INSERT INTO public\.reports|UPDATE public\.(editorial|reports|files)|UPDATE social_private/i.test(sql));
+    assert(!/INTO public\.reports|UPDATE public\.(editorial|reports|files)|UPDATE social_private/i.test(sql));
     assert.equal((sql.match(/INSERT INTO social_private\.autopublish_jobs\(/g)||[]).length,1);
     assert(sql.includes("'done',1,"));
     assert(sql.includes('E2E_UNREVIEWED_FIXTURE_TRIGGER') && sql.includes('E2E_REALIZED_FUNCTION_CONTRACT'));
     assert.equal(sql.includes('CREATE OR REPLACE FUNCTION public.editorial_publication_realized'),Boolean(realizedSql));
     assert.equal((sql.match(/SET seeded=true/g)||[]).length,1);
-    assert(sql.indexOf('SET seeded=true')>sql.indexOf('E2E_PUBLISHED_REPORT_MISMATCH'));
+    assert(sql.indexOf('SET seeded=true')>sql.indexOf('E2E_FINAL_ROWS_MISMATCH'));
+    // reports empty in the precondition, after the editorial insert and at finalize; no count tolerance.
+    assert.equal((sql.match(/EXISTS\(SELECT 1 FROM public\.reports\)/g)||[]).length,3);
+    assert(!/count\(\*\) FROM public\.reports/.test(sql));
   }
-  const body=reportBody(fixture);
-  assert(body.includes('"metrics":{"clicks":null,"engagement":0.0,"reach":1250}'));
-  assert(body.includes('"status":"published"') && body.includes('"title":"Campanha de teste"'));
-  assert(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(JSON.parse(body).summary));
-  assert(!body.includes(fixture.users.admin.password));
   assert.throws(()=>validateFixture({...fixture,supabaseUrl:'https://remote.supabase.co'}));
   assert.throws(()=>validateFixture({...fixture,editorial:{automatico:{...fixture.editorial.automatico,clientId:fixture.users.clientB.id}}}));
-  assert.throws(()=>validateFixture({...fixture,reports:{clientA:{...fixture.reports.clientA,projectId:fixture.projects.clientB.id}}}));
-  console.log('CI E2E seed self-test passed: CI, loopback, redirect, synthetic identity, single report write, reviewed triggers, read-only Realizado preview, no credential SQL and data-preserving role guards.');
+  assert.throws(()=>validateFixture({...fixture,reports:{clientA:{id:randomUUID(),clientId:fixture.users.clientA.id}}}));
+  console.log('CI E2E seed self-test passed: CI, loopback, redirect, synthetic identity, no report write (reports empty throughout), reviewed triggers, read-only Realizado preview, no credential SQL and data-preserving role guards.');
 }
 async function main() {
   if(process.argv[2]==='--self-test'){await selfTest();return;}
