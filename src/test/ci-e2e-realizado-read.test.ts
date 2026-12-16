@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import {
   isClientHistoryRead, isClientTaskLinksRead, isProductStateRead, isPublicationRealizedRead,
+  isWorkTimeTotalRead,
 } from "../../e2e/support/read-contract";
 
 const origin = "http://127.0.0.1:54321";
@@ -172,10 +173,109 @@ describe("the isolated browser's exact client task-links read contract", () => {
   });
 });
 
+// Admin Realizado mounts the top-bar timer: tempo_de_trabalho_total, a
+// reviewed STABLE SECURITY INVOKER SELECT (see e2e/support/read-contract.ts).
+describe("the isolated browser's exact work-time total read contract", () => {
+  const total = `${origin}/rest/v1/rpc/tempo_de_trabalho_total`;
+  const clientId = "3b5c7d9e-1f20-4a3b-9c4d-5e6f7a8b9c0d";
+  const excluir = "4c6d8e0f-2a31-4b4c-8d5e-6f7a8b9c0d1e";
+  const desde = new Date(Date.UTC(2026, 11, 1, 3)).toISOString();
+  const ok = (ex: string | null) => JSON.stringify({ _client_id: clientId, _desde: desde, _excluir: ex });
+
+  it("permits the reviewed read with an excluded segment or null", () => {
+    expect(isWorkTimeTotalRead("POST", total, ok(excluir))).toBe(true);
+    expect(isWorkTimeTotalRead("POST", total, ok(null))).toBe(true);
+  });
+
+  it("permits the SDK's actual call shape (lerTotalDoMes)", async () => {
+    for (const ex of [excluir, null]) {
+      const { requests, client } = recordingClient(isWorkTimeTotalRead, 0);
+      const { error } = await client.rpc("tempo_de_trabalho_total", {
+        _client_id: clientId,
+        _desde: new Date(Date.parse(desde)).toISOString(),
+        _excluir: ex,
+      });
+      expect(error).toBeNull();
+      expect(requests).toEqual([true]);
+    }
+  });
+
+  it("blocks the SDK switching to GET", async () => {
+    const viaGet = recordingClient(isWorkTimeTotalRead, 0);
+    await viaGet.client.rpc("tempo_de_trabalho_total",
+      { _client_id: clientId, _desde: desde, _excluir: null }, { get: true });
+    expect(viaGet.requests).toEqual([false]);
+  });
+
+  it.each([
+    "https://remote.supabase.co/rest/v1/rpc/tempo_de_trabalho_total",
+    "http://localhost:54321/rest/v1/rpc/tempo_de_trabalho_total",
+    "http://127.0.0.1:54322/rest/v1/rpc/tempo_de_trabalho_total",
+    "http://127.0.0.1:4173/rest/v1/rpc/tempo_de_trabalho_total",
+    "http://user:pass@127.0.0.1:54321/rest/v1/rpc/tempo_de_trabalho_total",
+    `${origin}/rest/v1/rpc/tempo_de_trabalho_registrar`,
+    `${origin}/rest/v1/rpc/Tempo_De_Trabalho_Total`,
+    `${origin}/rest/v1/tempo_de_trabalho`,
+    `${total}/`,
+    `${total}?select=*`,
+    `${total}?_client_id=eq.${clientId}`,
+    `${total}#fragment`,
+    `${total}%00`,
+  ])("blocks different destination %s", (target) => {
+    expect(isWorkTimeTotalRead("POST", target, ok(null))).toBe(false);
+  });
+
+  it.each(["GET", "HEAD", "PATCH", "DELETE", "PUT", "OPTIONS", "post"])("blocks method %s", (method) => {
+    expect(isWorkTimeTotalRead(method, total, ok(null))).toBe(false);
+  });
+
+  it.each([
+    { _client_id: clientId, _desde: desde },
+    { _client_id: clientId, _desde: desde, _excluir: null, segundos: 1 },
+    { _desde: desde, _client_id: clientId, _excluir: null },
+    { _client_id: clientId.toUpperCase(), _desde: desde, _excluir: null },
+    { _client_id: "invalid", _desde: desde, _excluir: null },
+    { _client_id: null, _desde: desde, _excluir: null },
+    { _client_id: clientId, _desde: null, _excluir: null },
+    { _client_id: clientId, _desde: "2026-12-01", _excluir: null },
+    { _client_id: clientId, _desde: "2026-12-01T03:00:00Z", _excluir: null },
+    { _client_id: clientId, _desde: "2026-12-01T03:00:00.000+00:00", _excluir: null },
+    { _client_id: clientId, _desde: "2026-02-30T03:00:00.000Z", _excluir: null },
+    { _client_id: clientId, _desde: 1764558000000, _excluir: null },
+    { _client_id: clientId, _desde: desde, _excluir: "invalid" },
+    { _client_id: clientId, _desde: desde, _excluir: excluir.toUpperCase() },
+    { _client_id: clientId, _desde: desde, _excluir: "" },
+    { _client_id: clientId, _desde: desde, _excluir: [excluir] },
+    { _client_id: `${clientId}'; delete from tempo_de_trabalho; --`, _desde: desde, _excluir: null },
+    {}, [], null,
+  ])("rejects malformed or widened payload %#", (payload) => {
+    expect(isWorkTimeTotalRead("POST", total, JSON.stringify(payload))).toBe(false);
+  });
+
+  it.each([
+    null, "", "{", "{}",
+    ok(null).replace(":", ": "),
+    `${ok(null)}\n`,
+    ` ${ok(null)}`,
+  ])("rejects a body that is not byte-for-byte the SDK serialization %#", (raw) => {
+    expect(isWorkTimeTotalRead("POST", total, raw)).toBe(false);
+  });
+
+  it("does not open the other reviewed endpoints, and they do not open it", () => {
+    expect(isWorkTimeTotalRead("POST", endpoint, ok(null))).toBe(false);
+    expect(isWorkTimeTotalRead("POST", `${origin}/rest/v1/rpc/produto_estado`, ok(null))).toBe(false);
+    expect(isProductStateRead("POST", total, "{}")).toBe(false);
+    expect(isClientTaskLinksRead("POST", total, "{}")).toBe(false);
+    expect(isPublicationRealizedRead("POST", total, body)).toBe(false);
+    expect(isClientHistoryRead("POST", total, ok(null))).toBe(false);
+  });
+});
+
 // Financeiro admin calls no read RPC on load; nothing was unblocked for it.
 describe("finance RPCs stay outside every read contract", () => {
   const contracts: Contract[] = [
     isClientHistoryRead, isClientTaskLinksRead, isProductStateRead, isPublicationRealizedRead,
+    isWorkTimeTotalRead,
   ];
 
   it.each([

@@ -67,6 +67,35 @@ export function isClientTaskLinksRead(method: string, raw: string, body: string 
     && body === "{}";
 }
 
+// tempo_de_trabalho_total(uuid, timestamptz, uuid) — the top-bar timer's month
+// total (lerTotalDoMes in src/lib/cronometro/envio.ts), fired by the admin
+// Realizado screen. Reviewed SQL in
+// supabase/migrations/20260928090000_tempo_de_trabalho.sql: LANGUAGE sql
+// STABLE SECURITY INVOKER, search_path '', one SELECT sum(segundos) from
+// tempo_de_trabalho scoped to auth.uid() (RLS applies); no DML, no volatile
+// call. EXECUTE only for authenticated/service_role. Accept exactly the body
+// supabase-js serializes: { _client_id: uuid, _desde: toISOString(),
+// _excluir: uuid | null }, in that key order, on the fixed loopback endpoint
+// with no query string, hash or credentials.
+const lowerUuid = (value: unknown): value is string => typeof value === "string"
+  && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
+
+export function isWorkTimeTotalRead(method: string, raw: string, body: string | null): boolean {
+  try {
+    if (method !== "POST" || raw !== `${CI_E2E_API_ORIGIN}/rest/v1/rpc/tempo_de_trabalho_total` || !body) return false;
+    const value: unknown = JSON.parse(body);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const args = value as Record<string, unknown>;
+    return Object.keys(args).join(",") === "_client_id,_desde,_excluir"
+      && lowerUuid(args._client_id)
+      && iso(args._desde)
+      && (args._excluir === null || lowerUuid(args._excluir))
+      && body === JSON.stringify({ _client_id: args._client_id, _desde: args._desde, _excluir: args._excluir });
+  } catch {
+    return false;
+  }
+}
+
 // Financeiro admin (/financeiro, AdminFinanceiro): no read RPC is called on
 // load. financial_overview_v2, financial_cash_flow_v2 and
 // financial_client_summaries_v2 belong to components/finance/FinanceV2.tsx,

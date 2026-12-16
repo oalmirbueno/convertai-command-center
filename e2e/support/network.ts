@@ -2,6 +2,7 @@ import { test as base, expect, type BrowserContext } from "@playwright/test";
 import { CI_E2E_API_ORIGIN, CI_E2E_APP_ORIGIN } from "../../config/ci-e2e-environment";
 import {
   isClientHistoryRead, isClientTaskLinksRead, isProductStateRead, isPublicationRealizedRead,
+  isWorkTimeTotalRead,
 } from "./read-contract";
 import { observedWorkTable, observeWorkReads, summarizeWorkRead, type WorkReadObservation } from "./work-reads";
 
@@ -92,8 +93,13 @@ export async function installEgressGuard(context: BrowserContext): Promise<Egres
       && isPublicationRealizedRead(request.method(), raw, request.postData());
     const clientTaskLinksRead = isApi && url.pathname === "/rest/v1/rpc/editorial_client_task_links"
       && isClientTaskLinksRead(request.method(), raw, request.postData());
+    // Admin Realizado mounts the top-bar timer: tempo_de_trabalho_total, a
+    // reviewed STABLE SECURITY INVOKER SELECT (see read-contract.ts).
+    const workTimeTotalRead = isApi && url.pathname === "/rest/v1/rpc/tempo_de_trabalho_total"
+      && isWorkTimeTotalRead(request.method(), raw, request.postData());
     const outsideReadContract = isApi && request.method() !== "OPTIONS"
       && !clientHistoryRead && !productStateRead && !publicationRealizedRead && !clientTaskLinksRead
+      && !workTimeTotalRead
       && (
         (!["GET", "HEAD"].includes(request.method()) && !normalLoginPost)
         || url.pathname.startsWith("/rest/v1/rpc/")
