@@ -6,6 +6,8 @@ import { ROTULO_DO_TIPO, type PedidoDoDono } from "@/lib/esteiraLinha/precisaDeV
 import {
   armazenamentoDoAparelho, contadorDoPrecisaDeVoce, gravarAvisos, lerAvisosGuardados,
 } from "@/lib/esteiraLinha/preferenciasDaEsteira";
+import { chaveDoPedidoDoDono, separarArquivados } from "@/lib/precisaArquivo";
+import { BotaoArquivar, ListaDeArquivados, useArquivoDoPrecisa } from "@/components/precisa-arquivo/ArquivoDoPrecisa";
 
 /**
  * Teto da lista aberta: passou disso, rola por dentro da caixa (pedido do
@@ -36,11 +38,39 @@ function useAvisoAberto() {
  * precisam de você"), e abre no clique. Sem pedido, não ocupa espaço; só a
  * leitura incompleta deixa uma linha discreta.
  */
-export default function CaixaPrecisaDeVoce({ pedidos, carregando, incompleta }: { pedidos: PedidoDoDono[]; carregando: boolean; incompleta: boolean }) {
+export default function CaixaPrecisaDeVoce({ pedidos: todosOsPedidos, carregando, incompleta }: { pedidos: PedidoDoDono[]; carregando: boolean; incompleta: boolean }) {
   const [aberta, alternar] = useAvisoAberto();
+  // Arquivo por ocorrência (16/12): só admin; sem a migration, a lista fica igual e as ações somem.
+  const arquivo = useArquivoDoPrecisa("esteira");
   if (carregando) return null;
 
+  const separacao = separarArquivados<PedidoDoDono>(todosOsPedidos, chaveDoPedidoDoDono, arquivo.ativo ? arquivo.leitura : null);
+  const pedidos = separacao.visiveis;
+  const arquivados = arquivo.ativo ? (
+    <ListaDeArquivados
+      className="mx-2 mb-2"
+      itens={separacao.arquivados.map((a) => ({
+        chave: a.chave,
+        assunto: a.pedido.oQue,
+        detalhe: a.pedido.cliente ? <p className={juntar(texto.auxiliar, "mt-0.5")}>{ROTULO_DO_TIPO[a.pedido.tipo]} · {a.pedido.cliente}</p> : <p className={juntar(texto.auxiliar, "mt-0.5")}>{ROTULO_DO_TIPO[a.pedido.tipo]}</p>,
+        arquivadoEm: a.info.arquivadoEm,
+        motivo: a.info.motivo,
+      }))}
+      onRestaurar={arquivo.restaurar}
+    />
+  ) : null;
+
   if (pedidos.length === 0) {
+    if (separacao.arquivados.length > 0) {
+      return (
+        <div className="shrink-0" data-precisa-de-voce="arquivada">
+          <p className={juntar(texto.auxiliar, "mb-2")} role="status">
+            Precisa de você: nada pendente fora do arquivo.{incompleta ? " Parte da lista não pôde ser lida agora." : ""}
+          </p>
+          {arquivados}
+        </div>
+      );
+    }
     if (!incompleta) return null;
     return (
       <p className={juntar(texto.auxiliar, "shrink-0")} data-precisa-de-voce="vazia" role="status">
@@ -80,24 +110,31 @@ export default function CaixaPrecisaDeVoce({ pedidos, carregando, incompleta }: 
           className={juntar("mx-2 mb-2 divide-y divide-border rounded-md bg-muted", CLASSES_DA_LISTA_DO_AVISO)}
           data-rolagem-do-aviso=""
         >
-          {pedidos.map((p) => (
-            <li key={p.chave} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5" data-pedido-do-dono={p.chave} data-tipo={p.tipo}>
-              <div className="min-w-0 flex-1 basis-64">
-                <p className="flex flex-wrap items-center gap-1.5">
-                  <span className={juntar(etiqueta, "bg-foreground/10 text-foreground")}>{ROTULO_DO_TIPO[p.tipo]}</span>
-                  {p.cliente && <span className="text-[12px] font-medium text-foreground">{p.cliente}</span>}
-                </p>
-                <p className="mt-1 break-words text-[13px] font-medium leading-5 text-foreground">{p.oQue}</p>
-                {p.porQue && <p className={juntar(texto.auxiliar, "mt-0.5 break-words")}>{p.porQue}</p>}
-              </div>
-              <Link to={p.link} className={juntar(botao.primario, "h-8 shrink-0")} aria-label={`Resolver em ${p.onde}: ${p.oQue}`}>
-                {p.onde}
-                <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
+          {pedidos.map((p) => {
+            const chaveDoArquivo = arquivo.ativo ? chaveDoPedidoDoDono(p) : null;
+            return (
+              <li key={p.chave} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5" data-pedido-do-dono={p.chave} data-tipo={p.tipo}>
+                <div className="min-w-0 flex-1 basis-64">
+                  <p className="flex flex-wrap items-center gap-1.5">
+                    <span className={juntar(etiqueta, "bg-foreground/10 text-foreground")}>{ROTULO_DO_TIPO[p.tipo]}</span>
+                    {p.cliente && <span className="text-[12px] font-medium text-foreground">{p.cliente}</span>}
+                  </p>
+                  <p className="mt-1 break-words text-[13px] font-medium leading-5 text-foreground">{p.oQue}</p>
+                  {p.porQue && <p className={juntar(texto.auxiliar, "mt-0.5 break-words")}>{p.porQue}</p>}
+                </div>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {chaveDoArquivo && <BotaoArquivar assunto={p.oQue} onConfirmar={(motivo) => arquivo.arquivar(chaveDoArquivo, motivo)} />}
+                  <Link to={p.link} className={juntar(botao.primario, "h-8 shrink-0")} aria-label={`Resolver em ${p.onde}: ${p.oQue}`}>
+                    {p.onde}
+                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
+      {aberta && arquivados}
     </section>
   );
 }

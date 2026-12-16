@@ -12,9 +12,11 @@ import {
 import { OverflowMenu, StatCard, StatGrid, StatusPill, type Tone } from "@/components/ds";
 import {
   destinoDaCampanha, destinoDoFeito, destinoDoPedido, destinoDoRisco, normalizarResumo, resumoEstaVazio, rpcAusente,
-  type ClienteEmRisco, type NivelDoDia, type ResumoDoDia, type TipoDoPedido,
+  type ClienteEmRisco, type NivelDoDia, type PedidoDoDia, type ResumoDoDia, type TipoDoPedido,
 } from "@/lib/resumoDoDia";
 import { lerDecisoesDasMensagens } from "@/lib/mensagensAutomaticas";
+import { chaveDoPedidoDoDia, separarArquivados } from "@/lib/precisaArquivo";
+import { BotaoArquivar, ListaDeArquivados, useArquivoDoPrecisa } from "@/components/precisa-arquivo/ArquivoDoPrecisa";
 
 /*
  * Hoje (26/10/2026). Decisão do dono: "1 resumo por dia numa tela Hoje + 1
@@ -177,7 +179,11 @@ export default function Hoje() {
   // Cobranças para aprovar e o modelo do lembrete sem aprovação (27/10): só quando pedem decisão.
   const decisoesDasMensagens = useQuery({ queryKey: ["mensagens-automaticas-decisoes"], refetchInterval: 5 * 60_000, queryFn: lerDecisoesDasMensagens });
   const pedidosDasMensagens = normalizarResumo({ precisa_de_voce: decisoesDasMensagens.data ?? [] }).precisaDeVoce;
-  const pedidos = (r?.precisaDeVoce ?? []).concat(pedidosDasMensagens);
+  const todosOsPedidos = (r?.precisaDeVoce ?? []).concat(pedidosDasMensagens);
+  // Arquivo do "Precisa de você" (16/12): só admin; sem a migration, nada some e as ações não aparecem.
+  const arquivo = useArquivoDoPrecisa("hoje");
+  const separacao = separarArquivados<PedidoDoDia>(todosOsPedidos, chaveDoPedidoDoDia, arquivo.ativo ? arquivo.leitura : null);
+  const pedidos = separacao.visiveis;
   const logoDe = (id: string | null) => (id ? identidades.data?.get(id)?.profile_picture_url ?? null : null);
   const navegar = useNavigate();
   const [escolhida, setEscolhida] = useState<AbaDoDia | null>(null);
@@ -223,8 +229,12 @@ export default function Hoje() {
                       const d = destinoDoPedido(p);
                       const cara = CARA_DO_PEDIDO[p.tipo];
                       const { origem, assunto } = partesDoNome(p.nome);
+                      const chaveDoArquivo = arquivo.ativo ? chaveDoPedidoDoDia(p) : null;
                       return (
-                        <li key={p.chave} className="min-w-0" data-pedido-do-dia={p.tipo}>
+                        <li key={p.chave} className="relative min-w-0" data-pedido-do-dia={p.tipo}>
+                          {chaveDoArquivo && (
+                            <BotaoArquivar className="absolute right-3 top-3 z-10 bg-card" assunto={p.nome} onConfirmar={(motivo) => arquivo.arquivar(chaveDoArquivo, motivo)} />
+                          )}
                           <CartaoQueLeva para={d.rota} rotulo={`${d.rotulo}: ${p.nome}`}>
                             <span className="flex min-w-0 items-center">
                               <span className="mr-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">{cara.icone}</span>
@@ -238,6 +248,12 @@ export default function Hoje() {
                         </li>
                       );
                     }} />
+                  )}
+                  {arquivo.ativo && (
+                    <ListaDeArquivados
+                      itens={separacao.arquivados.map((a) => ({ chave: a.chave, assunto: a.pedido.nome, arquivadoEm: a.info.arquivadoEm, motivo: a.info.motivo }))}
+                      onRestaurar={arquivo.restaurar}
+                    />
                   )}
                 </Parte>
 

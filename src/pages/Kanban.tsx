@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useMemo, useRef, type DragEvent, type MouseEvent as EventoDeMouse, type PointerEvent as EventoDePonteiro } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTasks, useTeamMembers, useProjects } from "@/hooks/useSupabaseData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,13 +11,14 @@ import { useDiasPrioritarios } from "@/lib/diaPrioritarioApi";
 import { notifyUser } from "@/lib/notifyHelpers";
 import { sendTaskAttachmentsToApproval } from "@/lib/reviewToApproval";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Plus, X, Paperclip, CalendarIcon, Trash2, MoreVertical, ArrowRight, SlidersHorizontal } from "lucide-react";
+import { Plus, X, Paperclip, CalendarIcon, Trash2, MoreVertical, ArrowRight, SlidersHorizontal, Archive } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import CreateTaskModal from "@/components/admin/CreateTaskModal";
 import TaskDetailDrawer from "@/components/admin/TaskDetailDrawer";
 import { toast } from "sonner";
 import { MenuDeContexto, type ItemDeMenu } from "@/components/ui/menu-de-contexto";
+import { JanelaDoMotivo, useArquivoDeTarefas, type PedidoDeMotivo } from "@/components/execucao/ArquivoDeTarefas";
 import { useCelular } from "@/hooks/useCelular";
 import { useArrastoPorToque } from "@/hooks/useArrastoPorToque";
 import { format } from "date-fns";
@@ -161,6 +162,8 @@ type AcoesDoCartao = {
   menu: (e: EventoDeMouse<HTMLElement>, task: any) => void;
   mover: (task: any, colId: string) => void;
   excluir: (task: any) => void;
+  /** 16/12/2026: abre a janela do motivo; só grava no clique em "Arquivar" (RPC archive_task). */
+  arquivar: (task: any) => void;
   /** Toque/caneta: segurar ~300 ms pega o cartão (useArrastoPorToque). */
   tocar: (e: EventoDePonteiro<HTMLElement>, taskId: string) => void;
   /** Um toque está esperando ou arrastando: o arrasto nativo fica de fora. */
@@ -194,6 +197,7 @@ const CartaoDaTarefa = memo(function CartaoDaTarefa({
   acoes,
   diaPrioritario = null,
   compacto = false,
+  podeArquivar = false,
 }: {
   task: any;
   colId: string;
@@ -209,6 +213,8 @@ const CartaoDaTarefa = memo(function CartaoDaTarefa({
   diaPrioritario?: number | null;
   /** 16/10/2026: celular (< 768 px) — título, uma linha de apoio e no máximo um selo. */
   compacto?: boolean;
+  /** 16/12/2026: admin com a migration 20261216120000 no banco vê "Arquivar tarefa" no menu. */
+  podeArquivar?: boolean;
 }) {
   // Captação ou gravação com data: diz se cai no Dia Prioritário (preferência, nunca trava).
   const noDia = !isClient && task.due_date && ehCaptacao(task) ? coincideComODia(task.due_date, diaPrioritario) : null;
@@ -254,6 +260,22 @@ const CartaoDaTarefa = memo(function CartaoDaTarefa({
               <ArrowRight className="ml-auto h-3 w-3 text-muted-foreground" aria-hidden="true" />
             </button>
           ))}
+        {podeArquivar && (
+          <>
+            <div className="my-1 border-t border-border" />
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                acoes.arquivar(task);
+              }}
+              className={juntar("flex w-full items-center rounded px-2 py-2 text-left text-[13px] text-foreground hover:bg-muted", foco)}
+            >
+              <Archive className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+              Arquivar tarefa…
+            </button>
+          </>
+        )}
         {!requestIdFromTaskSource(task.source) && (
           <>
             <div className="my-1 border-t border-border" />
@@ -461,6 +483,27 @@ export default function Kanban() {
   const isMobile = useCelular();
 
   const isClient = profile?.role === "client";
+  const navigate = useNavigate();
+  /*
+   * 16/12/2026 (arquivo de tarefas): a migration 20261216120000 pode não estar no banco.
+   * Sem ela, o quadro segue como antes (nada é filtrado e "Arquivar" não aparece).
+   * Arquivar é só de admin (o banco também recusa os outros) e só grava no clique em
+   * "Arquivar" da JanelaDoMotivo, que invalida ["tasks"]: o quadro relê e o cartão sai.
+   */
+  const isAdmin = profile?.role === "admin";
+  const { disponivel: arquivoNoBanco } = useArquivoDeTarefas();
+  const podeArquivar = isAdmin && arquivoNoBanco;
+  const [pedidoDeMotivo, setPedidoDeMotivo] = useState<PedidoDeMotivo | null>(null);
+  const pedirArquivamento = (task: any) => {
+    if (!podeArquivar || !task?.id || task.archived_at) return;
+    setPedidoDeMotivo({ tipo: "arquivar", taskId: String(task.id), titulo: task.title });
+  };
+  // Execução > Trabalho > Arquivadas: guarda só a aba e a visão da tela (navegador), nada no banco.
+  const abrirArquivadas = () => {
+    gravarEstadoDaTela("execucao:aba:v2", "trabalho", "/execucao");
+    gravarEstadoDaTela("execucao:visao:v2", "arquivadas", "/execucao");
+    navigate("/execucao");
+  };
 
   // ── Realtime subscription (Ops pull is server-side only) ────────────────
   useEffect(() => {
@@ -638,6 +681,8 @@ export default function Kanban() {
   // Refiltrar 1.290 tarefas só quando a lista ou um filtro muda (e não a
   // cada troca da posição sob o mouse durante o arrasto).
   const filteredTasks = useMemo(() => (tasks || []).filter((t: any) => {
+    // 16/12: arquivada sai do quadro (só com a migration no banco; sem ela, archived_at nem existe).
+    if (arquivoNoBanco && t.archived_at) return false;
     if (
       filterClient &&
       projectClientById.get(t.project_id) !== filterClient
@@ -693,7 +738,7 @@ export default function Kanban() {
     if (!a.due_date) return 1;
     if (!b.due_date) return -1;
     return new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
-  }), [tasks, filterClient, filterProject, filterDeliveryType, filterArea, filterAssignee, filterPriority, filterDateFrom, filterDateTo, sortBy, projectClientById, designMemberIds]);
+  }), [tasks, arquivoNoBanco, filterClient, filterProject, filterDeliveryType, filterArea, filterAssignee, filterPriority, filterDateFrom, filterDateTo, sortBy, projectClientById, designMemberIds]);
 
   // Drag-over indicator: which task and which side
   const [dragOver, setDragOver] = useState<{ id: string; position: "top" | "bottom" } | null>(null);
@@ -708,6 +753,7 @@ export default function Kanban() {
       menu: (e, task) => acoesRef.current?.menu(e, task),
       mover: (task, colId) => acoesRef.current?.mover(task, colId),
       excluir: (task) => acoesRef.current?.excluir(task),
+      arquivar: (task) => acoesRef.current?.arquivar(task),
       tocar: (e, taskId) => acoesRef.current?.tocar(e, taskId),
       toqueEmAndamento: () => Boolean(acoesRef.current?.toqueEmAndamento()),
     }),
@@ -1099,6 +1145,10 @@ export default function Kanban() {
         if (c.id === canonicalTaskStatus(task.status)) continue;
         itens.push({ rotulo: `Mover para ${c.title}`, acao: () => void changeStatus(task, c.id) });
       }
+      if (podeArquivar && !task.archived_at) {
+        itens.push({ separador: true });
+        itens.push({ rotulo: "Arquivar tarefa…", acao: () => pedirArquivamento(task) });
+      }
       if (!requestIdFromTaskSource(task.source)) {
         itens.push({ separador: true });
         itens.push({ rotulo: "Excluir", destrutivo: true, acao: () => setDeleteTask(task) });
@@ -1231,6 +1281,7 @@ export default function Kanban() {
           aoFechar={() => setMenuTarefa(null)}
         />
       )}
+      {podeArquivar && <JanelaDoMotivo pedido={pedidoDeMotivo} aoFechar={() => setPedidoDeMotivo(null)} />}
       <ConfirmModal
         open={!!deleteTask}
         title="Excluir tarefa"
@@ -1460,6 +1511,7 @@ export default function Kanban() {
       acoes={acoesDoCartao}
       diaPrioritario={diaDoClientePorId.get(projectClientById.get(task.project_id) || "") ?? null}
       compacto={isMobile}
+      podeArquivar={podeArquivar && !task.archived_at}
     />
   );
 
@@ -1558,6 +1610,7 @@ export default function Kanban() {
     },
     mover: (task, colId) => void changeStatus(task, colId),
     excluir: (task) => setDeleteTask(task),
+    arquivar: (task) => pedirArquivamento(task),
     tocar: (e, taskId) => toque.tocar(e, taskId),
     toqueEmAndamento: () => toque.emAndamento(),
   };
@@ -1589,6 +1642,19 @@ export default function Kanban() {
         // só o botão "Filtros" (cliente e projeto dentro dele).
         <>
           {FiltersBar}
+          {/* 16/12: arquivadas saem do quadro; ver e restaurar fica em Execução > Trabalho > Arquivadas. */}
+          {podeArquivar && (
+            <button
+              type="button"
+              onClick={abrirArquivadas}
+              className={juntar(botao.discreto, "mr-2 h-9 px-2.5 text-[13px]")}
+              aria-label="Ver tarefas arquivadas (Execução > Trabalho > Arquivadas)"
+              title="Ver tarefas arquivadas (Execução > Trabalho > Arquivadas)"
+            >
+              <Archive className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Arquivadas</span>
+            </button>
+          )}
           {!isClient && (
             <button
               type="button"

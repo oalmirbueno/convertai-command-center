@@ -46,6 +46,8 @@ import {
 import { MenuDeContexto, type ItemDeMenu } from "@/components/ui/menu-de-contexto";
 import { alternarFechadas, areaComecaFechada } from "@/lib/execucaoAreas";
 import { excluirTarefa } from "@/lib/taskDelete";
+import { IndicadoresDeConclusao, JanelaDoMotivo, TarefasArquivadas, useArquivoDeTarefas, type PedidoDeMotivo } from "@/components/execucao/ArquivoDeTarefas";
+import { rotuloConclusao } from "@/lib/tarefasArquivo";
 import DonoDaTarefa from "@/components/execucao/DonoDaTarefa";
 import PrimeiraLeitura, { EsqueletoDeCartoes } from "@/components/execucao/PrimeiraLeitura";
 import { registrarDecisaoDoDono, type ClienteDaDecisao } from "@/lib/decisaoDoVinculo";
@@ -177,7 +179,7 @@ const ABAS = [
   { id: "central", rotulo: "Central", visoes: ["central"] },
   { id: "performance", rotulo: "Performance Meta", visoes: ["performance"] },
   { id: "pessoas", rotulo: "Escritório", visoes: ["escritorio", "hierarquia"] },
-  { id: "trabalho", rotulo: "Trabalho", visoes: ["atividade", "quadro", "execucoes", "fila", "in_progress", "done"] },
+  { id: "trabalho", rotulo: "Trabalho", visoes: ["atividade", "quadro", "execucoes", "fila", "in_progress", "done", "arquivadas"] },
   { id: "feito", rotulo: "O que foi feito", visoes: [] },
   { id: "relatorios", rotulo: "Relatórios", visoes: ["relatorios"] },
 ] as const;
@@ -216,6 +218,8 @@ const VISOES = [
   { id: "fila", rotulo: "Fila por operador" },
   { id: "in_progress", rotulo: "Em andamento" },
   { id: "done", rotulo: "Concluídas com evidência" },
+  // 16/12: só admin e só com a migration 20261216120000 aplicada (visoesDaAba esconde fora disso).
+  { id: "arquivadas", rotulo: "Arquivadas" },
   { id: "esperando", rotulo: "Tudo que espera você" },
   { id: "review", rotulo: "Em revisão" },
   { id: "awaiting_input", rotulo: "Aguardando insumo" },
@@ -349,6 +353,15 @@ export default function AdminExecucao() {
   /** Vínculo sem tarefa ativa fica no histórico, fora do quadro por padrão. */
   const [mostrarEncerradas, setMostrarEncerradas] = useEstadoDaTela<boolean>("execucao:encerradas", false, { validar: (v) => typeof v === "boolean" });
   const queryClient = useQueryClient();
+  /*
+   * 16/12 (arquivo de tarefas): a migration 20261216120000 pode não estar no banco ainda.
+   * Sem ela, as leituras seguem sem as colunas novas e as ações de arquivo não aparecem.
+   * Arquivar e restaurar são só de admin (o banco também recusa os outros).
+   */
+  const ehAdmin = profile?.role === "admin";
+  const { disponivel: arquivoNoBanco, lido: arquivoLido } = useArquivoDeTarefas();
+  const podeArquivar = ehAdmin && arquivoNoBanco;
+  const [pedidoDeMotivo, setPedidoDeMotivo] = useState<PedidoDeMotivo | null>(null);
   const destacadoRef = useRef<HTMLDivElement | null>(null);
   /**
    * 26/10 (dono: "a execução está muito pesada"): a Central e a Performance têm as próprias
@@ -485,17 +498,19 @@ export default function AdminExecucao() {
    * mapa anterior na tela enquanto lê, em vez de apagar nomes e clientes de todos os cartões.
    */
   const { data: tarefas = SEM_TAREFAS, isSuccess: tarefasProntas, isPlaceholderData: tarefasEmTroca } = useQuery({
-    queryKey: ["operador-tarefas", taskIds.join(",")],
+    queryKey: ["operador-tarefas", taskIds.join(","), arquivoNoBanco],
     queryFn: async () => {
       if (taskIds.length === 0) return new Map<string, any>();
       // FK nomeada: projects aponta para profiles por client_id E por
       // created_by, e sem escolher o caminho a consulta inteira e recusada.
       const lotes: string[][] = [];
       for (let i = 0; i < taskIds.length; i += LOTE_DE_IDS) lotes.push(taskIds.slice(i, i + LOTE_DE_IDS));
+      // 16/12: archived_at e completed_at só quando a migration está no banco (sem ela a leitura inteira falharia).
+      const colunasDoArquivo = arquivoNoBanco ? ", archived_at, completed_at" : "";
       const respostas = await Promise.all(lotes.map(async (lote) => {
         const { data, error } = await (supabase as any)
           .from("tasks")
-          .select("id, title, status, deleted_at, due_date, assigned_to, project_id, source, ops_node_id, delivery_type, description, project:projects!tasks_project_id_fkey(name, client:profiles!projects_client_id_fkey(id, full_name, company_name))")
+          .select(`id, title, status, deleted_at, due_date, assigned_to, project_id, source, ops_node_id, delivery_type, description${colunasDoArquivo}, project:projects!tasks_project_id_fkey(name, client:profiles!projects_client_id_fkey(id, full_name, company_name))`)
           .in("id", lote);
         // Erro nao vira mapa vazio: um mapa vazio faz a tela desenhar tarefa
         // sem projeto nem cliente, como se o dado nao existisse.
@@ -506,7 +521,7 @@ export default function AdminExecucao() {
       for (const linhas of respostas) for (const t of linhas) mapa.set(String(t.id), t);
       return mapa;
     },
-    enabled: flag === "on" && taskIds.length > 0,
+    enabled: flag === "on" && taskIds.length > 0 && arquivoLido,
     placeholderData: keepPreviousData,
     structuralSharing: mesmoMapaDeTarefas as never,
     // 19/10 (dono: "mais rápido"): título e descrição mudam pouco e são a leitura mais pesada da tela.
@@ -540,13 +555,16 @@ export default function AdminExecucao() {
    * verdade em vez de deixá-la como um painel que só sabe falar de si.
    */
   const { data: disponiveis = SEM_DISPONIVEIS } = useQuery({
-    queryKey: ["operador-tarefas-disponiveis"],
+    queryKey: ["operador-tarefas-disponiveis", arquivoNoBanco],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      let consulta = (supabase as any)
         .from("tasks")
         .select("id, title, status, due_date, assigned_to, project:projects!tasks_project_id_fkey(name, client:profiles!projects_client_id_fkey(id, full_name, company_name))")
         .in("status", ["backlog", "todo", "doing", "review"])
-        .is("deleted_at", null)
+        .is("deleted_at", null);
+      // 16/12: arquivada não espera operador.
+      if (arquivoNoBanco) consulta = consulta.is("archived_at", null);
+      const { data, error } = await consulta
         .order("due_date", { ascending: true, nullsFirst: false })
         .limit(200);
       // "Nenhuma tarefa esperando" e uma afirmacao forte. Nao pode sair de
@@ -554,7 +572,7 @@ export default function AdminExecucao() {
       if (error) throw new Error(error.message);
       return (data || []) as Array<Record<string, any>>;
     },
-    enabled: flag === "on",
+    enabled: flag === "on" && arquivoLido,
     refetchInterval: quadroEmPausa ? false : 60_000,
   });
 
@@ -758,8 +776,8 @@ export default function AdminExecucao() {
   /** As visões da aba atual: a faixa de baixo só mostra o que pertence a ela. */
   const visoesDaAba = useMemo(() => {
     const alvo = ABAS.find((a) => a.id === aba);
-    return VISOES.filter((v) => (alvo?.visoes as readonly string[] | undefined)?.includes(v.id));
-  }, [aba]);
+    return VISOES.filter((v) => (alvo?.visoes as readonly string[] | undefined)?.includes(v.id) && (v.id !== "arquivadas" || podeArquivar));
+  }, [aba, podeArquivar]);
 
   /*
    * A aba SEGUE a visão, e não o contrário.
@@ -798,7 +816,7 @@ export default function AdminExecucao() {
     if (visao === "fila") return vinculosVisiveis.filter((v) => ["queued", "in_progress"].includes(v.status));
     if (visao === "aprovacao") return vinculosVisiveis.filter((v) => precisaDecisao(v));
     if (visao === "done") return vinculosVisiveis.filter((v) => v.status === "done");
-    if (visao === "relatorios" || visao === "escritorio") return [];
+    if (visao === "relatorios" || visao === "escritorio" || visao === "arquivadas") return [];
     return vinculosVisiveis.filter((v) => v.status === visao);
   }, [vinculosVisiveis, visao]);
 
@@ -1039,6 +1057,12 @@ export default function AdminExecucao() {
         }),
       });
       itens.push({ rotulo: "Copiar código da tarefa (uso técnico)", acao: () => void copiar(String(v.kanban_task_id), "Código") });
+      // 16/12: arquivar não apaga nem muda status/prazo; pede motivo e fica no histórico (só admin).
+      if (t && podeArquivar && !t.deleted_at) {
+        itens.push(t.archived_at
+          ? { rotulo: "Restaurar tarefa…", acao: () => setPedidoDeMotivo({ tipo: "restaurar", taskId: String(t.id), titulo: t.title }) }
+          : { rotulo: "Arquivar tarefa…", acao: () => setPedidoDeMotivo({ tipo: "arquivar", taskId: String(t.id), titulo: t.title }) });
+      }
       // Excluir aqui e excluir de verdade, pela mesma regra do Kanban: a tarefa
       // sai, o vinculo vira "encerrado" e o diario do cliente guarda o descarte.
       if (t) {
@@ -1312,8 +1336,10 @@ export default function AdminExecucao() {
       : parado
         ? { tom: "text-warning", texto: `parado há ${diasParado(v)} dias${v.status === "awaiting_input" ? ": o agente espera uma resposta sua" : v.status === "review" ? ": esperando sua revisão" : v.status === "queued" ? ": na fila, nenhum agente pegou" : ""}` }
         : encerrado(v)
-          ? { tom: "text-muted-foreground", texto: "encerrado: tarefa concluída, arquivada ou excluída" }
+          ? { tom: "text-muted-foreground", texto: t?.archived_at ? `encerrado: tarefa arquivada em ${dataCurta(t.archived_at)}` : "encerrado: tarefa concluída, arquivada ou excluída" }
           : null;
+    // 16/12: data REAL de conclusão (completed_at); concluída antes do registro aparece "sem data registrada".
+    const conclusao = t && arquivoNoBanco ? rotuloConclusao(t) : "";
     const temMais = !!(v.last_action || v.last_evidence || v.next_step || nome.codigo || t?.project?.name);
     return (
       <div
@@ -1359,6 +1385,7 @@ export default function AdminExecucao() {
         <p className="mt-1 truncate text-[12px] leading-4 text-muted-foreground" title={nome.texto}>{nome.cliente} · {nome.area}</p>
 
         {aviso && <p className={juntar("mt-2 line-clamp-2 text-[12px] leading-4", aviso.tom)}>{aviso.texto}</p>}
+        {conclusao && <p className="mt-1 text-[12px] leading-4 text-muted-foreground" data-conclusao-real="">{conclusao}</p>}
 
         <div className="mt-auto flex min-w-0 items-center gap-2 pt-4 text-[12px] text-muted-foreground">
           <span className="inline-flex min-w-0 items-center gap-2" title={`humano: ${t?.assigned_to ? humanos.get(String(t.assigned_to)) || "?" : "sem responsável"}`}>
@@ -1572,7 +1599,11 @@ export default function AdminExecucao() {
       avatar: <FotoDoCliente nome={nomeCliente} clienteId={cliente?.id ? String(cliente.id) : null} tamanho="sm" />,
       titulo,
       // Travada: o motivo já aparece no desenho ("Parou aqui"); não repete em cima.
-      mensagem: fechada ? "A tarefa foi cancelada, arquivada ou excluída no Kanban. Esta execução ficou sobrando e pode sair da lista." : travada ? null : fala,
+      mensagem: fechada
+        ? t?.archived_at
+          ? `A tarefa foi arquivada em ${dataCurta(t.archived_at)}. Esta execução ficou sobrando e pode sair da lista.`
+          : "A tarefa foi cancelada, arquivada ou excluída no Kanban. Esta execução ficou sobrando e pode sair da lista."
+        : travada ? null : fala,
       passo: travada || emRevisao ? null : v.next_step ? falarComoGente(v.next_step).humano : null,
       diagrama: travada || emRevisao
         ? <div className="space-y-4">
@@ -1592,6 +1623,7 @@ export default function AdminExecucao() {
         { icone: <Bot className="h-3 w-3" />, texto: op?.display_name || "agente" },
         ...(diasParado(v) >= 1 ? [{ icone: <PauseCircle className="h-3 w-3" />, texto: `parado há ${diasParado(v)} ${diasParado(v) === 1 ? "dia" : "dias"}`, tom: (diasParado(v) >= 3 ? "aviso" : "neutro") as "aviso" | "neutro" }] : []),
         ...(t?.due_date ? [{ icone: <Clock className="h-3 w-3" />, texto: `prazo ${String(t.due_date).split("-").reverse().slice(0, 2).join("/")}`, tom: (prazoVencido ? "perigo" : "neutro") as "perigo" | "neutro" }] : []),
+        ...(t && arquivoNoBanco && rotuloConclusao(t) ? [{ icone: <CheckCircle2 className="h-3 w-3" />, texto: rotuloConclusao(t).toLowerCase(), tom: "neutro" as const }] : []),
       ],
       detalhes: <div className="space-y-2 text-[13px]">
         <p>Responsável humano: <span className="text-foreground">{t?.assigned_to ? humanos.get(String(t.assigned_to)) || "?" : "sem responsável"}</span> · agente <span className="text-foreground">{op?.display_name || "?"}</span> · atualizado em {dataCurta(v.updated_at)}{nome.codigo ? <> · código <span className="text-foreground">{nome.codigo}</span></> : null}</p>
@@ -1602,6 +1634,8 @@ export default function AdminExecucao() {
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setDiarioAberto({ linkId: v.id, titulo: nome.texto })}>Ver o diário completo</button>
           {idTarefa ? <button type="button" className="inline-flex items-center text-primary underline-offset-2 hover:underline" onClick={() => setTarefaAberta(tarefas.get(String(idTarefa)) ?? { id: idTarefa })}><SquareArrowOutUpRight className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Abrir a tarefa</button> : null}
+          {/* 16/12: duplicada ou sem sentido sai de "Precisa de você" sem excluir; motivo obrigatório, só admin. */}
+          {podeArquivar && t && !t.deleted_at && !t.archived_at ? <button type="button" className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => setPedidoDeMotivo({ tipo: "arquivar", taskId: String(t.id), titulo: t.title })}>Arquivar a tarefa</button> : null}
         </p>
       </div>,
       podeAjuste: emRevisao || travada,
@@ -1970,6 +2004,20 @@ export default function AdminExecucao() {
     </div>
   ) : visao === "execucoes" ? (
     <ExecucoesRecentes runs={filtroCliente || filtroPrazo !== "todas" ? runs.filter(r => idsVisiveis.has(String(r.task_link_id))) : runsQueBatemNaBusca} agentes={operadores} vinculos={vinculos} tarefas={tarefas} destaque={runAlvo} aoConversar={abrirDiario} />
+  ) : visao === "arquivadas" ? (
+    // 16/12: arquivo de tarefas (só admin, com a migration no banco); a busca e o cliente da barra valem aqui também.
+    podeArquivar ? (
+      <div className="space-y-5">
+        <IndicadoresDeConclusao filtroCliente={filtroCliente} />
+        <TarefasArquivadas busca={busca} filtroCliente={filtroCliente} aoRestaurar={setPedidoDeMotivo} />
+      </div>
+    ) : (
+      <EstadoVazio
+        compacto
+        titulo={ehAdmin ? "O arquivo de tarefas ainda não está disponível neste banco." : "O arquivo de tarefas é só para admin."}
+        acao={<button type="button" className={botao.secundario} onClick={() => setVisao("quadro")}>Ver as tarefas</button>}
+      />
+    )
   ) : visao === "relatorios" ? (
     <RelatorioVisual vinculos={vinculosAtivos} runs={runs} agentes={operadores} tarefas={tarefas} aoAbrir={(id, titulo) => setDiarioAberto({ linkId: id, titulo })} />
   ) : visao === "fila" ? (
@@ -2026,6 +2074,16 @@ export default function AdminExecucao() {
                   >
                     encaminhar
                   </button>
+                  {podeArquivar && (
+                    <button
+                      type="button"
+                      onClick={() => setPedidoDeMotivo({ tipo: "arquivar", taskId: String(t.id), titulo: String(t.title) })}
+                      title="Tirar das listas sem excluir (pede motivo)"
+                      className={juntar(botao.discreto, "ml-1 h-8 px-2.5 text-[12px]")}
+                    >
+                      arquivar
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -2102,6 +2160,8 @@ export default function AdminExecucao() {
     />
   ) : (
     <div className="space-y-3">
+      {/* 16/12: na visão de concluídas, o prazo pela data real de conclusão (nunca updated_at). */}
+      {visao === "done" && arquivoNoBanco && <IndicadoresDeConclusao filtroCliente={filtroCliente} />}
       {aba === "decisoes" && (visao === "awaiting_input" || visao === "blocked" || visao === "review")
         ? <MesaDeDecisao rotulo={VISOES.find((x) => x.id === visao)?.rotulo || "Vínculos"} itens={itensDosVinculos(filtrados)} onDecidir={decidirVinculo} />
         : ListaDeCartoes({ lista: filtrados, rotulo: VISOES.find((x) => x.id === visao)?.rotulo || "Vínculos" })}
@@ -2434,6 +2494,8 @@ export default function AdminExecucao() {
         aoMudar={() => queryClient.invalidateQueries({ queryKey: ["operadores-internos"] })}
         aoMoverNaArea={moverNaArea}
       />
+
+      {podeArquivar && <JanelaDoMotivo pedido={pedidoDeMotivo} aoFechar={() => setPedidoDeMotivo(null)} />}
 
       <DefinirResponsavel
         taskId={responsavelAberto?.taskId ?? null}
