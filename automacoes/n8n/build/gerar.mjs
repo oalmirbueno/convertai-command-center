@@ -971,8 +971,18 @@ return [{ json: { falhou: f.falhou, pg: [p.provedor, p.mensagem_id, f.descricao,
   const semDesc = wf.no('Modelo não respondeu', 'n8n-nodes-base.respondToWebhook', 1.5, { respondWith: 'json', responseBody: '={{ JSON.stringify({ ok: false, motivo: "descricao_indisponivel" }) }}', options: { responseCode: 503 } }, { onError: 'continueRegularOutput' }, 2);
   wf.cadeia(t1, seg, c, val);
   wf.liga(val, lm, 0); wf.liga(val, rej, 1);
-  wf.cadeia(lm, mv, ex);
-  wf.liga(ex, ll, 0); wf.liga(ex, naoTem, 1);
+  const consultar = se(wf, 'Consultar destino?', "={{ $('Conferir mídia').first().json.pedido.modo === 'consulta' }}");
+  const destino = code(wf, 'Validar destino', [], `
+const p = $('Conferir mídia').first().json.pedido;
+const m = $input.first().json.m || {};
+const ok = m.existe === true && m.guardar === true && m.client_id === p.client_id;
+return [{json:{r:ok ? {ok:true,client_id:m.client_id,project_id:m.project_id||null,tipo:m.tipo,arquivo_id:m.midia?.arquivo_id||null} : {ok:false,motivo:m.existe?'destino_recusado':'mensagem_pendente'}}}];`);
+  wf.cadeia(lm, consultar);
+  wf.liga(consultar, destino, 0); wf.liga(destino, resp);
+  wf.liga(consultar, mv, 1); wf.liga(mv, ex);
+  const anexo = se(wf, 'Somente vínculo?', "={{ $('Conferir mídia').first().json.pedido.modo === 'arquivo' }}");
+  wf.liga(ex, anexo, 0); wf.liga(ex, naoTem, 1);
+  wf.liga(anexo, fe, 0); wf.liga(anexo, ll, 1);
   wf.cadeia(ll, fe, pr);
   wf.liga(pr, gr, 0); wf.liga(pr, semDesc, 1);
   wf.cadeia(gr, resp);

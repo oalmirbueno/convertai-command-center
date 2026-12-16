@@ -14,6 +14,11 @@ function acq12Conferir(corpo) {
   var c = corpo || {};
   var prov = String(c.provedor || '');
   if (!prov) return { ok: false, motivo: 'provedor_ausente' };
+  if (c.consulta_material) {
+    var q = c.consulta_material;
+    if (!q.mensagem_id || !q.client_id) return { ok:false, motivo:'consulta_invalida' };
+    return {ok:true, modo:'consulta', provedor:prov, mensagem_id:String(q.mensagem_id), client_id:String(q.client_id)};
+  }
   if (c.arquivo) {
     var a = c.arquivo;
     if (!a.mensagem_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(a.file_id || ''))) return { ok: false, motivo: 'arquivo_invalido' };
