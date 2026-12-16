@@ -20,6 +20,13 @@ BEGIN
      OR EXISTS(SELECT 1 FROM public.operator_approvals) OR EXISTS(SELECT 1 FROM public.operator_participations)
      OR EXISTS(SELECT 1 FROM public.assignment_proposals) OR EXISTS(SELECT 1 FROM public.operator_deliveries)
      OR EXISTS(SELECT 1 FROM social_private.autopublish_jobs)
+     -- The editorial/report fixtures start from the same empty state.
+     OR EXISTS(SELECT 1 FROM public.reports) OR EXISTS(SELECT 1 FROM public.files)
+     OR EXISTS(SELECT 1 FROM public.external_accounts) OR EXISTS(SELECT 1 FROM public.project_external_accounts)
+     OR EXISTS(SELECT 1 FROM public.social_account_events) OR EXISTS(SELECT 1 FROM public.editorial_events)
+     OR EXISTS(SELECT 1 FROM public.editorial_post_internal) OR EXISTS(SELECT 1 FROM public.editorial_publication_internal)
+     OR EXISTS(SELECT 1 FROM social_private.autopublish_job_events) OR EXISTS(SELECT 1 FROM app_private.dossie_fila)
+     OR EXISTS(SELECT 1 FROM social_private.autopublish_settings WHERE enabled)
      -- The canonical render and ponte migrations each generate one local
      -- callback secret. Accept only their metadata, with rendering
      -- disconnected. Never read a value, allow provider credentials, or
