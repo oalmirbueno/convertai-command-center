@@ -108,3 +108,21 @@ describe("campanhas ao vivo na tela do cliente", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+describe("campanhas com métricas incompletas", () => {
+  it("não declara gasto zero se nenhum dia veio com valor", () => {
+    dados.dias = [{ ...DIAS[0], spend: null }];
+    dados.campanhas = CAMPANHAS;
+    const { container } = render(<ClientLiveCampaigns clientId="cliente" />);
+    expect(container.textContent).toContain("sem dado");
+    expect(container.textContent).not.toContain("0,00");
+  });
+
+  it("não inventa custo unitário se o gasto veio incompleto", () => {
+    dados.dias = [DIAS[0], { ...DIAS[0], day: "2026-08-15", spend: null }];
+    dados.campanhas = CAMPANHAS;
+    const { container } = render(<ClientLiveCampaigns clientId="cliente" />);
+    expect(container.querySelector("li")?.textContent).toContain("sem dado");
+    expect(container.textContent).not.toContain(" cada");
+  });
+});

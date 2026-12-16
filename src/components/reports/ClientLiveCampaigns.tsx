@@ -13,6 +13,8 @@ import {
   summarizeCampaign,
   EXPLICACOES,
 } from "@/lib/adsLanguage";
+import { SEM_DADO } from "@/lib/semDado";
+import { conhecidoDosAnuncios, gastoSemDado } from "@/lib/metricasSemDado";
 
 /**
  * As campanhas do cliente, ao vivo, na linguagem dele.
@@ -29,7 +31,7 @@ import {
  *     perguntar no grupo.
  */
 export default function ClientLiveCampaigns({ clientId }: { clientId?: string }) {
-  const { data: rows } = useAdsDaily(clientId, 30);
+  const { data: rows, error: erroDiario } = useAdsDaily(clientId, 30);
   const { data: campaigns } = useAdsCampaigns(clientId);
 
   const porCampanha = useMemo(() => {
@@ -48,10 +50,22 @@ export default function ClientLiveCampaigns({ clientId }: { clientId?: string })
       .sort((a, b) => b.resumo.investido - a.resumo.investido);
   }, [rows, campaigns]);
 
+  // 16/12: erro na leitura ou todos os gastos nulos não é "sem campanha":
+  // o bloco diz "sem dado". Lista vazia e gasto 0 real continuam ocultos.
+  if (gastoSemDado(erroDiario, (rows || []).map((row) => row.spend))) {
+    return (
+      <Secao titulo="Seus anúncios agora" descricao="Últimos 30 dias">
+        <p className={texto.auxiliar} data-testid="anuncios-sem-dado">Investido: {SEM_DADO}. Os números do Meta não chegaram agora.</p>
+      </Secao>
+    );
+  }
+
   // Sem campanha com movimento, o bloco simplesmente não existe.
   if (porCampanha.length === 0) return null;
 
   const carteira = summarizeAccount(rows || []);
+  // Ausência (gasto ou alcance nulo) não vira 0: o card diz "sem dado".
+  const conhecido = conhecidoDosAnuncios(rows || []);
 
   // Seção aberta (sem caixa), que recolhe; os números numa faixa e as
   // campanhas numa lista com divisória. O que cada número quer dizer fica na
@@ -63,8 +77,8 @@ export default function ClientLiveCampaigns({ clientId }: { clientId?: string })
       ajuda="Direto do Meta, atualizado ao longo do dia."
     >
       <StatGrid cols={3} label="Seus anúncios nos últimos 30 dias">
-        <StatCard variant="ink" size="xl" label="Investido" value={dinheiro(carteira.investido)} hint={EXPLICACOES.investido} />
-        <StatCard variant="accent" size="xl" label="Pessoas alcançadas" value={numero(carteira.alcance)} hint={EXPLICACOES.alcance} />
+        <StatCard variant="ink" size="xl" label="Investido" value={conhecido.investidoConhecido ? dinheiro(carteira.investido) : SEM_DADO} hint={EXPLICACOES.investido} />
+        <StatCard variant="accent" size="xl" label="Pessoas alcançadas" value={conhecido.alcanceConhecido ? numero(carteira.alcance) : SEM_DADO} hint={EXPLICACOES.alcance} />
         {carteira.resultados != null && (
           <StatCard size="xl" className="max-lg:col-span-2" label="Resultados" value={numero(carteira.resultados)} hint={EXPLICACOES.resultados} />
         )}
@@ -87,7 +101,10 @@ export default function ClientLiveCampaigns({ clientId }: { clientId?: string })
                   Para {resumo.goal.label}.
                 </p>
                 <p className={juntar(texto.corpo, "mt-1.5")}>
-                  {clientCampaignLine(resumo)}
+                  {conhecido.porCampanha.get(resumo.campaignId)?.investidoConhecido === false
+                    ? // Gasto incompleto: sem custo por resultado (seria dividido por um total falso).
+                      clientCampaignLine({ ...resumo, custoPorResultado: null }).replace(/^[^·]*investidos/, `Investido: ${SEM_DADO}`)
+                    : clientCampaignLine(resumo)}
                 </p>
               </div>
             </li>

@@ -47,6 +47,14 @@ As regras puras estão em `src/lib/clientes/financeiroSemDado.ts` (sem React, se
 6. Início · cartão "Onde estamos" no celular: com entregas não lidas diz "Estamos organizando o seu ciclo"; texto, não número.
 7. `TabPayments` · dica "Pago parcial" usa `paid_amount || 0` (só aparece quando > 0, sem efeito visível).
 
+## Complemento (lote métricas, 16/12): itens 1 a 3 tratados
+
+- Onde Estamos · Instagram: semana sem alcance mostra "sem dado" e não desenha barra; minigráfico só com série completa.
+- Campanhas ao vivo: investido/alcance da carteira "sem dado" quando um dia não trouxe gasto ou uma campanha não tem alcance; `adsLanguage` (compartilhado com o gestor) intacto.
+- Relatório · detalhe: tabela por período e totais mostram "sem dado" para célula/coluna incompleta; cartão "Por métrica" sem total, tendência nem minigráfico com período ausente.
+- `ConsultaCompetencias`: lançamento em aberto sem valor (ou parcela parcial sem o pago) aparece como "sem dado" e torna o total do quadro "sem dado". Com dados válidos, admin e portal idênticos.
+- Regras puras em `src/lib/metricasSemDado.ts`; testes em `src/test/portal-metricas-sem-dado.test.tsx`.
+
 ## Testes
 
 - `src/test/portal-sem-dado.test.ts`: regras puras, regressão contra as funções antigas, zero real e ausência.
@@ -59,3 +67,18 @@ Ambiente local com Node 26: o `localStorage` global do Node encobre o do jsdom e
 
 - Preview (cliente): Financeiro com e sem carteira de Ads, cobrança parcial, projeto avulso; Relatórios; Início no computador e no celular; abrir um projeto e a aba Pagamentos.
 - Rollback: reverter o commit do lote. Sem schema, sem migration, sem Edge Function.
+
+## Revisão local complementar
+
+- Onde Estamos agora acusa falha em qualquer uma das sete consultas do retrato e permite nova tentativa. Se existir uma cópia anterior, avisa que a manteve.
+- Sem série por período no relatório, preservar os totais e indicar ausência de evolução. Não gerar datas e valores por pesos.
+- Campanhas com gasto incompleto não exibem custo unitário calculado sobre a parcela conhecida. A lista sem movimento continua oculta quando o gasto zero é válido.
+- A revisão é de exibição. Não altera anúncios, cobrança, notificações nem as fontes que já tenham convertido ausência em zero antes de chegar ao portal. Os itens 4 a 6 acima ainda exigem revisão própria.
+
+Na série de crescimento, o portal separa períodos sem a métrica de períodos com zero informado. O cálculo antigo continua disponível aos outros consumidores. No detalhamento, uma coluna pode aparecer depois da primeira linha. Uma série de zeros continua válida e a variação percentual sem base fica oculta.
+
+Verificação local em 16/12 com 128 testes aprovados. Comando para Node 26
+
+```sh
+NODE_OPTIONS=--no-experimental-webstorage node_modules/.bin/vitest run portal- consulta-competencias ads-client-block ads-area --maxWorkers=2
+```
