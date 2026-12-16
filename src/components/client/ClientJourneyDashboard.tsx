@@ -47,6 +47,8 @@ import { estruturaDoRitual, resumoDoRitual } from "@/lib/ritualTexto";
 import { primeiraFrase } from "@/lib/frases";
 import { todayBR } from "@/lib/dateBR";
 import { cobrancaAtrasada } from "@/lib/clientes/cobrancaDoPortal";
+import { SEM_DADO, exibirValor } from "@/lib/semDado";
+import { mediaDeProgressoOuNula, progressoOuNulo, somaCompletaOuNula } from "@/lib/clientes/financeiroSemDado";
 import {
   daysUntil,
   formatDateShort,
@@ -141,7 +143,9 @@ export default function ClientJourneyDashboard({
   const [aba, setAba] = useEstadoDaTela<AbaDoInicio>(`inicio:aba:${clientId}`, "entregas", {
     validar: (v) => v === "entregas" || v === "frentes" || v === "diario",
   });
-  const { loadingProjects, loadingDetails, errorProjects, refetchProjects, errorAprovacoes, refetchAprovacoes, data } = useClientDashboardData(clientId);
+  const { loadingProjects, loadingDetails, errorProjects, refetchProjects, errorAprovacoes, refetchAprovacoes, semDado: semDadoDoHook, data } = useClientDashboardData(clientId);
+  // Consultas que falharam sem dado anterior (16/12): a contagem delas aparece como "sem dado", não 0.
+  const semDado = semDadoDoHook ?? { pendentes: false, entregues: false, etapas: false, publicacoes: false };
   const {
     activeProjects,
     doneProjects,
@@ -167,7 +171,8 @@ export default function ClientJourneyDashboard({
   // cobranças em aberto; aqui só a data decide.
   const hojeBR = todayBR();
   const overdueBills = (clientPendingBilling || []).filter((b: any) => cobrancaAtrasada("pending", b.due_date, hojeBR));
-  const overdueAmount = overdueBills.reduce((s: number, b: any) => s + Number(b.amount || 0), 0);
+  // 16/12: cobrança vencida sem valor deixa o total desconhecido ("sem dado"), em vez de somar como zero.
+  const overdueAmount = somaCompletaOuNula(overdueBills.map((b: any) => b.amount));
 
   // Pulso Aceleriq: avaliação rápida do cliente (guardada no próprio cadastro).
   const pulseHistory: any[] = Array.isArray(clientProfile?.services_config?.pulse_history)
@@ -224,9 +229,8 @@ export default function ClientJourneyDashboard({
   // Frentes: recorrente (ciclo mensal) x projeto com começo e fim (marcos + %).
   const recurringFronts = activeProjects.filter((p: any) => isRecurringProject(p));
   const closedProjects = activeProjects.filter((p: any) => !isRecurringProject(p));
-  const closedAvgProgress = closedProjects.length > 0
-    ? Math.round(closedProjects.reduce((s: number, p: any) => s + (p.progress || 0), 0) / closedProjects.length)
-    : 0;
+  // Projeto sem progresso informado não puxa a média para baixo como se fosse 0%.
+  const closedAvgProgress = mediaDeProgressoOuNula(closedProjects);
 
   const now = new Date();
   const monthDelivered = (deliveredFiles || []).filter((f: any) => isSameMonth(f.created_at, now));
@@ -422,7 +426,7 @@ export default function ClientJourneyDashboard({
           <AvisoEmFaixa
             tom="perigo"
             icone={<CalendarDays className="h-5 w-5" />}
-            titulo={<>Pagamento em atraso: {dinheiro(overdueAmount)}</>}
+            titulo={<>Pagamento em atraso: {exibirValor(overdueAmount, dinheiro)}</>}
             apoio="Regularize para manter as entregas sem pausa. Toque para ver os detalhes."
             aoClicar={() => navigate("/financeiro")}
           />
@@ -532,12 +536,22 @@ export default function ClientJourneyDashboard({
                       <span className="truncate text-[13px] font-medium leading-5 text-foreground">Aprovações pendentes</span>
                       {temPendencia && <AjudaRecolhida>{ajudaDaPendencia}</AjudaRecolhida>}
                     </div>
-                    <span className="mt-4 block text-[48px] font-normal leading-[48px] tracking-[-0.05em] tabular-nums text-foreground" aria-hidden="true">
-                      {pendingFiles.length}
+                    {/* 16/12: sem a leitura das aprovações, nem "0" nem "Tudo em dia": "sem dado". */}
+                    <span className={juntar("mt-4 block font-normal tabular-nums text-foreground", semDado.pendentes ? "text-[32px] leading-[48px] tracking-[-0.03em]" : "text-[48px] leading-[48px] tracking-[-0.05em]")} aria-hidden="true">
+                      {semDado.pendentes ? SEM_DADO : pendingFiles.length}
                     </span>
                     <h2 className="mt-2 min-w-0 text-[18px] font-semibold leading-6 tracking-[-0.02em] text-foreground">
-                      <span className="sr-only">{pendingFiles.length} </span>
-                      {temPendencia ? tituloDaPendencia : "Tudo em dia: nada esperando você"}
+                      {semDado.pendentes ? (
+                        <>
+                          <span className="sr-only">{SEM_DADO}: </span>
+                          Não foi possível conferir agora
+                        </>
+                      ) : (
+                        <>
+                          <span className="sr-only">{pendingFiles.length} </span>
+                          {temPendencia ? tituloDaPendencia : "Tudo em dia: nada esperando você"}
+                        </>
+                      )}
                     </h2>
                     {temPendencia && (
                       <ul className="mb-5 mt-3 min-w-0">
@@ -560,10 +574,10 @@ export default function ClientJourneyDashboard({
               )}
               <StatCard
                 label="Entregas liberadas"
-                value={totalFiles}
-                hint={approvedFiles ? `${approvedFiles} aprovada(s)` : "Aguardando decisões"}
+                value={semDado.entregues ? SEM_DADO : totalFiles}
+                hint={semDado.entregues ? undefined : approvedFiles ? `${approvedFiles} aprovada(s)` : "Aguardando decisões"}
                 icon={<PackageCheck className="h-4 w-4" />}
-                progress={totalFiles > 0 ? { value: approvedFiles || 0, max: totalFiles } : undefined}
+                progress={!semDado.entregues && totalFiles > 0 ? { value: approvedFiles || 0, max: totalFiles } : undefined}
               />
             </div>
 
@@ -603,12 +617,13 @@ export default function ClientJourneyDashboard({
                   <div role="group" aria-label="Conteúdos do ciclo" className="grid w-full min-w-0 grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
                     <Metrica
                       rotulo="Aguardando"
-                      valor={pendingFiles.length}
+                      valor={semDado.pendentes ? SEM_DADO : pendingFiles.length}
                       corDoValor={temPendencia ? "text-warning" : "text-muted-foreground"}
                     />
-                    <Metrica rotulo={<Ponto tom={2}>Programados</Ponto>} valor={scheduled.length} />
-                    <Metrica rotulo={<Ponto tom={1}>No mês</Ponto>} valor={publishedThisMonth.length} />
-                    <Metrica rotulo="No total" valor={published.length} />
+                    {/* 16/12: publicações não lidas não são "0 programados". */}
+                    <Metrica rotulo={<Ponto tom={2}>Programados</Ponto>} valor={semDado.publicacoes ? SEM_DADO : scheduled.length} />
+                    <Metrica rotulo={<Ponto tom={1}>No mês</Ponto>} valor={semDado.publicacoes ? SEM_DADO : publishedThisMonth.length} />
+                    <Metrica rotulo="No total" valor={semDado.publicacoes ? SEM_DADO : published.length} />
                   </div>
                 </div>
               </Card>
@@ -669,7 +684,7 @@ export default function ClientJourneyDashboard({
                   onChange={setAba}
                   className="mr-3 flex-1"
                   tabs={[
-                    { value: "entregas", label: "Entregas recentes", count: deliveredFiles.length },
+                    { value: "entregas", label: "Entregas recentes", count: semDado.entregues ? undefined : deliveredFiles.length },
                     { value: "frentes", label: "Frentes e projetos", count: activeProjects.length },
                     { value: "diario", label: "Diário" },
                   ]}
@@ -681,7 +696,9 @@ export default function ClientJourneyDashboard({
 
               <div className="mt-5 min-w-0 lg:max-h-[440px] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
                 {aba === "entregas" &&
-                  (deliveredFiles.length === 0 ? (
+                  (semDado.entregues ? (
+                    <p className={texto.auxiliar} data-sem-dado="entregas">{SEM_DADO}</p>
+                  ) : deliveredFiles.length === 0 ? (
                     <EstadoVazio compacto titulo="Nenhuma entrega liberada ainda." />
                   ) : (
                     <List label="Entregas recentes">
@@ -706,8 +723,14 @@ export default function ClientJourneyDashboard({
                         </span>
                         {closedProjects.length > 0 && (
                           <span className="ml-3 flex shrink-0 items-center" title="Média dos projetos com prazo">
-                            <CircularProgress progress={closedAvgProgress} size={36} strokeWidth={4} />
-                            <span className="ml-2">média dos projetos com prazo</span>
+                            {closedAvgProgress === null ? (
+                              <span>média dos projetos com prazo: {SEM_DADO}</span>
+                            ) : (
+                              <>
+                                <CircularProgress progress={closedAvgProgress} size={36} strokeWidth={4} />
+                                <span className="ml-2">média dos projetos com prazo</span>
+                              </>
+                            )}
                           </span>
                         )}
                       </p>
@@ -734,7 +757,7 @@ export default function ClientJourneyDashboard({
                                   </>
                                 }
                                 status={projectPending > 0 ? <StatusPill tone="warning">{projectPending} aguardando sua aprovação</StatusPill> : undefined}
-                                value={projectDeliveredMonth}
+                                value={semDado.entregues ? SEM_DADO : projectDeliveredMonth}
                                 valueHint="entrega(s) no mês"
                                 action={<ChevronRight className="pointer-events-none h-4 w-4 text-muted-foreground" aria-hidden="true" />}
                               />
@@ -751,17 +774,26 @@ export default function ClientJourneyDashboard({
                             const projectMilestones = milestones.filter((milestone: any) => milestone.project_id === project.id);
                             const completed = projectMilestones.filter((milestone: any) => milestone.status === "completed").length;
                             const deadlineDistance = project.deadline ? daysUntil(project.deadline) : null;
+                            // 16/12: sem progresso informado, o anel de 0% sai e o texto diz "sem dado".
+                            const progresso = progressoOuNulo(project);
                             return (
                               <ListRow
                                 key={project.id}
                                 onClick={() => onSelectProject(project)}
-                                leading={<CircularProgress progress={project.progress || 0} size={48} strokeWidth={4} />}
+                                leading={
+                                  progresso === null ? (
+                                    <Bolha tom="neutro" tamanho="lg"><Briefcase className="h-5 w-5" /></Bolha>
+                                  ) : (
+                                    <CircularProgress progress={progresso} size={48} strokeWidth={4} />
+                                  )
+                                }
                                 title={project.name}
                                 subtitle={
                                   <>
                                     {typeLabels[project.project_type] || "Projeto"}
+                                    {progresso === null && ` · progresso: ${SEM_DADO}`}
                                     {" · "}
-                                    {completed}/{projectMilestones.length} etapas
+                                    {semDado.etapas ? `etapas: ${SEM_DADO}` : `${completed}/${projectMilestones.length} etapas`}
                                     {project.deadline &&
                                       (deadlineDistance !== null && deadlineDistance < 0
                                         ? " · Prazo em atualização"

@@ -5,6 +5,7 @@ import { useArquivosAoVivo } from "@/hooks/useArquivosAoVivo";
 import { useMemo } from "react";
 import { formatBRDate, parseAppDate, todayBR } from "@/lib/dateBR";
 import { semTextoInterno } from "@/lib/textoInterno";
+import { mediaDeProgressoOuNula } from "@/lib/clientes/financeiroSemDado";
 
 /* ───────── Types & helpers shared across sub-components ───────── */
 
@@ -14,7 +15,8 @@ export interface DashboardData {
   projects: any[];
   activeProjects: any[];
   doneProjects: any[];
-  avgProgress: number;
+  /** Média do progresso dos projetos ativos que têm progresso; null = sem dado. */
+  avgProgress: number | null;
   tasks: any[];
   doingTasks: any[];
   reviewTasks: any[];
@@ -155,7 +157,8 @@ export function useClientDashboardData(clientId: string) {
 
   // Publicações de conteúdo visíveis ao cliente (RLS libera apenas o que está
   // programado/publicado com aprovação completa — nada interno vaza).
-  const { data: contentPublications, isLoading: loadingPublications } = useQuery({
+  // 16/12: o erro é lançado (antes virava [] e a rosca mostrava "0 programados / 0 no mês" numa falha).
+  const { data: contentPublications, isLoading: loadingPublications, isError: errorPublications } = useQuery({
     queryKey: ["client-content-publications", clientId],
     queryFn: async () => {
       const { data, error } = await supabase.from("editorial_publications")
@@ -163,7 +166,7 @@ export function useClientDashboardData(clientId: string) {
         .eq("client_id", clientId)
         .in("status", ["scheduled", "published"])
         .order("scheduled_at", { ascending: true });
-      if (error) return [];
+      if (error) throw error;
       return data || [];
     },
     enabled: !!user && !!clientId,
@@ -217,8 +220,8 @@ export function useClientDashboardData(clientId: string) {
   const allProjects = projects || [];
   const activeProjects = allProjects.filter((p: any) => p.status !== "done");
   const doneProjects = allProjects.filter((p: any) => p.status === "done");
-  const avgProgress = activeProjects.length > 0
-    ? Math.round(activeProjects.reduce((s: number, p: any) => s + (p.progress || 0), 0) / activeProjects.length) : 0;
+  // Projeto sem progresso informado não entra na média como 0; nenhum informado → null ("sem dado").
+  const avgProgress = mediaDeProgressoOuNula(activeProjects);
 
   // Tarefas e atualizações são bastidores da equipe e não são consultadas no painel do cliente.
   const tasks: any[] = [];
@@ -245,6 +248,16 @@ export function useClientDashboardData(clientId: string) {
     refetchProjects,
     /** Falha em etapas ou entregas (sem dado anterior): aviso na tela, sem derrubar o resto do painel. */
     errorAprovacoes: (errorMilestones && !milestones) || (errorPendingFiles && !pendingFiles) || (errorDeliveredFiles && !deliveredFiles),
+    /**
+     * 16/12: consulta que falhou sem dado anterior. A contagem dela é "sem dado", não 0
+     * (a lista continua [] para não quebrar quem só itera).
+     */
+    semDado: {
+      pendentes: errorPendingFiles && !pendingFiles,
+      entregues: errorDeliveredFiles && !deliveredFiles,
+      etapas: errorMilestones && !milestones,
+      publicacoes: errorPublications && !contentPublications,
+    },
     refetchAprovacoes: () => {
       if (errorMilestones) refetchMilestones();
       if (errorPendingFiles) refetchPendingFiles();
