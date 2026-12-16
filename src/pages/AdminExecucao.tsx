@@ -47,7 +47,7 @@ import { MenuDeContexto, type ItemDeMenu } from "@/components/ui/menu-de-context
 import { alternarFechadas, areaComecaFechada } from "@/lib/execucaoAreas";
 import { excluirTarefa } from "@/lib/taskDelete";
 import { IndicadoresDeConclusao, JanelaDoMotivo, TarefasArquivadas, useArquivoDeTarefas, type PedidoDeMotivo } from "@/components/execucao/ArquivoDeTarefas";
-import { rotuloConclusao } from "@/lib/tarefasArquivo";
+import { CONCLUIDA, rotuloConclusao } from "@/lib/tarefasArquivo";
 import DonoDaTarefa from "@/components/execucao/DonoDaTarefa";
 import PrimeiraLeitura, { EsqueletoDeCartoes } from "@/components/execucao/PrimeiraLeitura";
 import { registrarDecisaoDoDono, type ClienteDaDecisao } from "@/lib/decisaoDoVinculo";
@@ -839,7 +839,23 @@ export default function AdminExecucao() {
 
   /* ── Relatórios: gerados dos MESMOS eventos que a tela mostra ── */
   const relatorio = useMemo(() => {
-    const doDia = (iso?: string | null) => Boolean(iso && String(iso).slice(0, 10) === hoje);
+    // 16/12: fechamento diário pelo dia civil de America/Sao_Paulo (completed_at vem em UTC).
+    const fmtDiaSP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+    const diaCivilSP = (valor: Date | string | null | undefined): string | null => {
+      if (!valor) return null;
+      const d = valor instanceof Date ? valor : new Date(String(valor));
+      if (Number.isNaN(d.getTime())) return null;
+      const partes = fmtDiaSP.formatToParts(d);
+      const p = (tipo: string) => partes.find((x) => x.type === tipo)?.value;
+      const ano = p("year"), mes = p("month"), dia = p("day");
+      return ano && mes && dia ? `${ano}-${mes}-${dia}` : null;
+    };
+    const agoraFechamento = new Date();
+    const hojeSP = diaCivilSP(agoraFechamento);
+    const doDia = (iso?: string | null) => {
+      const dia = diaCivilSP(iso);
+      return Boolean(dia && hojeSP && dia === hojeSP);
+    };
     const linha = (v: Vinculo) => {
       const t = tarefaDoVinculo(v, tarefas);
       return [
@@ -856,7 +872,22 @@ export default function AdminExecucao() {
     const bloco = (titulo: string, lista: Vinculo[]) =>
       lista.length ? `${titulo} (${lista.length})\n${lista.map(linha).join("\n")}` : `${titulo}: nada`;
 
-    const feitasHoje = vinculos.filter((v) => v.status === "done" && doDia(v.updated_at));
+    // 16/12: "feito hoje" pela data REAL de conclusão da tarefa (completed_at), nunca v.updated_at.
+    // Exige tarefa concluída e evidência; sem a migration ou sem data registrada vira "sem dado".
+    const concluidasComEvidencia = arquivoNoBanco
+      ? vinculos.filter((v) => {
+          const t = tarefaDoVinculo(v, tarefas);
+          return v.status === "done" && Boolean(v.last_evidence) && Boolean(t?.status && CONCLUIDA.has(String(t.status)));
+        })
+      : [];
+    const feitasHoje = concluidasComEvidencia.filter((v) => doDia(tarefaDoVinculo(v, tarefas)?.completed_at));
+    const concluidasSemData = concluidasComEvidencia.filter((v) => !tarefaDoVinculo(v, tarefas)?.completed_at).length;
+    const blocoFeitoHoje = !arquivoNoBanco
+      ? "Feito COM evidencia: sem dado (data de conclusao indisponivel)"
+      : feitasHoje.length === 0 && concluidasSemData > 0
+        ? `Feito COM evidencia: sem dado (${concluidasSemData} concluida(s) sem data registrada)`
+        : bloco("Feito COM evidencia", feitasHoje)
+          + (concluidasSemData > 0 ? `\n(${concluidasSemData} concluida(s) sem data registrada: sem dado)` : "");
     const emRevisao = vinculosAtivos.filter((v) => v.status === "review");
     const aguardando = vinculosAtivos.filter((v) => v.status === "awaiting_input");
     const bloqueadas = vinculosAtivos.filter((v) => v.status === "blocked");
@@ -886,8 +917,8 @@ export default function AdminExecucao() {
     ].join("\n\n");
 
     const fechamento = [
-      `FECHAMENTO · ${new Date().toLocaleDateString("pt-BR")}`,
-      bloco("Feito COM evidencia", feitasHoje.filter((v) => v.last_evidence)),
+      `FECHAMENTO · ${agoraFechamento.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
+      blocoFeitoHoje,
       bloco("Em revisao (inclui feito sem evidencia)", emRevisao),
       bloco("Aguardando insumo", aguardando),
       bloco("Bloqueado", bloqueadas),
@@ -903,7 +934,7 @@ export default function AdminExecucao() {
     ].join("\n\n");
 
     return { abertura, excecoes, fechamento, semanal };
-  }, [vinculos, vinculosAtivos, runs, incidentes, tarefas, humanos, operadores, hoje]);
+  }, [vinculos, vinculosAtivos, runs, incidentes, tarefas, humanos, operadores, hoje, arquivoNoBanco]);
 
 
   const copiar = async (texto: string, rotulo: string) => {
