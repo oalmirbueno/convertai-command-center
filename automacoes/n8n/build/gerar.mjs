@@ -51,10 +51,30 @@ export const CRED = {
 };
 
 // ---------------------------------------------------------------- código embutido
-function codigo(libs, main) {
+// ACQ-11 isolado (16/12): só os nós do workflow ACQ-11 (wf.id === IDS.w11) usam a lib nova
+// lib/wf11-941abd51.js (com o mesmo cabeçalho lib/wf11.js) e um clone de AMBIENTES com os ajustes exclusivos dele.
+// Os demais workflows (ex.: ACQ-15 com wf11+wf13+wf15) seguem com lib/wf11.js e AMBIENTES sem mudança.
+const ACQ11_LIB = 'wf11-941abd51';
+const ACQ11_GRUPOS_EXTRA = {
+  'eae16e8d-174a-4f4c-9613-4944571f7235': 'DK - MKT - Aceleriq',
+  '27d31f24-e40d-4f3a-bac1-f337fa243c6d': 'HS Consórcios - MKT - Aceleriq',
+};
+const ACQ11_CLIENTES_FORA = ['8801caa5-7505-44c9-9c14-e3019eace772', 'bad69252-05ad-4b80-ab76-4a0e9fd3c314', '3ba9540c-bc09-4026-b575-05fd0df4195f'];
+function ambientesAcq11() {
+  const c = JSON.parse(JSON.stringify(AMBIENTES));
+  const e = c.ambientes[AMBIENTE];
+  // Grupos extras só em produção; nunca nos ambientes de teste e piloto.
+  if (AMBIENTE === 'production' && e.post_no_ar && e.post_no_ar.grupos) {
+    for (const [k, v] of Object.entries(ACQ11_GRUPOS_EXTRA)) if (!(k in e.post_no_ar.grupos)) e.post_no_ar.grupos[k] = v;
+  }
+  if (e.mensagem_semana) e.mensagem_semana.clientes_fora = ACQ11_CLIENTES_FORA.slice();
+  return c;
+}
+
+function codigo(libs, main, acq11 = false) {
   // O adaptador vai sempre: é nele que mora acqConfigEfetiva (o CFG de todo nó).
   const todas = ['nucleo', 'adaptador', ...libs.filter((n) => n !== 'adaptador' && n !== 'nucleo')];
-  const fontes = todas.map((n) => `// ---- lib/${n}.js\n` + ler(`lib/${n}.js`)).join('\n');
+  const fontes = todas.map((n) => `// ---- lib/${n}.js\n` + ler(`lib/${acq11 && n === 'wf11' ? ACQ11_LIB : n}.js`)).join('\n');
   // Trava: toda função acq* chamada no nó precisa estar definida no código embutido.
   const definidas = new Set([...fontes.matchAll(/^function (acq\w+)/gm)].map((m) => m[1]));
   const chamadas = [...new Set([...(main + ' acqConfigEfetiva(').matchAll(/\b(acq\w+)\s*\(/g)].map((m) => m[1]))];
@@ -63,7 +83,7 @@ function codigo(libs, main) {
   return [
     '// Gerado por build/gerar.mjs — não edite aqui: edite automacoes/n8n/lib e gere de novo.',
     `const AMBIENTE = ${JSON.stringify(AMBIENTE)};`,
-    `const AMBIENTES = ${JSON.stringify(AMBIENTES)};`,
+    `const AMBIENTES = ${JSON.stringify(acq11 ? ambientesAcq11() : AMBIENTES)};`,
     `const CONTRATO = ${JSON.stringify(CONTRATO)};`,
     fontes,
     'const CFG = acqConfigEfetiva(AMBIENTE, AMBIENTES);',
@@ -108,7 +128,7 @@ function deterministico(s) {
 
 // ---------------------------------------------------------------- nós comuns
 const code = (wf, nome, libs, main, extra = {}, lane = 0) =>
-  wf.no(nome, 'n8n-nodes-base.code', 2, { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: codigo(libs, main) }, extra, lane);
+  wf.no(nome, 'n8n-nodes-base.code', 2, { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: codigo(libs, main, wf.id === IDS.w11) }, extra, lane);
 const pg = (wf, nome, query, extra = {}, lane = 0) =>
   wf.no(nome, 'n8n-nodes-base.postgres', 2.7, { operation: 'executeQuery', query, options: { queryReplacement: '={{ $json.pg }}' } },
     { credentials: CRED.pg, retryOnFail: true, maxTries: 3, waitBetweenTries: 2000, ...extra }, lane);
@@ -1641,7 +1661,11 @@ if (ritual.erro && ensaio) ritual = acq01RitualDaRodada(agoraMs, 'meio_semana');
 if (ritual.erro) return [];
 const alvoEnsaio = (CFG.mensagem_semana || {}).cliente_ensaio || null;
 if (ensaio && !alvoEnsaio) return [];
-const clientes = acq11Clientes(CFG, ensaio ? alvoEnsaio : null);
+const clientesTodos = acq11Clientes(CFG, ensaio ? alvoEnsaio : null);
+// AJUSTE 16/12 (Fred 192ca254 via Infra): só a carteira vigente; bloqueio fixo SKC, Terra Arte, Thainá; avulsos e internos fora. Lista vazia = ninguém.
+const ACQ11_VIGENTES = ["6a847578-ba39-44cd-be61-08e34e18e4c9", "213848fc-5a01-400b-8896-ddde03ba33ec", "5ae0705e-6f8c-40f1-b076-867fd2ab3178", "39ebda82-637c-498b-a23a-b622f645e852", "3d08338c-0c3b-453f-a64f-79a55c5711e8", "e590497e-f985-47be-b8f2-493bae1da7df", "eb1270a5-4d9e-4c67-bb17-e25fa12ada34", "eae16e8d-174a-4f4c-9613-4944571f7235", "27d31f24-e40d-4f3a-bac1-f337fa243c6d", "d3dacbac-0da6-49eb-8322-31ae22bd79b4"];
+const ACQ11_BLOQUEADOS = ["8801caa5-7505-44c9-9c14-e3019eace772","bad69252-05ad-4b80-ab76-4a0e9fd3c314","3ba9540c-bc09-4026-b575-05fd0df4195f"];
+const clientes = clientesTodos.filter((x) => ACQ11_VIGENTES.indexOf(x.client_id) >= 0 && ACQ11_BLOQUEADOS.indexOf(x.client_id) < 0);
 if (!clientes.length) return [];
 // No ensaio a semana ganha outro nome: o rascunho não conta como "já escrita" e o envio real nunca o aceita.
 const marca = ensaio ? 'ensaio:' + acqAgoraSP(agoraMs).data : ritual.semana;
@@ -1657,8 +1681,9 @@ return t.escrever.map((a) => ({ json: { alvo: a, mcp_url: CFG.mcp_url,
 const base = $('Pedir texto').all();
 return $input.all().map((i, idx) => {
   const alvo = base[idx].json.alvo;
-  const texto = acq11LerTexto(acqInterpretarResposta({ ferramenta: 'aceleriq_ritual_redigir', tipo: 'geracao' }, i.json));
-  const enxuto = { client_id: alvo.client_id, cliente: alvo.cliente, grupo: alvo.grupo, project_id: alvo.project_id };
+  const ctx = $('Preparar rodada').first().json.ctx;
+  const texto = acq11LerTexto(acqInterpretarResposta({ ferramenta: 'aceleriq_ritual_redigir', tipo: 'geracao' }, i.json), ctx.ritual.tipo);
+  const enxuto = { client_id: alvo.client_id, cliente: alvo.cliente, grupo: alvo.grupo, project_id: alvo.project_id, movimento: alvo.movimento || null };
   return { json: { alvo: enxuto, texto: texto, jev_url: CFG.jev_url,
     jev: texto.ok ? acq11PedidoConferencia(texto, alvo) : { model: 'jev-latest', state: { vazio: true }, questions: { nada: { type: 'noul', instructions: 'O campo vazio é verdadeiro?' } } } } };
 });`);
@@ -1672,11 +1697,15 @@ const ctx = $('Preparar rodada').first().json.ctx;
 const base = $('Pedir conferência ao Jev').all();
 return $input.all().map((i, idx) => {
   const b = base[idx].json;
-  if (!b.texto.ok) return { json: { alvo: b.alvo, tem_texto: false, motivos: ['escritor: ' + b.texto.motivo] } };
-  const conf = acq11Conferir(b.texto, i.json, { semana: ctx.marca, tipo: ctx.ritual.tipo });
+  const rit = { semana: ctx.marca, tipo: ctx.ritual.tipo, semente: b.alvo.client_id, movimento: b.alvo.movimento || null };
+  let conf;
+  if (!b.texto.ok) { conf = acq11ConferenciaDaReserva(rit, ['sem_texto']); conf.escritor = String(b.texto.motivo || '').slice(0, 160); b.texto = acq11TextoReserva(ctx.ritual.tipo, b.alvo.client_id, b.alvo.movimento); }
+  else conf = acq11Conferir(b.texto, i.json, rit);
   if (conf.corpo && conf.corpo !== b.texto.body) b.texto = Object.assign({}, b.texto, { body: conf.corpo });
+  if (!b.texto.next_steps) b.texto = Object.assign({}, b.texto, { next_steps: 'Seguir o combinado da semana e avisar no grupo a cada entrega.' });
   const rasc = acq11Rascunho(b.texto, b.alvo, ctx.ritual, conf);
-  if (ctx.ensaio) rasc.idempotency_key = 'acq11:' + b.alvo.client_id + ':' + ctx.marca + ':' + ctx.ritual.tipo + ':' + acqSha256(b.texto.body).slice(0, 10);
+  // a chave leva o texto: rodar de novo para quem ficou sem pedido cria rascunho novo, com a conferência nova
+  rasc.idempotency_key = 'acq11:' + b.alvo.client_id + ':' + ctx.marca + ':' + ctx.ritual.tipo + ':' + acqSha256(b.texto.body).slice(0, 10);
   return { json: { alvo: b.alvo, tem_texto: true, texto: b.texto, conferencia: conf, mcp_url: CFG.mcp_url, rpc: acq11Rpc('aceleriq_create_report_draft', rasc, rasc.idempotency_key) } };
 });`);
   const tem = se(wf, 'Tem texto?', '={{ $json.tem_texto === true }}');
@@ -1685,13 +1714,15 @@ return $input.all().map((i, idx) => {
 const ctx = $('Preparar rodada').first().json.ctx;
 const base = $('Tem texto?').all();
 const out = [];
+// AJUSTE 16/12 (Fred via Infra): sem pedido de aprovação; rascunho fica só no painel, interno.
+if (true) return [];
 $input.all().forEach((i, idx) => {
   const b = base[idx].json;
   const r = acqInterpretarResposta({ ferramenta: 'aceleriq_create_report_draft', tipo: 'escrita' }, i.json);
   const reportId = r.ok ? acq11IdDoRascunho(r.resultado) : null;
   if (!reportId || !b.conferencia.ok) return;
   const args = acq11PedidoRevisao(b.alvo, ctx.ritual, reportId, b.texto, acq11Config(CFG).operador);
-  if (ctx.ensaio) args.idempotency_key = 'acq11:' + b.alvo.client_id + ':' + ctx.marca + ':revisao:' + reportId;
+  args.idempotency_key = 'acq11:' + b.alvo.client_id + ':' + ctx.marca + ':revisao:' + reportId;
   out.push({ json: { alvo: b.alvo, report_id: reportId, conferencia: b.conferencia, mcp_url: CFG.mcp_url, rpc: acq11Rpc('aceleriq_central_review_preparar', args, args.idempotency_key) } });
 });
 return out;`);
@@ -1723,6 +1754,8 @@ $input.all().forEach((i, idx) => {
   const r = acqInterpretarResposta({ ferramenta: 'aceleriq_create_report_draft', tipo: 'escrita' }, i.json);
   if (!r.ok) out.push({ alvo: b.alvo, etapa: 'rascunho', motivos: ['painel: ' + ((r.erro && r.erro.tipo) || 'falhou')] });
   else if (!b.conferencia.ok) out.push({ alvo: b.alvo, etapa: 'conferencia', motivos: b.conferencia.motivos });
+  else if (b.conferencia.reserva) out.push({ alvo: b.alvo, etapa: 'reserva', motivos: b.conferencia.motivos_originais || [] });
+  else if ((b.conferencia.avisos || []).length) out.push({ alvo: b.alvo, etapa: 'repete', motivos: b.conferencia.avisos });
   else if (!acq11IdDoRascunho(r.resultado)) out.push({ alvo: b.alvo, etapa: 'rascunho', motivos: ['painel: rascunho sem id'] });
 });
 return out.map((x) => { ${linhaAviso} });`, {}, 1);
