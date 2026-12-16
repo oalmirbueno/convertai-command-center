@@ -54,6 +54,28 @@ const ESPERADOS = [
   ...DEVICES.map((device) => `realizado-admin-${device}`),
 ];
 
+// The seed's synthetic file has no Storage object (published requires file_id,
+// migration 20260728161129:192). For admin, before any navigation, the exact
+// local thumbnail-signing request (POST CI_E2E_API_ORIGIN +
+// "/storage/v1/object/sign/files", single or batch) is aborted with
+// "blockedbyclient" to simulate an unavailable thumbnail: never sent, never
+// fulfilled. Only a counter is kept (no URL, body or data). Everything else
+// falls back to the unchanged guards of ./support/network.
+const STORAGE_SIGN_PATH = "/storage/v1/object/sign/files";
+let miniaturasBloqueadas = 0;
+
+async function bloquearAssinaturaDeMiniatura(page: Page) {
+  await page.route(
+    (url) => url.origin === CI_E2E_API_ORIGIN
+      && (url.pathname === STORAGE_SIGN_PATH || url.pathname.startsWith(STORAGE_SIGN_PATH + "/")),
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      miniaturasBloqueadas += 1;
+      await route.abort("blockedbyclient");
+    },
+  );
+}
+
 async function login(page: Page, role: UserRole) {
   const user = readCiFixture().users[role];
   await page.goto("/login?next=%2Fprojetos");
@@ -124,6 +146,7 @@ for (const role of ROLES) {
   for (const device of DEVICES) {
     test(`evidência visual ${role} ${device}`, async ({ page }, testInfo) => {
       await page.setViewportSize(VIEWPORTS[device]);
+      if (role === "admin") await bloquearAssinaturaDeMiniatura(page);
       await login(page, role);
       for (const screen of SCREENS) {
         await page.goto(screen.path);
@@ -168,6 +191,7 @@ for (const device of DEVICES) {
     }
     const auto = editorial.automatico;
     await page.setViewportSize(VIEWPORTS[device]);
+    await bloquearAssinaturaDeMiniatura(page);
     await login(page, "admin");
     const realized = page.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -205,4 +229,6 @@ test("evidência visual: pendências de seed e fixture conferidas ao final", asy
   expect([...concluidos].sort(), "Rode o arquivo inteiro: todas as evidências precisam ter rodado antes")
     .toEqual([...ESPERADOS].sort());
   expect(pendencias, "Pendências de seed/fixture (as capturas acima já foram salvas)").toEqual([]);
+  expect(miniaturasBloqueadas, "Ao menos uma assinatura de miniatura no Storage local deve ter sido abortada")
+    .toBeGreaterThan(0);
 });
