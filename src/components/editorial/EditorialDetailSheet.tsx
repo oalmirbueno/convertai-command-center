@@ -35,6 +35,7 @@ import JanelaCentral from "@/components/sistema/JanelaCentral";
 import { Textarea } from "@/components/ui/textarea";
 import CarouselSlider from "@/components/shared/CarouselSlider";
 import { PublicacaoDaMesaNaAgenda } from "@/components/mesa/PublicacaoDaPeca";
+import { RealizadoDaPublicacao } from "@/components/editorial/RealizadoDaPublicacao";
 import {
   loadEditorialPostForMutation,
   useEditorialEditorOptions,
@@ -1621,6 +1622,10 @@ export default function EditorialDetailSheet({
                           Ver publicação
                         </a>
                       </Button>
+                    )}
+
+                    {isStaff && !isImpersonating && publication.permalink && (
+                      <RealizadoDaPublicacao publicationId={publication.id} status={publication.status} />
                     )}
 
                     {canPublish && !isImpersonating && (() => {
