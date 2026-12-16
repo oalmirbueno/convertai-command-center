@@ -76,6 +76,21 @@ async function bloquearAssinaturaDeMiniatura(page: Page) {
   );
 }
 
+// When the thumbnail is unavailable the detail falls back to the literal
+// storage path as a "files://" URL. Only that exact local fixture URL, built
+// from the validated clientA id and internal.fileId, is aborted with
+// "blockedbyclient" (GET only); anything else falls back to ./support/network.
+async function bloquearFallbackLiteralDaMiniatura(page: Page, clientId: string, fileId: string) {
+  const alvo = new URL(`files://${clientId}/ci-e2e/${fileId}.png`).href;
+  await page.route(
+    (url) => url.href === alvo,
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.abort("blockedbyclient");
+    },
+  );
+}
+
 async function login(page: Page, role: UserRole) {
   const user = readCiFixture().users[role];
   await page.goto("/login?next=%2Fprojetos");
@@ -181,7 +196,8 @@ for (const role of ROLES) {
 // gap is recorded and the final test fails, after all screenshots above.
 for (const device of DEVICES) {
   test(`evidência visual admin ${device} Realizado Automático no detalhe editorial`, async ({ page }, testInfo) => {
-    const editorial = readCiFixture().editorial;
+    const fixture = readCiFixture();
+    const editorial = fixture.editorial;
     if (!editorial) {
       const motivo = `admin ${device}: seed sem publicação editorial sintética (fixture.editorial); Realizado não comprovado.`;
       pendencias.push(motivo);
@@ -192,6 +208,7 @@ for (const device of DEVICES) {
     const auto = editorial.automatico;
     await page.setViewportSize(VIEWPORTS[device]);
     await bloquearAssinaturaDeMiniatura(page);
+    await bloquearFallbackLiteralDaMiniatura(page, fixture.users.clientA.id, fixture.internal!.fileId);
     await login(page, "admin");
     const realized = page.waitForResponse((response) => {
       const url = new URL(response.url());
